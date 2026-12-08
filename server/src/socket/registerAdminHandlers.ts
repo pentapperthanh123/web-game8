@@ -57,6 +57,15 @@ function resolveGiftDuelImpact(coins: number): {
   return { delta: 3.0, eventType: 'SKILL' };
 }
 
+const VALID_CLASH_LANG_MAP: Record<string, 'en' | 'vi'> = {
+  en: 'en',
+  EN: 'en',
+  vi: 'vi',
+  VI: 'vi',
+};
+
+let activeClashLanguage: 'en' | 'vi' = 'en';
+
 /**
  * Registers admin socket handlers for gameplay actions, overlay visibility, and boss controls.
  */
@@ -293,11 +302,35 @@ export function registerAdminHandlers(
   });
 
   // Team Clash Cross-Window & OBS Synchronization Relay
+  socket.emit('clash:action', {
+    type: 'ADMIN_ACTION',
+    action: 'SET_LANGUAGE',
+    payload: { language: activeClashLanguage },
+    timestamp: Date.now(),
+  });
+
   socket.on('clash:action', (payload: unknown) => {
+    if (payload && typeof payload === 'object') {
+      const msg = payload as {
+        type?: string;
+        action?: string;
+        payload?: { language?: string };
+      };
+      if (msg.type === 'ADMIN_ACTION' && msg.action === 'SET_LANGUAGE' && msg.payload?.language) {
+        activeClashLanguage = VALID_CLASH_LANG_MAP[msg.payload.language] ?? activeClashLanguage;
+        msg.payload.language = activeClashLanguage;
+      }
+    }
     ctx.io.emit('clash:action', payload);
   });
 
   socket.on('clash:state', (payload: unknown) => {
+    if (payload && typeof payload === 'object') {
+      const msg = payload as { type?: string; state?: { language?: string } };
+      if (msg.type === 'STATE_SYNC' && msg.state?.language) {
+        activeClashLanguage = VALID_CLASH_LANG_MAP[msg.state.language] ?? activeClashLanguage;
+      }
+    }
     ctx.io.emit('clash:state', payload);
   });
 

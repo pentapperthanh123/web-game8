@@ -1,4 +1,14 @@
-import type { ClashMatchState, PushMultipliers, SoundConfig, TeamId, TeamPresetConfig } from './clash';
+import type { ClashLanguage } from '../i18n';
+import type {
+  ClashMatchState,
+  GameplayConfig,
+  PushMultipliers,
+  SocialBuffConfig,
+  SfxAssetId,
+  SoundConfig,
+  TeamId,
+  TeamPresetConfig,
+} from './clash';
 
 export type CoreEventType =
   | 'CHAT'
@@ -11,6 +21,7 @@ export type CoreEventType =
 
 export interface NormalizedViewer {
   id: string;
+  uniqueId?: string;
   username: string;
   nickname: string;
   avatarUrl?: string;
@@ -46,17 +57,41 @@ export type AdminActionType =
   | 'SET_PUSH_MULTIPLIERS'
   | 'SET_SOUND_CONFIG'
   | 'TEST_SOUND'
+  | 'TEST_SFX'
+  | 'TEST_DANGER_ZONE'
+  | 'TOGGLE_DANGER_ZONE'
+  | 'TEST_ANNOUNCER'
+  | 'TEST_VICTORY'
+  | 'SET_GAMEPLAY_CONFIG'
+  | 'TRIGGER_FEVER_NOW'
+  | 'SPAWN_FLASH_KEYWORD'
+  | 'TEST_SWAP_CAPTAIN'
+  | 'RESET_WIN_STREAK'
+  | 'ADD_TEST_STREAK'
+  | 'SET_SOCIAL_CONFIG'
+  | 'RESET_FOLLOW_CACHE'
+  | 'TEST_FOLLOW'
+  | 'TEST_SHARE'
+  | 'SIMULATE_VOTES'
   | 'SIMULATE_EVENT';
 
 export interface AdminActionPayload {
   presetId?: string;
   customPreset?: TeamPresetConfig;
-  language?: 'EN' | 'VI';
+  language?: ClashLanguage;
   durationSeconds?: number;
   multipliers?: Partial<PushMultipliers>;
+  gameplayConfig?: Partial<GameplayConfig>;
+  socialConfig?: Partial<SocialBuffConfig>;
   soundConfig?: Partial<SoundConfig>;
   soundType?: 'SMALL' | 'MEDIUM' | 'LARGE' | 'ROUND_END';
   soundTeam?: 'LEFT' | 'RIGHT';
+  sfxId?: SfxAssetId;
+  testDangerSide?: TeamId;
+  testWinner?: TeamId;
+  testCaptainSide?: TeamId;
+  testDuplicateFollow?: boolean;
+  voteSimulationCount?: number;
   simulatedEvent?: NormalizedLiveEvent;
 }
 

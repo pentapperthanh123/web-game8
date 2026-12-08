@@ -1,5 +1,6 @@
 import { Check, Copy, ExternalLink, Radio, RefreshCw, Unlink, Video, Wifi, Zap } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
+import { useI18n } from '../i18n';
 import { adminEmitter, type TikTokServerStatus } from '../services/adminEmitter';
 import { gameServerApi, useClashClientUrl } from '../services/clashUrls';
 
@@ -8,6 +9,7 @@ const DEFAULT_CHANNEL_USERNAME = 'bap.daily.lifestyle99';
 type PanelStatus = TikTokServerStatus['status'];
 
 export const TikTokConnectPanel: React.FC = () => {
+  const { t } = useI18n();
   const [username, setUsername] = useState<string>(DEFAULT_CHANNEL_USERNAME);
   const [status, setStatus] = useState<PanelStatus>('DISCONNECTED');
   const [activeUsername, setActiveUsername] = useState<string>('');
@@ -50,13 +52,13 @@ export const TikTokConnectPanel: React.FC = () => {
 
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
-        throw new Error(errData?.error || 'Không thể kết nối phòng TikTok Live');
+        throw new Error(errData?.error || t('admin.tiktok.connectErr'));
       }
 
       // Request accepted; the server's tiktok:status event decides CONNECTED / RECONNECTING.
       setActiveUsername(cleanUser);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Lỗi kết nối TikTok Live';
+      const msg = err instanceof Error ? err.message : t('admin.tiktok.connectErr');
       setStatus('ERROR');
       setErrorMessage(msg);
     }
@@ -87,32 +89,32 @@ export const TikTokConnectPanel: React.FC = () => {
         return {
           dot: 'bg-emerald-400 shadow-[0_0_10px_#10b981]',
           text: 'text-emerald-400 font-black',
-          label: 'CONNECTED',
+          label: t('admin.tiktok.connected'),
         };
       case 'CONNECTING':
         return {
           dot: 'bg-yellow-400 animate-ping',
           text: 'text-yellow-400 font-bold',
-          label: 'CONNECTING...',
+          label: t('admin.tiktok.connecting'),
         };
       case 'RECONNECTING':
         return {
           dot: 'bg-amber-500 animate-pulse',
           text: 'text-amber-400 font-bold',
-          label: 'CHƯA VÀO ĐƯỢC PHÒNG – ĐANG THỬ LẠI',
+          label: t('admin.tiktok.reconnecting'),
         };
       case 'ERROR':
         return {
           dot: 'bg-rose-500',
           text: 'text-rose-400 font-bold',
-          label: 'LỖI KẾT NỐI',
+          label: t('admin.tiktok.error'),
         };
       case 'DISCONNECTED':
       default:
         return {
           dot: 'bg-rose-500',
           text: 'text-slate-400 font-semibold',
-          label: 'OFFLINE',
+          label: t('admin.tiktok.offline'),
         };
     }
   };
@@ -128,7 +130,7 @@ export const TikTokConnectPanel: React.FC = () => {
           <div className={`w-3.5 h-3.5 rounded-full shrink-0 ${statusVisual.dot}`} />
           <div className="min-w-0">
             <div className="text-xs font-black uppercase text-white flex items-center flex-wrap gap-2">
-              <span>Trạng thái TikTok Live:</span>
+              <span>{t('admin.tiktok.statusLabel')}</span>
               <span className={statusVisual.text}>{statusVisual.label}</span>
               {activeUsername && (
                 <span className="text-cyan-400 text-[11px] font-mono lowercase">
@@ -143,7 +145,7 @@ export const TikTokConnectPanel: React.FC = () => {
               </p>
             ) : (
               <p className="text-[11px] text-slate-400 truncate mt-0.5">
-                Kết nối trực tiếp tới phòng livestream để bắt chat, gift, like thật
+                {t('admin.tiktok.subtitle')}
               </p>
             )}
           </div>
@@ -172,7 +174,7 @@ export const TikTokConnectPanel: React.FC = () => {
               className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition shrink-0 active:scale-95 cursor-pointer shadow-sm shadow-rose-950 flex items-center gap-1.5"
             >
               <Unlink className="w-3.5 h-3.5" />
-              <span>Ngắt Kết Nối</span>
+              <span>{t('admin.tiktok.disconnect')}</span>
             </button>
           ) : (
             <button
@@ -183,12 +185,12 @@ export const TikTokConnectPanel: React.FC = () => {
               {status === 'CONNECTING' ? (
                 <>
                   <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                  <span>Đang nối...</span>
+                  <span>{t('admin.tiktok.connecting')}</span>
                 </>
               ) : (
                 <>
                   <Wifi className="w-3.5 h-3.5" />
-                  <span>Kết Nối Live</span>
+                  <span>{t('admin.tiktok.connect')}</span>
                 </>
               )}
             </button>
@@ -201,7 +203,7 @@ export const TikTokConnectPanel: React.FC = () => {
         <div className="flex items-center space-x-2 w-full sm:w-auto min-w-0">
           <span className="font-bold text-slate-300 flex items-center gap-1.5 shrink-0">
             <Video className="w-3.5 h-3.5 text-cyan-400" />
-            Browser Source (OBS / TikTok Studio):
+            {t('admin.tiktok.obsLabel')}
           </span>
           <code className="bg-slate-950 px-2 py-0.5 rounded border border-slate-800 text-cyan-400 font-mono text-[11px] truncate">
             {clientStageUrl}
@@ -210,7 +212,7 @@ export const TikTokConnectPanel: React.FC = () => {
             type="button"
             onClick={handleCopyUrl}
             className="p-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition active:scale-95 shrink-0 cursor-pointer"
-            title="Sao chép URL"
+            title={t('admin.tiktok.copyUrl')}
           >
             {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
           </button>
@@ -226,7 +228,7 @@ export const TikTokConnectPanel: React.FC = () => {
             rel="noreferrer"
             className="inline-flex items-center space-x-1 text-cyan-400 hover:text-cyan-300 transition font-medium"
           >
-            <span>Mở tab riêng</span>
+            <span>{t('admin.tiktok.openNewTab')}</span>
             <ExternalLink className="w-3 h-3" />
           </a>
         </div>

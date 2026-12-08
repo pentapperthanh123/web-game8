@@ -1,4 +1,10 @@
-import type { PushMultipliers, SoundConfig } from '../types/clash';
+import type {
+  GameplayConfig,
+  PushMultipliers,
+  SfxAssetId,
+  SocialBuffConfig,
+  SoundConfig,
+} from '../types/clash';
 
 export const CLASH_STAGE = {
   WIDTH: 720,
@@ -89,13 +95,13 @@ export const PUSH_FEED_CONFIG = {
   STAGE_EDGE_PADDING_PX: 8,
 } as const;
 
-/** Bottom-right gift menu panel (stage px); pinned cleanly at the bottom-right corner with comfortable floor clearance. */
+/** Bottom-left & bottom-right separate 2-side equal-value Power-Ups panels (stage px). */
 export const GIFT_PANEL_CONFIG = {
-  BOTTOM_Y: 1200,
-  RIGHT_X: 16,
-  WIDTH: 216,
-  /** Received gifts that are not in the fixed menu get extra rows (latest first). */
-  MAX_EXTRA_ROWS: 1,
+  BOTTOM_Y: 1264,
+  RIGHT_X: 14,
+  WIDTH: 268,
+  /** Extra non-menu boosts shown only as [Icon] +X% (max 2). */
+  MAX_EXTRA_ROWS: 2,
 } as const;
 
 /**
@@ -156,7 +162,57 @@ export const DEFAULT_PUSH_MULTIPLIERS: PushMultipliers = {
 export const DEFAULT_ROUND_DURATION_SECONDS = 300; // 5 minutes default
 export const ROUND_DURATION_OPTIONS = [45, 60, 90, 120, 300] as const;
 
-export const ROUND_END_DISPLAY_SECONDS = 12;
+/** Victory screen length before the next round's countdown (short keeps viewers in the live). */
+export const ROUND_END_DISPLAY_SECONDS = 7;
+
+/** Pre-round countdown lengths the host can pick in Admin (seconds). */
+export const ROUND_COUNTDOWN_OPTIONS = [3, 5] as const;
+export const DEFAULT_ROUND_COUNTDOWN_SECONDS = 5;
+export const MIN_ROUND_COUNTDOWN_SECONDS = 1;
+export const MAX_ROUND_COUNTDOWN_SECONDS = 9;
+
+/** LOBBY intro screen (canvas 2D, stage px; 720×1280 stage). */
+export const LOBBY_SCREEN = {
+  /** Preset title & blinking "waiting" badge, just under the score bar. */
+  TITLE_Y: 222,
+  BADGE_Y: 272,
+  /** How-to-Play card sits between the fighters' nameplates and the power-ups panel. */
+  CARD_TOP_Y: 840,
+  CARD_HEIGHT: 248,
+  CARD_SIDE_MARGIN_X: 36,
+  CARD_RADIUS: 16,
+  CARD_BG: 'rgba(12, 16, 28, 0.86)',
+  CARD_BORDER_LEFT: '#FF2E93',
+  CARD_BORDER_RIGHT: '#00D2FF',
+  CARD_BORDER_WIDTH: 2,
+  /** Demo bar: G and B take turns over this period (seconds). */
+  DEMO_CYCLE_SEC: 2,
+  /** Early joiners: avatars queued under each fighter's nameplate. */
+  JOINER_ROW_OFFSET_BELOW_FEET_Y: 164,
+  MAX_JOINERS_PER_SIDE: 4,
+  JOINER_AVATAR_RADIUS: 15,
+  JOINER_SPACING_X: 34,
+} as const;
+
+/** Pre-round countdown overlay & "FIGHT!" burst tuning (canvas 2D, stage px). */
+export const ROUND_COUNTDOWN_FX = {
+  /** Each new digit pops from this scale back to 1.0. */
+  POP_START_SCALE: 1.6,
+  POP_DURATION_SEC: 0.28,
+  /** Digit baseline sits this far above the clash orb (clear of the fighters' heads). */
+  NUMBER_OFFSET_ABOVE_ORB_PX: 215,
+  /** Title line sits this far above the digit center. */
+  TITLE_OFFSET_ABOVE_NUMBER_PX: 150,
+  /** Shake amplitude (px) of the final digit "1". */
+  FINAL_DIGIT_SHAKE_PX: 4,
+  /** Radius of the soft dark vignette behind the digits, as a fraction of stage width. */
+  VIGNETTE_RADIUS_RATIO: 0.62,
+  VIGNETTE_PEAK_ALPHA: 0.5,
+  /** "FIGHT!" banner lifetime after the countdown hits 0. */
+  START_BANNER_SEC: 0.8,
+  START_FLASH_ALPHA: 0.7,
+  START_FLASH_SEC: 0.32,
+} as const;
 
 /** Each viewer's chat pushes at most once per cooldown window (2 seconds). */
 export const CHAT_RATE_LIMIT_PER_USER_MS = 2_000;
@@ -168,6 +224,164 @@ export const STROBE_WARNING_THRESHOLDS = {
   LEFT_CRITICAL: 20, // Right is pushing Left to near death
 } as const;
 
+/** Last-Stand Energy Shield + Ultimate Shield Break tuning. */
+export const SHIELD_CONFIG = {
+  DURATION_SECONDS: 3.5,
+  LEFT_TRIGGER_POS: 15,
+  RIGHT_TRIGGER_POS: 85,
+  /** Minimum push % (e.g. +10% Rosa / +30% ULT) or LARGE tier that shatters an active shield. */
+  BREAK_MIN_PUSH_PERCENT: 10,
+  BREAK_LIGHT_PUSH_PERCENT: 4.5,
+  BREAK_SCREEN_SHAKE: 0.55,
+  POPUP_DURATION_SECONDS: 1.35,
+  ARC_LINE_WIDTH_PX: 4.5,
+  SHATTER_PARTICLE_COUNT: 24,
+} as const;
+
+/**
+ * Tuning parameters for the 30 FPS Anime Arcade PK VFX system.
+ * Adjust pool budgets, camera punch, RGB split, cut-in duration and shake rates here.
+ */
+export const VFX_CONFIG = {
+  /** Pre-allocated Zero-GC particle budget (sparks + skid dust + energy smoke). */
+  PARTICLE_POOL_SIZE: 180,
+  /** Pre-allocated Homing Energy Orbs with 4-point fading trail + arrival flash. */
+  ORB_POOL_SIZE: 36,
+  ORB_TRAIL_POINTS: 4,
+  ORB_FLIGHT_SECONDS: 0.34,
+  /** Pre-allocated procedural jagged lightning bolts around Clash Core & border. */
+  LIGHTNING_POOL_SIZE: 18,
+  LIGHTNING_SEGMENTS: 7,
+  /** Pre-allocated expanding shockwave rings (Super Beam & Ultimate full-screen double rings). */
+  SHOCKWAVE_POOL_SIZE: 16,
+  /** Pre-allocated floating ambient embers across both arena halves. */
+  AMBIENT_EMBER_COUNT: 28,
+  /** Rolling push power window (seconds) driving Clash Core size & Clash Hum cutoff. */
+  PUSH_POWER_WINDOW_SECONDS: 1.0,
+  PUSH_POWER_MAX_ORB_BONUS_PX: 28,
+  /** Exponential screen shake decay: nextShake = shake * exp(-rate * dt). */
+  SHAKE_EXPONENTIAL_DECAY_RATE: 6.2,
+  SHAKE_MIN_CUTOFF: 0.005,
+  SHAKE_MAX_OFFSET_PX: 16,
+  /** Super Beam (5–29 coins) screen flash overlay. */
+  SUPER_BEAM_FLASH_OPACITY: 0.28,
+  SUPER_BEAM_FLASH_DURATION_SEC: 0.16,
+  /** Ultimate Clash (30+ coins) heavy impact juice. */
+  ULTIMATE_FLASH_OPACITY: 0.48,
+  ULTIMATE_FLASH_DURATION_SEC: 0.24,
+  /** Hit-Stop freeze duration (~2.5 frames at 30 FPS = 80ms). */
+  ULTIMATE_HIT_STOP_SECONDS: 0.08,
+  /** Camera Punch zoom (1.06 -> 1.0) on Ultimate detonation. */
+  ULTIMATE_CAMERA_PUNCH_SCALE: 1.06,
+  ULTIMATE_CAMERA_PUNCH_SECONDS: 0.36,
+  /** RGB Split / Chromatic Aberration burst duration (150ms) & horizontal spread. */
+  ULTIMATE_RGB_SPLIT_SECONDS: 0.15,
+  ULTIMATE_RGB_SPLIT_OFFSET_PX: 10,
+  /** Ultimate winning team beam width multiplier & duration. */
+  ULTIMATE_BEAM_SCALE: 1.85,
+  ULTIMATE_BEAM_BOOST_SECONDS: 1.25,
+  /** Anime speed lines around all 4 edges during Ultimate Clash. */
+  ULTIMATE_SPEED_LINES_SECONDS: 1.25,
+  SPEED_LINE_COUNT: 28,
+  /** Anime Cut-in Banner display duration for Super Beam & Ultimate Clash (1.4s). */
+  CUT_IN_DURATION_MS: 1400,
+  /** Fever Time sweep banner display duration (1.2s). */
+  FEVER_BANNER_DURATION_MS: 1200,
+  /** Follow / Share buff toast display duration (2.2s). */
+  SOCIAL_TOAST_DURATION_MS: 2200,
+  /** Live Captain crown takeover pop & floating "NEW CAPTAIN!" tag duration (1.5s). */
+  CAPTAIN_TAKEOVER_DURATION_SEC: 1.5,
+  /** Beam lightning frequency multiplier during Fever Time. */
+  FEVER_LIGHTNING_FREQUENCY_SCALE: 1.5,
+  /** Gift foot aura burst duration under the buffed fighter. */
+  GIFT_AURA_DURATION_SECONDS: 0.9,
+  /** Fighter recoil shake/brace duration when pushed back. */
+  RECOIL_DURATION_SECONDS: 0.42,
+  /** Last N seconds of a round that trigger Danger Zone visuals. */
+  DANGER_ZONE_TIME_SECONDS: 15,
+  /** Last N seconds of a round that accelerate Synth BGM (128 -> 140 BPM). */
+  BGM_HYPE_TIME_SECONDS: 30,
+  /** Last N seconds of a round that trigger tension countdown tick-tock & announcer. */
+  COUNTDOWN_TICK_SECONDS: 10,
+} as const;
+
+/**
+ * Tuning parameters for Web Audio API Master Saturation Chain, Layered SFX, Clash Hum,
+ * Dynamic Electro BGM & Hype Announcer.
+ */
+export const AUDIO_FX_CONFIG = {
+  /** Minimum ms between small (CHAT/LIKE) SFX triggers per team. */
+  SMALL_COOLDOWN_MS: 40,
+  /** Max simultaneous small voices before stealing the oldest active voice. */
+  MAX_CONCURRENT_SMALL_VOICES: 6,
+  /** Combo window (ms) within which rapid CHAT/LIKE climbs the pentatonic scale. */
+  COMBO_WINDOW_MS: 1500,
+  /** Musical Pentatonic Scale ratios (C-D-E-G-A-C2-D2-E2) for exhilarating non-harsh combo pitch. */
+  PENTATONIC_RATIOS: [1.0, 1.125, 1.25, 1.5, 1.667, 2.0, 2.25, 2.5] as const,
+  /** Soft saturation drive for WaveShaperNode (adds analog warmth & weight to thin oscillators). */
+  SATURATION_DRIVE: 14,
+  /** Super Beam (5–29 coins) 3-layer impact timings & Sub-Bass sweep. */
+  SUPER_BEAM_RISER_SECONDS: 0.15,
+  SUB_BASS_START_HZ: 55,
+  SUB_BASS_END_HZ: 28,
+  /** Continuous Clash Hum filter cutoff range (Hz) modulated by live push intensity. */
+  CLASH_HUM_MIN_CUTOFF_HZ: 240,
+  CLASH_HUM_MAX_CUTOFF_HZ: 2600,
+  /** Dynamic Fallback Synth BGM tempos (normal vs final 30s / Danger Zone). */
+  BGM_BASE_BPM: 128,
+  BGM_HYPE_BPM: 140,
+  /** Ultimate Clash (30+ coins) & Announcer BGM ducking envelope (20%). */
+  ULTIMATE_DUCK_FACTOR: 0.2,
+  ULTIMATE_DUCK_HOLD_MS: 1500,
+  ULTIMATE_DUCK_FADE_IN_MS: 320,
+  ANNOUNCER_DUCK_FACTOR: 0.2,
+  ANNOUNCER_DUCK_HOLD_MS: 1100,
+  ANNOUNCER_DUCK_FADE_IN_MS: 280,
+  /** Short feedback-delay pseudo-reverb tail for Ultimate Clash. */
+  REVERB_DELAY_SECONDS: 0.055,
+  REVERB_FEEDBACK_GAIN: 0.36,
+  REVERB_DAMPING_HZ: 2400,
+  /** Hard safety ceiling after DynamicsCompressorNode. */
+  MASTER_LIMITER_GAIN: 0.92,
+} as const;
+
+/**
+ * Hybrid SFX: real audio files served from `client/public/sfx/<id>.mp3`. Each one is fetched &
+ * decoded at startup; any file that is missing (404) or fails to decode silently falls back to
+ * the built-in Web Audio synth for that effect.
+ */
+export const SFX_ASSET_IDS = [
+  'push',
+  'powerup',
+  'ultimate',
+  'shield-up',
+  'shield-break',
+  'countdown',
+  'start',
+  'victory',
+] as const satisfies readonly SfxAssetId[];
+export const SFX_ASSET_BASE_PATH = '/sfx/';
+export const SFX_ASSET_FILE_EXTENSION = '.mp3';
+/** Where the host drops the files in this repo (shown in the Admin audio panel). */
+export const SFX_ASSET_SOURCE_FOLDER = 'client/public/sfx/';
+
+export const SFX_SAMPLE_CONFIG = {
+  /** push.mp3 playbackRate range: climbs with the chat combo, plus a little random jitter. */
+  PUSH_RATE_MIN: 0.95,
+  PUSH_RATE_MAX: 1.15,
+  /** Share of the push rate range driven by the combo (the rest is random jitter). */
+  PUSH_RATE_COMBO_WEIGHT: 0.6,
+  /** countdown.mp3: 3-2-1 climb this many semitones above 5/4, one more per second. */
+  COUNTDOWN_FINAL_BASE_SEMITONES: 2,
+  /** Ducking while shield-break plays (BGM down to this factor). */
+  SHIELD_BREAK_DUCK_FACTOR: 0.35,
+  SHIELD_BREAK_DUCK_HOLD_MS: 700,
+  SHIELD_BREAK_DUCK_FADE_IN_MS: 260,
+  /** Ducking under victory.mp3 (held for the clip's length). */
+  VICTORY_DUCK_FACTOR: 0.2,
+  VICTORY_DUCK_FADE_IN_MS: 600,
+} as const;
+
 /** Local BGM served from client/public (downloaded once, played offline instead of streaming YouTube). */
 export const LOCAL_BGM_FILE_PATH = '/audio/bgm.mp3';
 export const DEFAULT_BGM_SOURCE = LOCAL_BGM_FILE_PATH;
@@ -175,9 +389,94 @@ export const DEFAULT_BGM_SOURCE = LOCAL_BGM_FILE_PATH;
 /** A BGM source ending in an audio extension is played as a local/direct file, not via YouTube. */
 export const AUDIO_FILE_URL_REGEX = /\.(mp3|ogg|m4a|aac|wav|webm|opus)(\?.*)?$/i;
 
+export const DEFAULT_GAMEPLAY_CONFIG: GameplayConfig = {
+  feverEnabled: true,
+  feverThresholdSeconds: 30,
+  feverMultiplier: 2,
+  captainEnabled: true,
+  winStreakEnabled: true,
+  showBoostPanel: true,
+  countdownSeconds: DEFAULT_ROUND_COUNTDOWN_SECONDS,
+  lobbyAutoStart: false,
+  lastStandShieldEnabled: true,
+  likeBarrageEnabled: true,
+  likeBarrageTarget: 100,
+  flashKeywordEnabled: true,
+};
+
+/** Tap-Tap Like Barrage: a team's likes charge a meter; full meter = volley of homing orbs. */
+export const LIKE_BARRAGE_CONFIG = {
+  TARGET_OPTIONS: [50, 100, 200, 500] as const,
+  MIN_TARGET: 10,
+  MAX_TARGET: 5000,
+  SHOT_COUNT: 6,
+  SHOT_INTERVAL_SEC: 0.13,
+  /** Each orb pushes a random amount in this range (% of the bar). */
+  SHOT_PUSH_MIN_PERCENT: 0.5,
+  SHOT_PUSH_MAX_PERCENT: 1,
+  SHOT_SCREEN_SHAKE: 0.2,
+  ORB_FLIGHT_SEC: 0.32,
+  ORB_SIZE: 7.5,
+  POPUP_SEC: 1.6,
+  /** Meter under the fighter: just below the nameplate's "Type G to push!" hint. */
+  BAR_OFFSET_BELOW_FEET_Y: 168,
+  BAR_TRACK_WIDTH: 104,
+  BAR_HEIGHT: 6,
+  /** Meter glows once it is this full. */
+  BAR_HOT_RATIO: 0.8,
+} as const;
+
+/** Flash Keyword Drop: a glowing mystery box with a short word appears mid-round. */
+export const FLASH_KEYWORD_CONFIG = {
+  /** Candidate words; any that match a team keyword of the active preset are skipped. */
+  WORDS: ['WIN', '99', 'VIP', 'GO', 'MAX', 'TOP', 'WOW', 'ACE'] as const,
+  INTERVAL_SEC: 45,
+  LIFETIME_SEC: 15,
+  PUSH_PERCENT: 12,
+  CLAIM_POINTS: 30,
+  CLAIM_SCREEN_SHAKE: 0.5,
+  POP_IN_SEC: 0.4,
+  FADE_OUT_SEC: 0.7,
+  /** Last seconds of the box: its lifetime bar turns red. */
+  URGENT_SEC: 4,
+  CLAIM_BANNER_SEC: 2.6,
+  /**
+   * Horizontal "ticket" (gift box + keyword plate, hint below) in the free strip between the top
+   * HUD and the TOP GIRL / TOP BOY cards (cards start at y 196), so no DOM panel covers it.
+   */
+  BOX_CENTER_Y: 144,
+  BOX_SIZE: 52,
+  PLATE_WIDTH: 164,
+  PLATE_HEIGHT: 44,
+  /** Gap between the gift box and the keyword plate. */
+  PLATE_GAP_X: 14,
+  HINT_OFFSET_BELOW_CENTER_Y: 37,
+  BOB_PX: 3,
+  FIREWORK_SPARKS: 34,
+} as const;
+
+export const DEFAULT_SOCIAL_CONFIG: SocialBuffConfig = {
+  followEnabled: true,
+  followPushPercent: 5,
+  shareEnabled: true,
+  sharePushPercent: 8,
+  shareCooldownSeconds: 300, // 5 minutes per user
+  /** Next-Round Vote on the Victory screen; off = keep the current preset. */
+  liveVoteEnabled: false,
+};
+
+export const SOCIAL_BUFF_POINTS = {
+  FOLLOW: 15,
+  SHARE: 25,
+} as const;
+
 export const DEFAULT_SOUND_CONFIG: SoundConfig = {
-  masterVolume: 0.8,
+  masterVolume: 0.85,
+  bgmVolume: 0.7,
   sfxVolume: 0.9,
+  clashHumVolume: 0.45,
+  announcerVolume: 0.85,
+  announcerEnabled: true,
   micModeEnabled: false,
   isMuted: false,
   youtubeUrl: DEFAULT_BGM_SOURCE,

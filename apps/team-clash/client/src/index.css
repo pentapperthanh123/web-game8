@@ -152,3 +152,310 @@ body,
 .animate-damage-float {
   animation: damageFloat 1s ease-out forwards;
 }
+
+/* Anime Cut-in Diagonal Slash Banner (1.4s) */
+@keyframes cutinSlashLeft {
+  0% {
+    transform: translate3d(-115%, 0, 0) scaleY(0.25) rotate(-3deg);
+    opacity: 0;
+  }
+  11% {
+    transform: translate3d(2%, 0, 0) scaleY(1.08) rotate(-3deg);
+    opacity: 1;
+  }
+  18% {
+    transform: translate3d(0, 0, 0) scaleY(1) rotate(-3deg);
+    opacity: 1;
+  }
+  84% {
+    transform: translate3d(0, 0, 0) scaleY(1) rotate(-3deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(115%, 0, 0) scaleY(0.2) rotate(-3deg);
+    opacity: 0;
+  }
+}
+
+@keyframes cutinSlashRight {
+  0% {
+    transform: translate3d(115%, 0, 0) scaleY(0.25) rotate(-3deg);
+    opacity: 0;
+  }
+  11% {
+    transform: translate3d(-2%, 0, 0) scaleY(1.08) rotate(-3deg);
+    opacity: 1;
+  }
+  18% {
+    transform: translate3d(0, 0, 0) scaleY(1) rotate(-3deg);
+    opacity: 1;
+  }
+  84% {
+    transform: translate3d(0, 0, 0) scaleY(1) rotate(-3deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(-115%, 0, 0) scaleY(0.2) rotate(-3deg);
+    opacity: 0;
+  }
+}
+
+@keyframes cutinSpeedlinesScroll {
+  0% {
+    background-position: 0 0;
+  }
+  100% {
+    background-position: 320px 0;
+  }
+}
+
+@keyframes cutinAvatarZoom {
+  0% {
+    transform: scale(0.55) rotate(-8deg);
+  }
+  18% {
+    transform: scale(1.16) rotate(2deg);
+  }
+  100% {
+    transform: scale(1.02) rotate(0deg);
+  }
+}
+
+.animate-cutin-left {
+  animation: cutinSlashLeft 1.4s cubic-bezier(0.18, 0.92, 0.25, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.animate-cutin-right {
+  animation: cutinSlashRight 1.4s cubic-bezier(0.18, 0.92, 0.25, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.animate-cutin-speedlines {
+  background-image: repeating-linear-gradient(
+    -14deg,
+    rgba(255, 255, 255, 0) 0px,
+    rgba(255, 255, 255, 0) 14px,
+    rgba(255, 255, 255, 0.34) 14px,
+    rgba(255, 255, 255, 0.34) 18px,
+    rgba(255, 255, 255, 0) 18px,
+    rgba(255, 255, 255, 0) 34px,
+    rgba(253, 224, 71, 0.25) 34px,
+    rgba(253, 224, 71, 0.25) 37px
+  );
+  background-size: 320px 100%;
+  animation: cutinSpeedlinesScroll 0.35s linear infinite;
+}
+
+.animate-cutin-avatar {
+  animation: cutinAvatarZoom 1.4s ease-out forwards;
+}
+
+/* ============================================================================
+   Esports / Anime Champion Victory Overlay (30 FPS GPU transform/opacity only)
+   ============================================================================ */
+
+@keyframes victorySunburstRotate {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes victoryFlashFade {
+  0% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes victoryBannerSlam {
+  0% {
+    transform: scale(1.5) translate3d(0, -18px, 0);
+    opacity: 0;
+  }
+  58% {
+    transform: scale(0.96) translate3d(0, 3px, 0);
+    opacity: 1;
+  }
+  80% {
+    transform: scale(1.03) translate3d(0, -1px, 0);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) translate3d(0, 0, 0);
+    opacity: 1;
+  }
+}
+
+@keyframes victoryShimmerSweep {
+  0% {
+    transform: translate3d(-120%, 0, 0) skewX(-20deg);
+  }
+  45%, 100% {
+    transform: translate3d(220%, 0, 0) skewX(-20deg);
+  }
+}
+
+@keyframes victoryDominanceSlide {
+  0% {
+    transform: scaleX(0.4) translate3d(0, 12px, 0);
+    opacity: 0;
+  }
+  100% {
+    transform: scaleX(1) translate3d(0, 0, 0);
+    opacity: 1;
+  }
+}
+
+@keyframes victoryPodiumRise {
+  0% {
+    transform: translate3d(0, 56px, 0) scale(0.86);
+    opacity: 0;
+  }
+  70% {
+    transform: translate3d(0, -5px, 0) scale(1.03);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes victoryCrownFloat {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(-3deg);
+  }
+  50% {
+    transform: translate3d(0, -6px, 0) rotate(3deg);
+  }
+}
+
+@keyframes victorySparkleBurst {
+  0% {
+    transform: scale(0.2) rotate(0deg);
+    opacity: 0;
+  }
+  30% {
+    transform: scale(1.25) rotate(25deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.75) rotate(60deg);
+    opacity: 0;
+  }
+}
+
+@keyframes victoryFadeUp {
+  0% {
+    transform: translate3d(0, 14px, 0);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+}
+
+.animate-victory-sunburst {
+  animation: victorySunburstRotate 20s linear infinite;
+  will-change: transform;
+}
+
+.animate-victory-flash {
+  animation: victoryFlashFade 0.42s ease-out forwards;
+  will-change: opacity;
+}
+
+.animate-victory-slam {
+  animation: victoryBannerSlam 0.36s cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+  will-change: transform, opacity;
+}
+
+.animate-victory-shimmer {
+  animation: victoryShimmerSweep 2.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-victory-dominance {
+  animation: victoryDominanceSlide 0.35s cubic-bezier(0.2, 0.9, 0.3, 1) 0.25s both;
+  will-change: transform, opacity;
+}
+
+.animate-victory-podium-3 {
+  animation: victoryPodiumRise 0.38s cubic-bezier(0.2, 0.9, 0.3, 1.15) 0.4s both;
+  will-change: transform, opacity;
+}
+
+.animate-victory-podium-2 {
+  animation: victoryPodiumRise 0.38s cubic-bezier(0.2, 0.9, 0.3, 1.15) 0.5s both;
+  will-change: transform, opacity;
+}
+
+.animate-victory-podium-1 {
+  animation: victoryPodiumRise 0.44s cubic-bezier(0.2, 0.9, 0.3, 1.2) 0.6s both;
+  will-change: transform, opacity;
+}
+
+.animate-victory-crown {
+  animation: victoryCrownFloat 1.8s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-victory-sparkle {
+  animation: victorySparkleBurst 0.9s ease-out 0.68s both;
+  will-change: transform, opacity;
+}
+
+@keyframes victoryKenBurns {
+  0% {
+    transform: scale(1);
+  }
+  100% {
+    transform: scale(1.06);
+  }
+}
+
+.animate-victory-ken-burns {
+  animation: victoryKenBurns 10s ease-out forwards;
+  will-change: transform;
+}
+
+.animate-victory-countdown {
+  animation: victoryFadeUp 0.35s ease-out 0.75s both;
+  will-change: transform, opacity;
+}
+
+/* Fever Time 1.2s fiery sweep banner */
+@keyframes feverBannerSweep {
+  0% {
+    transform: translate3d(-110%, 0, 0) scale(0.92);
+    opacity: 0;
+  }
+  14% {
+    transform: translate3d(2%, 0, 0) scale(1.06);
+    opacity: 1;
+  }
+  22% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+  82% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(110%, 0, 0) scale(0.94);
+    opacity: 0;
+  }
+}
+
+.animate-fever-sweep {
+  animation: feverBannerSweep 1.2s cubic-bezier(0.2, 0.9, 0.25, 1) forwards;
+  will-change: transform, opacity;
+}

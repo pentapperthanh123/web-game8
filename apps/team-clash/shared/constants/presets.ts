@@ -4,8 +4,10 @@ export const TEAM_PRESETS: Record<string, TeamPresetConfig> = {
   girl_vs_boy: {
     id: 'girl_vs_boy',
     name: 'GIRL vs BOY',
+    nameKey: 'preset.girl_boy.title',
     leftTeam: {
       name: 'GIRL',
+      nameKey: 'preset.girl_boy.left',
       subName: 'Nữ',
       primaryColor: '#FF2E93',
       secondaryColor: '#FF70BA',
@@ -16,6 +18,7 @@ export const TEAM_PRESETS: Record<string, TeamPresetConfig> = {
     },
     rightTeam: {
       name: 'BOY',
+      nameKey: 'preset.girl_boy.right',
       subName: 'Nam',
       primaryColor: '#00D2FF',
       secondaryColor: '#60EFFF',
@@ -28,8 +31,10 @@ export const TEAM_PRESETS: Record<string, TeamPresetConfig> = {
   cat_vs_dog: {
     id: 'cat_vs_dog',
     name: 'CAT vs DOG',
+    nameKey: 'preset.cat_dog.title',
     leftTeam: {
       name: 'CAT',
+      nameKey: 'preset.cat_dog.left',
       subName: 'Mèo',
       primaryColor: '#FF8A00',
       secondaryColor: '#FFB356',
@@ -40,6 +45,7 @@ export const TEAM_PRESETS: Record<string, TeamPresetConfig> = {
     },
     rightTeam: {
       name: 'DOG',
+      nameKey: 'preset.cat_dog.right',
       subName: 'Cún',
       primaryColor: '#0070F3',
       secondaryColor: '#4599FF',
@@ -52,8 +58,10 @@ export const TEAM_PRESETS: Record<string, TeamPresetConfig> = {
   red_vs_blue: {
     id: 'red_vs_blue',
     name: 'RED vs BLUE',
+    nameKey: 'preset.red_blue.title',
     leftTeam: {
       name: 'RED',
+      nameKey: 'preset.red_blue.left',
       subName: 'Đỏ',
       primaryColor: '#FF1744',
       secondaryColor: '#FF5252',
@@ -64,6 +72,7 @@ export const TEAM_PRESETS: Record<string, TeamPresetConfig> = {
     },
     rightTeam: {
       name: 'BLUE',
+      nameKey: 'preset.red_blue.right',
       subName: 'Xanh',
       primaryColor: '#2979FF',
       secondaryColor: '#82B1FF',

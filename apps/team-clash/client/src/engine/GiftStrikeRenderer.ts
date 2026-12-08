@@ -2,7 +2,7 @@ import { GIFT_STRIKE_CONFIG } from '../../../shared/constants/clashConfig';
 import type { PushTier, TeamId } from '../../../shared/types/clash';
 
 const EMOJI_FONT_STACK = '"Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
-const DAMAGE_FONT_STACK = '"Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+const DAMAGE_FONT_STACK = '"Be Vietnam Pro", "Montserrat", sans-serif';
 const CRIT_COLOR = '#FDE047';
 const DAMAGE_STROKE = 'rgba(10, 6, 24, 0.95)';
 const POP_IN_FRACTION = 0.18;
@@ -13,6 +13,7 @@ interface GiftStrike {
   team: TeamId;
   tier: PushTier;
   icon: string;
+  image: HTMLImageElement | null;
   /** Pre-built canvas font string (no string work per frame). */
   font: string;
   color: string;
@@ -40,6 +41,7 @@ interface DamagePop {
 export class GiftStrikeRenderer {
   private readonly strikes: GiftStrike[] = [];
   private readonly pops: DamagePop[] = [];
+  private readonly imageCache = new Map<string, HTMLImageElement>();
   /** Scratch point reused by the bezier evaluation. */
   private readonly point = { x: 0, y: 0 };
   /** Launch point (the gift panel), updated by the engine as the stage resizes. */
@@ -51,6 +53,16 @@ export class GiftStrikeRenderer {
     this.originY = y;
   }
 
+  private resolveCachedImage(imageUrl?: string): HTMLImageElement | null {
+    if (!imageUrl || typeof Image === 'undefined') return null;
+    const cached = this.imageCache.get(imageUrl);
+    if (cached) return cached;
+    const img = new Image();
+    img.src = imageUrl;
+    this.imageCache.set(imageUrl, img);
+    return img;
+  }
+
   constructor() {
     for (let i = 0; i < GIFT_STRIKE_CONFIG.MAX_IN_FLIGHT; i++) {
       this.strikes.push({
@@ -58,6 +70,7 @@ export class GiftStrikeRenderer {
         team: 'LEFT',
         tier: 'SMALL',
         icon: '',
+        image: null,
         font: '',
         color: '#ffffff',
         elapsed: 0,
@@ -81,7 +94,14 @@ export class GiftStrikeRenderer {
   }
 
   /** Returns false when every slot is busy (caller should apply the gift immediately). */
-  public launch(team: TeamId, tier: PushTier, icon: string, color: string, onImpact: () => void): boolean {
+  public launch(
+    team: TeamId,
+    tier: PushTier,
+    icon: string,
+    color: string,
+    onImpact: () => void,
+    imageUrl?: string
+  ): boolean {
     const strike = this.strikes.find((item) => !item.active);
     if (!strike) return false;
 
@@ -89,6 +109,7 @@ export class GiftStrikeRenderer {
     strike.team = team;
     strike.tier = tier;
     strike.icon = icon;
+    strike.image = this.resolveCachedImage(imageUrl);
     strike.font = `${GIFT_STRIKE_CONFIG.ICON_SIZE_PX[tier]}px ${EMOJI_FONT_STACK}`;
     strike.color = color;
     strike.elapsed = 0;
@@ -169,12 +190,20 @@ export class GiftStrikeRenderer {
       ctx.font = strike.font;
 
       // Fading trail of ghost icons
+      const hasReadyImage = Boolean(strike.image && strike.image.complete && strike.image.naturalWidth > 0);
+      const drawSize = iconPx * 1.25;
+      const halfDraw = drawSize * 0.5;
+
       for (let ghost = GIFT_STRIKE_CONFIG.TRAIL_GHOSTS; ghost >= 1; ghost--) {
         const ghostT = t - ghost * GIFT_STRIKE_CONFIG.TRAIL_STEP;
         if (ghostT <= 0) continue;
         const p = this.evaluate(Math.pow(ghostT, GIFT_STRIKE_CONFIG.EASE_POWER), strike.team, orbX, orbY);
         ctx.globalAlpha = 0.35 * (1 - ghost / (GIFT_STRIKE_CONFIG.TRAIL_GHOSTS + 1));
-        ctx.fillText(strike.icon, p.x, p.y);
+        if (hasReadyImage && strike.image) {
+          ctx.drawImage(strike.image, p.x - halfDraw, p.y - halfDraw, drawSize, drawSize);
+        } else {
+          ctx.fillText(strike.icon, p.x, p.y);
+        }
       }
 
       const head = this.evaluate(Math.pow(t, GIFT_STRIKE_CONFIG.EASE_POWER), strike.team, orbX, orbY);
@@ -182,11 +211,15 @@ export class GiftStrikeRenderer {
       ctx.globalAlpha = 0.55;
       ctx.fillStyle = strike.color;
       ctx.beginPath();
-      ctx.arc(head.x, head.y, iconPx * 0.62, 0, Math.PI * 2);
+      ctx.arc(head.x, head.y, iconPx * 0.65, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.globalAlpha = 1;
-      ctx.fillText(strike.icon, head.x, head.y);
+      if (hasReadyImage && strike.image) {
+        ctx.drawImage(strike.image, head.x - halfDraw, head.y - halfDraw, drawSize, drawSize);
+      } else {
+        ctx.fillText(strike.icon, head.x, head.y);
+      }
     }
 
     for (const pop of this.pops) {

@@ -14,6 +14,8 @@ export interface PushFeedChip {
   tier: PushTier;
   /** Accumulated push of merged actions, in % of the clash bar. */
   amount: number;
+  /** Highest multiplier applied to pushes inside this chip (e.g. 2 during Fever Time). */
+  multiplierApplied: number;
   giftName?: string;
   giftCount: number;
   /** Increments on every merge so the chip can replay its "bump" animation. */
@@ -109,6 +111,7 @@ function addToList(list: PushFeedChip[], push: PushResult, now: number): PushFee
       source: existing.source === 'CHAT' || push.source === 'CHAT' ? 'CHAT' : push.source,
       tier: tierRank(push.tier) > tierRank(existing.tier) ? push.tier : existing.tier,
       amount: existing.amount + push.amount,
+      multiplierApplied: Math.max(existing.multiplierApplied, push.multiplierApplied ?? 1),
       giftCount: existing.giftCount + (push.giftCount ?? 0),
       bump: existing.bump + 1,
       expiresAt: Math.max(existing.expiresAt, now + lifetimeFor(push.source)),
@@ -127,6 +130,7 @@ function addToList(list: PushFeedChip[], push: PushResult, now: number): PushFee
     source: push.source,
     tier: push.tier,
     amount: push.amount,
+    multiplierApplied: push.multiplierApplied ?? 1,
     giftName: push.giftName,
     giftCount: push.giftCount ?? 0,
     bump: 0,

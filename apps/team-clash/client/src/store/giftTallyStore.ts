@@ -4,6 +4,7 @@ import type { PushTier, TeamId } from '../../../shared/types/clash';
 export interface GiftTallyEntry {
   giftName: string;
   icon: string;
+  imageUrl?: string;
   /** Number of gifts received (sum of repeat counts). */
   count: number;
   coins: number;
@@ -19,6 +20,7 @@ export interface GiftTallyEntry {
 export interface GiftTallyHit {
   giftName: string;
   icon: string;
+  imageUrl?: string;
   count: number;
   coins: number;
   team: TeamId;
@@ -49,6 +51,7 @@ export const useGiftTallyStore = create<GiftTallyState>()((set) => ({
       const updated: GiftTallyEntry = {
         giftName: hit.giftName,
         icon: hit.icon,
+        imageUrl: hit.imageUrl ?? previous?.imageUrl,
         count: (previous?.count ?? 0) + hit.count,
         coins: (previous?.coins ?? 0) + hit.coins,
         lastAdded: hit.count,

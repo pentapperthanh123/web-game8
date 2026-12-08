@@ -1,11 +1,12 @@
 import { io, type Socket } from 'socket.io-client';
 import { CLASH_PORTS } from '../../../shared/constants/clashConfig';
+import { normalizeLanguage } from '../../../shared/i18n';
 import type { PushResult, PushTier, TeamId } from '../../../shared/types/clash';
 import type { ClashSyncMessage, NormalizedLiveEvent, NormalizedViewer } from '../../../shared/types/events';
 import { useClashStore } from '../store/clashStore';
 import { useGiftTallyStore } from '../store/giftTallyStore';
 import { usePushFeedStore } from '../store/pushFeedStore';
-import { resolveGiftIcon, resolveGiftTier } from '../utils/giftCatalog';
+import { resolveGiftIcon, resolveGiftImage, resolveGiftTeam, resolveGiftTier } from '../utils/giftCatalog';
 import { audioService } from './audioService';
 
 export type PushFxHandler = (push: PushResult) => void;
@@ -15,7 +16,8 @@ export type GiftStrikeHandler = (
   team: TeamId,
   tier: PushTier,
   icon: string,
-  onImpact: () => void
+  onImpact: () => void,
+  imageUrl?: string
 ) => boolean;
 
 export function mapTeamToId(rawTeam?: string | null): TeamId | undefined {
@@ -78,7 +80,10 @@ export class CoreReceiver {
   private presentPush(push: PushResult | null): void {
     if (!push) return;
     this.onPushFxCallback?.(push);
-    audioService.playPushSound(push.tier, push.team);
+    // FOLLOW, SHARE and KEYWORD play their own dedicated SFX inside the store handlers.
+    if (push.source !== 'FOLLOW' && push.source !== 'SHARE' && push.source !== 'KEYWORD') {
+      audioService.playPushSound(push.tier, push.team, push.source);
+    }
     usePushFeedStore.getState().addPush(push, performance.now());
   }
 
@@ -197,6 +202,58 @@ export class CoreReceiver {
         });
       }
     );
+
+    this.socket.on(
+      'game:follow',
+      (data: {
+        uniqueId?: string;
+        userName: string;
+        avatarUrl?: string;
+        team?: string;
+        affinitySource?: string;
+      }) => {
+        const stableId = data.uniqueId || data.userName;
+        const team = resolveServerTeam(stableId, data.team, data.affinitySource);
+        this.dispatchEvent({
+          type: 'FOLLOW',
+          timestamp: Date.now(),
+          user: {
+            id: stableId,
+            uniqueId: data.uniqueId,
+            username: data.userName,
+            nickname: data.userName,
+            avatarUrl: data.avatarUrl,
+          },
+          team,
+        });
+      }
+    );
+
+    this.socket.on(
+      'game:share',
+      (data: {
+        uniqueId?: string;
+        userName: string;
+        avatarUrl?: string;
+        team?: string;
+        affinitySource?: string;
+      }) => {
+        const stableId = data.uniqueId || data.userName;
+        const team = resolveServerTeam(stableId, data.team, data.affinitySource);
+        this.dispatchEvent({
+          type: 'SHARE',
+          timestamp: Date.now(),
+          user: {
+            id: stableId,
+            uniqueId: data.uniqueId,
+            username: data.userName,
+            nickname: data.userName,
+            avatarUrl: data.avatarUrl,
+          },
+          team,
+        });
+      }
+    );
   }
 
   public dispatchEvent(event: NormalizedLiveEvent): void {
@@ -226,6 +283,14 @@ export class CoreReceiver {
         this.dispatchGift(user, giftName, coinValue, repeatCount, explicitTeam);
         break;
       }
+      case 'FOLLOW': {
+        this.presentPush(store.handleFollow(user, explicitTeam));
+        break;
+      }
+      case 'SHARE': {
+        this.presentPush(store.handleShare(user, explicitTeam));
+        break;
+      }
       case 'JOIN': {
         store.handleJoin(user);
         break;
@@ -247,9 +312,11 @@ export class CoreReceiver {
     explicitTeam?: TeamId
   ): void {
     const store = useClashStore.getState();
+    const dedicatedGiftTeam = resolveGiftTeam(giftName);
+    const resolvedTeam = dedicatedGiftTeam ?? explicitTeam;
     const applyGift = () => {
       this.presentPush(
-        useClashStore.getState().handleGift(user, giftName, coinValue, repeatCount, explicitTeam)
+        useClashStore.getState().handleGift(user, giftName, coinValue, repeatCount, resolvedTeam)
       );
     };
 
@@ -258,18 +325,22 @@ export class CoreReceiver {
       return;
     }
 
-    // Same team rule as handleGift: explicit team first, then user's assigned team, fallback to LEFT.
-    const team: TeamId = explicitTeam ?? store.userTeamMap.get(user.id) ?? 'LEFT';
+    // Dedicated 2-side menu gifts always boost their assigned team; others use explicit/viewer team.
+    const team: TeamId = resolvedTeam ?? store.userTeamMap.get(user.id) ?? 'LEFT';
     const safeRepeat = Math.max(1, repeatCount);
     const totalCoins = Math.max(1, coinValue) * safeRepeat;
     const tier = resolveGiftTier(totalCoins);
     const icon = resolveGiftIcon(giftName, tier);
+    const imageUrl = resolveGiftImage(giftName);
 
     useGiftTallyStore
       .getState()
-      .addGift({ giftName, icon, count: safeRepeat, coins: totalCoins, team, tier }, performance.now());
+      .addGift(
+        { giftName, icon, imageUrl, count: safeRepeat, coins: totalCoins, team, tier },
+        performance.now()
+      );
 
-    const isLaunched = this.onGiftStrikeCallback?.(team, tier, icon, applyGift) ?? false;
+    const isLaunched = this.onGiftStrikeCallback?.(team, tier, icon, applyGift, imageUrl) ?? false;
     if (!isLaunched) applyGift();
   }
 
@@ -320,7 +391,7 @@ export class CoreReceiver {
           break;
         case 'SET_LANGUAGE':
           if (msg.payload?.language) {
-            store.setLanguage(msg.payload.language);
+            store.setLanguage(normalizeLanguage(msg.payload.language));
           }
           break;
         case 'SET_ROUND_DURATION':
@@ -343,6 +414,94 @@ export class CoreReceiver {
             audioService.unlockAudio();
             audioService.playPushSound(msg.payload.soundType, msg.payload.soundTeam);
           }
+          break;
+        case 'TEST_SFX':
+          if (msg.payload?.sfxId) {
+            audioService.unlockAudio();
+            audioService.testSfx(msg.payload.sfxId, msg.payload.soundTeam);
+          }
+          break;
+        case 'TEST_DANGER_ZONE':
+          audioService.unlockAudio();
+          store.triggerTestDangerZone(msg.payload?.testDangerSide);
+          break;
+        case 'TOGGLE_DANGER_ZONE':
+          audioService.unlockAudio();
+          store.toggleDangerZone();
+          break;
+        case 'TEST_ANNOUNCER':
+          audioService.unlockAudio();
+          audioService.announce('FIGHT', true);
+          break;
+        case 'TEST_VICTORY':
+          audioService.unlockAudio();
+          store.triggerTestVictory(msg.payload?.testWinner ?? 'LEFT');
+          break;
+        case 'SET_GAMEPLAY_CONFIG':
+          if (msg.payload?.gameplayConfig) {
+            store.setGameplayConfig(msg.payload.gameplayConfig);
+          }
+          break;
+        case 'SPAWN_FLASH_KEYWORD':
+          audioService.unlockAudio();
+          store.spawnFlashKeyword();
+          break;
+        case 'TRIGGER_FEVER_NOW':
+          audioService.unlockAudio();
+          store.triggerFeverNow();
+          break;
+        case 'TEST_SWAP_CAPTAIN':
+          audioService.unlockAudio();
+          store.testSwapCaptain(msg.payload?.testCaptainSide);
+          break;
+        case 'RESET_WIN_STREAK':
+          store.resetWinStreak();
+          break;
+        case 'ADD_TEST_STREAK':
+          store.addTestStreak(msg.payload?.testWinner);
+          break;
+        case 'SET_SOCIAL_CONFIG':
+          if (msg.payload?.socialConfig) {
+            store.setSocialConfig(msg.payload.socialConfig);
+          }
+          break;
+        case 'RESET_FOLLOW_CACHE':
+          store.resetFollowCache();
+          break;
+        case 'TEST_FOLLOW': {
+          audioService.unlockAudio();
+          const isDup = Boolean(msg.payload?.testDuplicateFollow);
+          const testUser: NormalizedViewer = isDup
+            ? {
+                id: 'sim_follow_repeat_user',
+                uniqueId: 'sim_follow_repeat_user',
+                username: 'Fan_Trung_Thanh',
+                nickname: 'Fan_Trung_Thanh',
+                avatarUrl: 'https://api.dicebear.com/7.x/bottts/svg?seed=Fan_Trung_Thanh',
+              }
+            : {
+                id: `sim_follow_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+                username: 'NewFollower_VIP',
+                nickname: 'NewFollower_VIP',
+                avatarUrl: `https://api.dicebear.com/7.x/bottts/svg?seed=Follower_${Date.now()}`,
+              };
+          this.presentPush(store.handleFollow(testUser));
+          break;
+        }
+        case 'TEST_SHARE': {
+          audioService.unlockAudio();
+          const shareUser: NormalizedViewer = {
+            id: `sim_share_${Date.now()}`,
+            username: 'Share_Keo_Live',
+            nickname: 'Share_Keo_Live',
+            avatarUrl: `https://api.dicebear.com/7.x/bottts/svg?seed=Share_${Date.now()}`,
+          };
+          this.presentPush(store.handleShare(shareUser));
+          break;
+        }
+        case 'SIMULATE_VOTES':
+          audioService.unlockAudio();
+          store.simulateRandomVotes(msg.payload?.voteSimulationCount ?? 15);
           break;
         case 'SIMULATE_EVENT':
           if (msg.payload?.simulatedEvent) {

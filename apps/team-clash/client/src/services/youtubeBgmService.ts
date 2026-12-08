@@ -109,6 +109,9 @@ export class YouTubeBgmService {
   private isUnlocked = false;
   private shouldPlayOnReady = false;
   private desiredVolume = 65; // 0 to 100
+  private duckMultiplier = 1; // 1 = normal, 0.25 = Ultimate Clash ducking
+  private duckHoldTimer: number | null = null;
+  private duckFadeInterval: number | null = null;
   private isMuted = false;
   private hasErrored = false;
   private fallbackCallbacks: Array<() => void> = [];
@@ -423,18 +426,68 @@ export class YouTubeBgmService {
     }
   }
 
-  public setVolume(percent: number): void {
-    this.desiredVolume = Math.max(0, Math.min(100, Math.round(percent)));
+  private getAppliedVolumePercent(): number {
+    return Math.max(0, Math.min(100, Math.round(this.desiredVolume * this.duckMultiplier)));
+  }
+
+  private applyCurrentVolume(): void {
+    const appliedPercent = this.getAppliedVolumePercent();
     if (this.localAudio) {
-      this.localAudio.volume = this.desiredVolume / 100;
+      this.localAudio.volume = appliedPercent / 100;
     }
     if (this.player && this.isPlayerReady) {
       try {
-        this.player.setVolume(this.desiredVolume);
+        this.player.setVolume(appliedPercent);
       } catch {
         // Volume set tolerance
       }
     }
+  }
+
+  private clearDuckTimers(): void {
+    if (this.duckHoldTimer !== null) {
+      window.clearTimeout(this.duckHoldTimer);
+      this.duckHoldTimer = null;
+    }
+    if (this.duckFadeInterval !== null) {
+      window.clearInterval(this.duckFadeInterval);
+      this.duckFadeInterval = null;
+    }
+  }
+
+  /**
+   * Temporarily duck YouTube / Local BGM volume (e.g. down to 25% for 1.5s) then fade back smoothly.
+   */
+  public duckTemporarily(factor: number, holdMs: number, fadeInMs: number): void {
+    if (typeof window === 'undefined') return;
+    this.clearDuckTimers();
+
+    const clampedFactor = Math.max(0, Math.min(1, factor));
+    this.duckMultiplier = clampedFactor;
+    this.applyCurrentVolume();
+
+    this.duckHoldTimer = window.setTimeout(() => {
+      this.duckHoldTimer = null;
+      const startTime = performance.now();
+      const startMultiplier = this.duckMultiplier;
+
+      this.duckFadeInterval = window.setInterval(() => {
+        const progress = Math.min(1, (performance.now() - startTime) / Math.max(1, fadeInMs));
+        this.duckMultiplier = startMultiplier + (1 - startMultiplier) * progress;
+        this.applyCurrentVolume();
+
+        if (progress >= 1) {
+          this.clearDuckTimers();
+          this.duckMultiplier = 1;
+          this.applyCurrentVolume();
+        }
+      }, 25);
+    }, holdMs);
+  }
+
+  public setVolume(percent: number): void {
+    this.desiredVolume = Math.max(0, Math.min(100, Math.round(percent)));
+    this.applyCurrentVolume();
   }
 
   public setMuted(muted: boolean): void {
@@ -456,6 +509,7 @@ export class YouTubeBgmService {
   }
 
   public destroy(): void {
+    this.clearDuckTimers();
     this.releaseLocalAudio();
     if (this.player && this.isPlayerReady) {
       try {

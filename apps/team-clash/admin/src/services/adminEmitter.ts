@@ -1,5 +1,6 @@
 import { io, type Socket } from 'socket.io-client';
 import { CLASH_PORTS, SYNC_CHANNEL_NAME } from '../../../shared/constants/clashConfig';
+import { normalizeLanguage } from '../../../shared/i18n';
 import type {
   AdminActionPayload,
   AdminActionType,
@@ -113,6 +114,12 @@ class AdminEmitter {
 
     if (msg.type === 'STATE_SYNC' && msg.state) {
       useAdminStore.getState().updateLiveState(msg.state);
+      if (msg.state.language) {
+        useAdminStore.getState().setLanguage(normalizeLanguage(msg.state.language));
+      }
+    }
+    if (msg.type === 'ADMIN_ACTION' && msg.action === 'SET_LANGUAGE' && msg.payload?.language) {
+      useAdminStore.getState().setLanguage(normalizeLanguage(msg.payload.language));
     }
   }
 

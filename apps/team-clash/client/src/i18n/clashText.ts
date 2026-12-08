@@ -23,29 +23,43 @@ export interface ClashText {
   topTeam: (teamName: string) => string;
   points: (value: number) => string;
   teamWins: (teamName: string) => string;
+  roundComplete: (roundNumber: number) => string;
+  victoryBadge: string;
   victorySubtitle: string;
   drawTitle: string;
   drawSubtitle: string;
   roundMvpTitle: string;
   noRankedPlayers: string;
   nextRoundIn: string;
+  nextRoundShort: (seconds: number) => string;
+  /** Small title above the pre-round countdown digits. */
+  countdownTitle: (roundNumber: number) => string;
+  /** Burst shown when the countdown reaches 0 and pushes unlock. */
+  roundStartBanner: string;
+  feverSweepTitle: string;
+  feverPowerBadge: (mult: number) => string;
+  winStreakBadge: (count: number) => string;
+  winStreakVictoryBadge: (count: number) => string;
+  streakBrokenBadge: string;
+  streakBrokenDetail: (teamName: string, count: number) => string;
+  followBuffMessage: (username: string, percent: string) => string;
+  shareBuffMessage: (username: string, percent: string) => string;
+  voteNextRoundTitle: string;
+  voteHint: string;
+  voteCountLabel: (count: number) => string;
   giftSent: string;
   pushPercent: (percent: number) => string;
   coins: (value: number) => string;
   giftTierTitle: { SMALL: string; MEDIUM: string; LARGE: string };
-  giftsTitle: string;
-  giftNames: Record<GiftMenuKey, string>;
-  /** Short effect line in the gift panel, e.g. "+9% Push". */
-  giftEffect: (tier: PushTier, percent: number) => string;
-  /** Coin price next to the 🪙 icon (number only, the icon carries the unit). */
-  coinPrice: (coins: number) => string;
+  boostPanelTitle: string;
+  boostEffect: (tier: PushTier, percent: number) => string;
   /** Label over the damage number of a top-tier gift. */
   critical: string;
 }
 
 const EN_TEXT: ClashText = {
   live: 'LIVE',
-  tapToEnableSound: '🔊 TAP TO ENABLE SOUND',
+  tapToEnableSound: 'TAP TO ENABLE SOUND',
   round: (roundNumber) => `ROUND ${roundNumber}`,
   seriesScore: (leftName, leftWins, rightName, rightWins) =>
     `Rounds won: ${leftName} ${leftWins} - ${rightWins} ${rightName}`,
@@ -54,29 +68,44 @@ const EN_TEXT: ClashText = {
   guidanceFor: 'for',
   pushHint: (key) => `Type "${key}" to push!`,
   topTeam: (teamName) => `TOP ${teamName}`,
-  points: (value) => `${value} pts`,
+  points: (value) => `${value} ${value === 1 ? 'pt' : 'pts'}`,
   teamWins: (teamName) => `${teamName} WINS!`,
+  roundComplete: (roundNumber) => `ROUND ${roundNumber} COMPLETE`,
+  victoryBadge: '🏆 VICTORY 🏆',
   victorySubtitle: 'What a round!',
   drawTitle: 'DRAW!',
   drawSubtitle: 'Perfectly even – no point this round',
   roundMvpTitle: '⭐ TOP 3 ROUND MVPs ⭐',
   noRankedPlayers: 'No ranked players yet',
   nextRoundIn: 'Next round starts in:',
+  nextRoundShort: (seconds) => `NEXT ROUND IN ${seconds}s`,
+  countdownTitle: (roundNumber) => `ROUND ${roundNumber} — GET READY!`,
+  roundStartBanner: 'FIGHT!',
+  feverSweepTitle: '🔥 FEVER TIME — X2 POWER! 🔥',
+  feverPowerBadge: (mult) => `🔥 X${mult} POWER`,
+  winStreakBadge: (count) =>
+    count >= 5 ? `🔥 ${count} WINS (UNSTOPPABLE!)` : `🔥 ${count} WINS`,
+  winStreakVictoryBadge: (count) => `🔥 ${count} WIN STREAK!`,
+  streakBrokenBadge: '💥 STREAK BROKEN!',
+  streakBrokenDetail: (teamName, count) => `Ended ${teamName}'s ${count}-win streak!`,
+  followBuffMessage: (username, percent) => `🌟 ${username} FOLLOWED! (+${percent}% Support)`,
+  shareBuffMessage: (username, percent) =>
+    `📢 ${username} CALLED REINFORCEMENTS! (+${percent}%)`,
+  voteNextRoundTitle: '🗳️ VOTE NEXT ROUND',
+  voteHint: 'Comment 1, 2 or 3!',
+  voteCountLabel: (count) => `${count} ${count === 1 ? 'vote' : 'votes'}`,
   giftSent: 'sent',
   pushPercent: (percent) => `+${percent}% Push`,
   coins: (value) => `(${value} ${value === 1 ? 'coin' : 'coins'})`,
   giftTierTitle: { SMALL: 'DONATE PUSH', MEDIUM: 'SUPER BEAM', LARGE: 'ULTIMATE CLASH' },
-  giftsTitle: 'GIFTS',
-  giftNames: { rose: 'Rose', fingerHeart: 'Finger Heart', doughnut: 'Doughnut' },
-  giftEffect: (tier, percent) =>
-    `+${percent}% ${tier === 'LARGE' ? 'Ultimate' : tier === 'MEDIUM' ? 'Beam' : 'Push'}`,
-  coinPrice: (coins) => `${coins}`,
+  boostPanelTitle: 'POWER-UPS',
+  boostEffect: (tier, percent) => (tier === 'LARGE' ? `+${percent}% ULT` : `+${percent}%`),
   critical: 'CRITICAL!',
 };
 
 const VI_TEXT: ClashText = {
   live: 'LIVE',
-  tapToEnableSound: '🔊 CHẠM ĐỂ BẬT ÂM THANH',
+  tapToEnableSound: 'CHẠM ĐỂ BẬT ÂM THANH',
   round: (roundNumber) => `HIỆP ${roundNumber}`,
   seriesScore: (leftName, leftWins, rightName, rightWins) =>
     `Số hiệp thắng: ${leftName} ${leftWins} - ${rightWins} ${rightName}`,
@@ -87,21 +116,36 @@ const VI_TEXT: ClashText = {
   topTeam: (teamName) => `TOP ${teamName}`,
   points: (value) => `${value} điểm`,
   teamWins: (teamName) => `${teamName} THẮNG!`,
+  roundComplete: (roundNumber) => `HOÀN TẤT HIỆP ${roundNumber}`,
+  victoryBadge: '🏆 CHIẾN THẮNG 🏆',
   victorySubtitle: 'Chiến thắng hiệp đấu ngoạn mục!',
   drawTitle: 'HÒA!',
   drawSubtitle: 'Cân tài cân sức – hiệp này không ai được điểm',
   roundMvpTitle: '⭐ TOP 3 CHIẾN THẦN CỦA HIỆP ⭐',
   noRankedPlayers: 'Chưa có người chơi xếp hạng',
   nextRoundIn: 'Tự động sang hiệp mới sau:',
+  nextRoundShort: (seconds) => `HIỆP TIẾP SAU ${seconds}s`,
+  countdownTitle: (roundNumber) => `HIỆP ${roundNumber} — CHUẨN BỊ!`,
+  roundStartBanner: 'BẮT ĐẦU!',
+  feverSweepTitle: '🔥 FEVER TIME — X2 SỨC MẠNH! 🔥',
+  feverPowerBadge: (mult) => `🔥 X${mult} SỨC MẠNH`,
+  winStreakBadge: (count) =>
+    count >= 5 ? `🔥 ${count} THẮNG (BẤT BẠI!)` : `🔥 ${count} THẮNG`,
+  winStreakVictoryBadge: (count) => `🔥 CHUỖI ${count} TRẬN THẮNG!`,
+  streakBrokenBadge: '💥 STREAK BROKEN!',
+  streakBrokenDetail: (teamName, count) => `Chấm dứt chuỗi ${count} trận thắng của ${teamName}!`,
+  followBuffMessage: (username, percent) => `🌟 ${username} VỪA FOLLOW! (+${percent}% Hỗ Trợ)`,
+  shareBuffMessage: (username, percent) =>
+    `📢 ${username} GỌI VIỆN BINH! (+${percent}%)`,
+  voteNextRoundTitle: '🗳️ BÌNH CHỌN HIỆP SAU',
+  voteHint: 'Bình luận 1, 2 hoặc 3!',
+  voteCountLabel: (count) => `${count} phiếu`,
   giftSent: 'vừa tặng',
   pushPercent: (percent) => `+${percent}% Lực Đẩy`,
   coins: (value) => `(${value} xu)`,
   giftTierTitle: { SMALL: 'DONATE PUSH', MEDIUM: 'SUPER BEAM', LARGE: 'ULTIMATE CLASH' },
-  giftsTitle: 'QUÀ TẶNG',
-  giftNames: { rose: 'Hoa hồng', fingerHeart: 'Bắn tim', doughnut: 'Bánh donut' },
-  giftEffect: (tier, percent) =>
-    `+${percent}% ${tier === 'LARGE' ? 'Bùng nổ' : tier === 'MEDIUM' ? 'Tia sáng' : 'Lực đẩy'}`,
-  coinPrice: (coins) => `${coins}`,
+  boostPanelTitle: 'POWER-UPS',
+  boostEffect: (tier, percent) => (tier === 'LARGE' ? `+${percent}% ULT` : `+${percent}%`),
   critical: 'CHÍ MẠNG!',
 };
 

@@ -1,13 +1,18 @@
 import { create } from 'zustand';
 import {
+  DEFAULT_GAMEPLAY_CONFIG,
   DEFAULT_PUSH_MULTIPLIERS,
   DEFAULT_ROUND_DURATION_SECONDS,
+  DEFAULT_SOCIAL_CONFIG,
   DEFAULT_SOUND_CONFIG,
 } from '../../../shared/constants/clashConfig';
 import { DEFAULT_PRESET_ID } from '../../../shared/constants/presets';
 import type {
+  ClashLanguage,
   ClashMatchState,
+  GameplayConfig,
   PushMultipliers,
+  SocialBuffConfig,
   SoundConfig,
   TeamPresetConfig,
 } from '../../../shared/types/clash';
@@ -20,9 +25,11 @@ interface AdminStoreState {
   // Host Controls
   activePresetId: string;
   customPreset: TeamPresetConfig;
-  language: 'EN' | 'VI';
+  language: ClashLanguage;
   roundDurationSeconds: number;
   pushMultipliers: PushMultipliers;
+  gameplayConfig: GameplayConfig;
+  socialConfig: SocialBuffConfig;
   soundConfig: SoundConfig;
 
   // Simulator State
@@ -33,9 +40,11 @@ interface AdminStoreState {
   updateLiveState: (state: Partial<ClashMatchState>) => void;
   setActivePresetId: (id: string) => void;
   setCustomPreset: (preset: TeamPresetConfig) => void;
-  setLanguage: (lang: 'EN' | 'VI') => void;
+  setLanguage: (lang: ClashLanguage) => void;
   setRoundDurationSeconds: (seconds: number) => void;
   setPushMultipliers: (multipliers: Partial<PushMultipliers>) => void;
+  setGameplayConfig: (config: Partial<GameplayConfig>) => void;
+  setSocialConfig: (config: Partial<SocialBuffConfig>) => void;
   setSoundConfig: (config: Partial<SoundConfig>) => void;
   setAutoBotActive: (active: boolean) => void;
 }
@@ -45,13 +54,13 @@ export const useAdminStore = create<AdminStoreState>((set) => ({
   liveState: {
     roundNumber: 1,
     seriesScore: { left: 0, right: 0 },
-    roundStatus: 'PLAYING',
+    roundStatus: 'LOBBY',
     roundTimeRemaining: DEFAULT_ROUND_DURATION_SECONDS,
     clashPosition: 50.0,
     leftScore: 0,
     rightScore: 0,
     activePresetId: DEFAULT_PRESET_ID,
-    language: 'EN',
+    language: 'en',
   },
 
   activePresetId: DEFAULT_PRESET_ID,
@@ -77,9 +86,11 @@ export const useAdminStore = create<AdminStoreState>((set) => ({
       characterType: 'boy',
     },
   },
-  language: 'EN',
+  language: 'en',
   roundDurationSeconds: DEFAULT_ROUND_DURATION_SECONDS,
   pushMultipliers: { ...DEFAULT_PUSH_MULTIPLIERS },
+  gameplayConfig: { ...DEFAULT_GAMEPLAY_CONFIG },
+  socialConfig: { ...DEFAULT_SOCIAL_CONFIG },
   soundConfig: { ...DEFAULT_SOUND_CONFIG },
   isAutoBotActive: false,
 
@@ -96,6 +107,14 @@ export const useAdminStore = create<AdminStoreState>((set) => ({
   setPushMultipliers: (multipliers) =>
     set((state) => ({
       pushMultipliers: { ...state.pushMultipliers, ...multipliers },
+    })),
+  setGameplayConfig: (config) =>
+    set((state) => ({
+      gameplayConfig: { ...state.gameplayConfig, ...config },
+    })),
+  setSocialConfig: (config) =>
+    set((state) => ({
+      socialConfig: { ...state.socialConfig, ...config },
     })),
   setSoundConfig: (config) =>
     set((state) => ({

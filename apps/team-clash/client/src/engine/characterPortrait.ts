@@ -57,6 +57,10 @@ export function getCharacterPortrait(
     isLosing: false,
     leanDeg: 0,
     screenShake: 0,
+    auraRemaining: 0,
+    auraIntensity: 0,
+    pushIntensity: 0,
+    recoilIntensity: 0,
   });
 
   const dataUrl = canvas.toDataURL('image/png');

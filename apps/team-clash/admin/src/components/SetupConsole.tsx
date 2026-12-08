@@ -15,20 +15,65 @@ import React, { useState } from 'react';
 import {
   AUDIO_FILE_URL_REGEX,
   LOCAL_BGM_FILE_PATH,
+  SFX_ASSET_FILE_EXTENSION,
+  SFX_ASSET_SOURCE_FOLDER,
 } from '../../../shared/constants/clashConfig';
 import { TEAM_PRESETS } from '../../../shared/constants/presets';
-import type { CharacterType } from '../../../shared/types/clash';
+import type {
+  CharacterType,
+  SfxAssetId,
+  SfxSourceKind,
+  TeamId,
+} from '../../../shared/types/clash';
+import { useI18n, type ClashLanguage, type TranslationKey } from '../i18n';
 import { adminEmitter } from '../services/adminEmitter';
 import { useAdminStore } from '../store/adminStore';
 
-const CHARACTER_OPTIONS: Array<{ value: CharacterType; label: string }> = [
-  { value: 'girl', label: '👧 Nữ Chibi Anime (Girl)' },
-  { value: 'boy', label: '👦 Nam Đường Phố (Boy)' },
-  { value: 'cat', label: '🐱 Mèo Cam Bựa Ngầu (Cat)' },
-  { value: 'dog', label: '🐶 Chó Shiba Lầy Lội (Dog)' },
-  { value: 'red_fighter', label: '🥊 Võ Sĩ Lửa Đỏ (Red Fighter)' },
-  { value: 'blue_fighter', label: '⚡ Chiến Binh Băng Sét (Blue)' },
+const CHARACTER_OPTIONS: Array<{ value: CharacterType; labelKey: TranslationKey }> = [
+  { value: 'girl', labelKey: 'admin.setup.characterGirl' },
+  { value: 'boy', labelKey: 'admin.setup.characterBoy' },
+  { value: 'cat', labelKey: 'admin.setup.characterCat' },
+  { value: 'dog', labelKey: 'admin.setup.characterDog' },
+  { value: 'red_fighter', labelKey: 'admin.setup.characterRed' },
+  { value: 'blue_fighter', labelKey: 'admin.setup.characterBlue' },
 ];
+
+interface SfxTestChip {
+  sfxId: SfxAssetId;
+  team?: TeamId;
+  labelKey: TranslationKey;
+  toneClass: string;
+}
+
+/** One Test button per file in public/sfx/ (push gets a button per team for the stereo pan). */
+const SFX_TEST_CHIPS: SfxTestChip[] = [
+  { sfxId: 'push', team: 'LEFT', labelKey: 'admin.setup.laserLeft', toneClass: 'text-pink-300 border-pink-500/30' },
+  { sfxId: 'push', team: 'RIGHT', labelKey: 'admin.setup.laserRight', toneClass: 'text-cyan-300 border-cyan-500/30' },
+  { sfxId: 'powerup', labelKey: 'admin.setup.testSfxPowerup', toneClass: 'text-yellow-300 border-yellow-500/30' },
+  { sfxId: 'ultimate', labelKey: 'admin.setup.testSfxLarge', toneClass: 'text-rose-300 border-rose-500/40' },
+  { sfxId: 'shield-up', labelKey: 'admin.setup.testSfxShieldUp', toneClass: 'text-sky-300 border-sky-500/30' },
+  { sfxId: 'shield-break', labelKey: 'admin.setup.testSfxShieldBreak', toneClass: 'text-violet-300 border-violet-500/30' },
+  { sfxId: 'countdown', labelKey: 'admin.setup.testSfxCountdown', toneClass: 'text-orange-300 border-orange-500/30' },
+  { sfxId: 'start', labelKey: 'admin.setup.testSfxStart', toneClass: 'text-emerald-300 border-emerald-500/30' },
+  { sfxId: 'victory', labelKey: 'admin.setup.testSfxWin', toneClass: 'text-amber-300 border-amber-500/40' },
+];
+
+/** No status yet = no game stage has synced (Admin opened on its own). */
+type SfxDotState = SfxSourceKind | 'UNKNOWN';
+
+const SFX_DOT_CLASS: Record<SfxDotState, string> = {
+  FILE: 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.8)]',
+  SYNTH: 'bg-amber-400',
+  LOADING: 'bg-slate-400 animate-pulse',
+  UNKNOWN: 'bg-slate-600',
+};
+
+const SFX_DOT_TITLE_KEY: Record<SfxDotState, TranslationKey> = {
+  FILE: 'admin.setup.sfxStatusFile',
+  SYNTH: 'admin.setup.sfxStatusSynth',
+  LOADING: 'admin.setup.sfxStatusLoading',
+  UNKNOWN: 'admin.setup.sfxStatusUnknown',
+};
 
 export const SetupConsole: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'THEME' | 'AUDIO'>('THEME');
@@ -37,11 +82,13 @@ export const SetupConsole: React.FC = () => {
     customPreset,
     language,
     soundConfig,
+    liveState,
     setActivePresetId,
     setCustomPreset,
     setLanguage,
     setSoundConfig,
   } = useAdminStore();
+  const { t, resolvePresetName } = useI18n();
 
   const [ytInputUrl, setYtInputUrl] = useState<string>(soundConfig.youtubeUrl || '');
 
@@ -51,7 +98,7 @@ export const SetupConsole: React.FC = () => {
     adminEmitter.emitAction('SET_PRESET', { presetId });
   };
 
-  const handleLanguageChange = (lang: 'EN' | 'VI') => {
+  const handleLanguageChange = (lang: ClashLanguage) => {
     setLanguage(lang);
     adminEmitter.emitAction('SET_LANGUAGE', { language: lang });
   };
@@ -62,6 +109,7 @@ export const SetupConsole: React.FC = () => {
       [field === 'left' ? 'leftTeam' : 'rightTeam']: {
         ...customPreset[field === 'left' ? 'leftTeam' : 'rightTeam'],
         name,
+        customName: name,
         primaryColor: color,
         secondaryColor: color,
       },
@@ -102,12 +150,11 @@ export const SetupConsole: React.FC = () => {
     handleUpdateSound('youtubeUrl', LOCAL_BGM_FILE_PATH);
   };
 
-  const handleTestSound = (
-    soundType: 'SMALL' | 'MEDIUM' | 'LARGE' | 'ROUND_END',
-    soundTeam?: 'LEFT' | 'RIGHT'
-  ) => {
-    adminEmitter.emitAction('TEST_SOUND', { soundType, soundTeam });
+  const handleTestSfx = (sfxId: SfxAssetId, soundTeam?: TeamId) => {
+    adminEmitter.emitAction('TEST_SFX', { sfxId, soundTeam });
   };
+
+  const sfxAssetStatus = liveState.sfxAssetStatus;
 
   const bgmSource = soundConfig.youtubeUrl?.trim() ?? '';
   const isUsingYoutube = bgmSource.length > 0 && !AUDIO_FILE_URL_REGEX.test(bgmSource);
@@ -128,7 +175,7 @@ export const SetupConsole: React.FC = () => {
             }`}
           >
             <Palette className="w-3.5 h-3.5" />
-            <span>Chủ Đề & 2D</span>
+            <span>{t('admin.setup.tabTheme')}</span>
           </button>
           <button
             type="button"
@@ -140,7 +187,7 @@ export const SetupConsole: React.FC = () => {
             }`}
           >
             <Volume2 className="w-3.5 h-3.5" />
-            <span>Âm Thanh & BGM</span>
+            <span>{t('admin.setup.tabAudio')}</span>
           </button>
         </div>
 
@@ -149,21 +196,21 @@ export const SetupConsole: React.FC = () => {
           <Languages className="w-3 h-3 text-slate-500 mr-1" />
           <button
             type="button"
-            onClick={() => handleLanguageChange('VI')}
+            onClick={() => handleLanguageChange('vi')}
             className={`px-2 py-0.5 rounded text-[11px] font-bold transition cursor-pointer ${
-              language === 'VI' ? 'bg-pink-600 text-white' : 'text-slate-400 hover:text-white'
+              language === 'vi' ? 'bg-pink-600 text-white' : 'text-slate-400 hover:text-white'
             }`}
           >
-            VI
+            🇻🇳 VI
           </button>
           <button
             type="button"
-            onClick={() => handleLanguageChange('EN')}
+            onClick={() => handleLanguageChange('en')}
             className={`px-2 py-0.5 rounded text-[11px] font-bold transition cursor-pointer ${
-              language === 'EN' ? 'bg-pink-600 text-white' : 'text-slate-400 hover:text-white'
+              language === 'en' ? 'bg-cyan-600 text-white' : 'text-slate-400 hover:text-white'
             }`}
           >
-            EN
+            🇬🇧 EN
           </button>
         </div>
       </div>
@@ -186,7 +233,9 @@ export const SetupConsole: React.FC = () => {
                       : 'border-slate-800 bg-slate-950/60 hover:border-slate-700'
                   }`}
                 >
-                  <span className="text-xs font-bold text-white truncate">{preset.name}</span>
+                  <span className="text-xs font-bold text-white truncate">
+                    {resolvePresetName(preset)}
+                  </span>
                   <div className="flex items-center space-x-1.5 mt-2">
                     <span
                       className="w-3.5 h-3.5 rounded-full border border-white/20"
@@ -212,8 +261,12 @@ export const SetupConsole: React.FC = () => {
                   : 'border-slate-800 bg-slate-950/60 hover:border-slate-700'
               }`}
             >
-              <span className="text-xs font-bold text-purple-300">Tùy Chỉnh</span>
-              <span className="text-[10px] text-slate-400 mt-2">Đổi màu & nhân vật</span>
+              <span className="text-xs font-bold text-purple-300">
+                {t('admin.setup.customTitle')}
+              </span>
+              <span className="text-[10px] text-slate-400 mt-2">
+                {t('admin.setup.customSubtitle')}
+              </span>
             </button>
           </div>
 
@@ -222,7 +275,9 @@ export const SetupConsole: React.FC = () => {
             <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 grid grid-cols-1 sm:grid-cols-2 gap-3">
               {/* Left Team Customizer */}
               <div className="space-y-1.5">
-                <label className="text-[11px] font-bold text-pink-400 block">Phe Trái (Left)</label>
+                <label className="text-[11px] font-bold text-pink-400 block">
+                  {t('admin.setup.leftTeamLabel')}
+                </label>
                 <div className="flex gap-2">
                   <input
                     type="text"
@@ -231,7 +286,7 @@ export const SetupConsole: React.FC = () => {
                       handleCustomUpdate('left', e.target.value, customPreset.leftTeam.primaryColor)
                     }
                     className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-white flex-1"
-                    placeholder="Tên phe trái"
+                    placeholder={t('admin.setup.leftPlaceholder')}
                   />
                   <input
                     type="color"
@@ -251,7 +306,7 @@ export const SetupConsole: React.FC = () => {
                 >
                   {CHARACTER_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
-                      {opt.label}
+                      {t(opt.labelKey)}
                     </option>
                   ))}
                 </select>
@@ -259,7 +314,9 @@ export const SetupConsole: React.FC = () => {
 
               {/* Right Team Customizer */}
               <div className="space-y-1.5">
-                <label className="text-[11px] font-bold text-cyan-400 block">Phe Phải (Right)</label>
+                <label className="text-[11px] font-bold text-cyan-400 block">
+                  {t('admin.setup.rightTeamLabel')}
+                </label>
                 <div className="flex gap-2">
                   <input
                     type="text"
@@ -268,7 +325,7 @@ export const SetupConsole: React.FC = () => {
                       handleCustomUpdate('right', e.target.value, customPreset.rightTeam.primaryColor)
                     }
                     className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-white flex-1"
-                    placeholder="Tên phe phải"
+                    placeholder={t('admin.setup.rightPlaceholder')}
                   />
                   <input
                     type="color"
@@ -288,7 +345,7 @@ export const SetupConsole: React.FC = () => {
                 >
                   {CHARACTER_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
-                      {opt.label}
+                      {t(opt.labelKey)}
                     </option>
                   ))}
                 </select>
@@ -306,19 +363,19 @@ export const SetupConsole: React.FC = () => {
             <div className="flex items-center justify-between text-xs">
               <span className="font-bold text-slate-300 flex items-center gap-1.5">
                 <Disc3 className="w-3.5 h-3.5 text-cyan-400 animate-spin" />
-                <span>Nhạc Nền BGM Trận Đấu</span>
+                <span>{t('admin.setup.bgmTitle')}</span>
               </span>
               {isUsingLocalFile ? (
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                  FILE MP3 OFFLINE
+                  {t('admin.setup.bgmMp3')}
                 </span>
               ) : isUsingYoutube ? (
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-500/20 text-rose-400 border border-rose-500/30">
-                  YOUTUBE STREAM
+                  {t('admin.setup.bgmYoutube')}
                 </span>
               ) : (
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-indigo-500/20 text-indigo-400 border border-indigo-500/30">
-                  SYNTH BEAT 128 BPM
+                  {t('admin.setup.bgmSynth')}
                 </span>
               )}
             </div>
@@ -328,7 +385,7 @@ export const SetupConsole: React.FC = () => {
                 type="text"
                 value={ytInputUrl}
                 onChange={(e) => setYtInputUrl(e.target.value)}
-                placeholder="/audio/bgm.mp3 hoặc https://www.youtube.com/watch?v=..."
+                placeholder={t('admin.setup.bgmPlaceholder')}
                 className="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 font-mono"
               />
               <button
@@ -336,12 +393,12 @@ export const SetupConsole: React.FC = () => {
                 onClick={handleSaveYoutubeUrl}
                 className="px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold transition active:scale-95 cursor-pointer whitespace-nowrap"
               >
-                Áp Dụng
+                {t('admin.setup.apply')}
               </button>
               <button
                 type="button"
                 onClick={handleResetToDefaultBeat}
-                title="Khôi phục nhạc MP3 mặc định"
+                title={t('admin.setup.resetBgmTitle')}
                 className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition cursor-pointer"
               >
                 <RotateCcw className="w-4 h-4" />
@@ -367,14 +424,14 @@ export const SetupConsole: React.FC = () => {
                 ) : (
                   <MicOff className="w-4 h-4 text-slate-500" />
                 )}
-                <span>Mở Mic (Ducking BGM -15%)</span>
+                <span>{t('admin.setup.micDucking')}</span>
               </div>
               <span
                 className={`text-[10px] px-1.5 py-0.5 rounded font-black ${
                   soundConfig.micModeEnabled ? 'bg-emerald-500 text-black' : 'bg-slate-800 text-slate-400'
                 }`}
               >
-                {soundConfig.micModeEnabled ? 'BẬT' : 'TẮT'}
+                {soundConfig.micModeEnabled ? t('admin.setup.on') : t('admin.setup.off')}
               </span>
             </button>
 
@@ -394,51 +451,59 @@ export const SetupConsole: React.FC = () => {
                 ) : (
                   <Volume2 className="w-4 h-4 text-cyan-400" />
                 )}
-                <span>Âm Thanh Trận Đấu</span>
+                <span>{t('admin.setup.matchAudio')}</span>
               </div>
               <span
                 className={`text-[10px] px-1.5 py-0.5 rounded font-black ${
                   soundConfig.isMuted ? 'bg-rose-500 text-white' : 'bg-cyan-500/20 text-cyan-300'
                 }`}
               >
-                {soundConfig.isMuted ? 'ĐÃ TẮT' : 'ĐANG BẬT'}
+                {soundConfig.isMuted ? t('admin.setup.mutedLabel') : t('admin.setup.activeLabel')}
               </span>
             </button>
           </div>
 
-          {/* Sound Test Chips */}
-          <div className="flex items-center justify-between gap-1.5 pt-2 border-t border-slate-800/80">
-            <span className="text-[11px] font-semibold text-slate-400 shrink-0">Test SFX:</span>
-            <div className="flex items-center gap-1.5 flex-wrap justify-end">
-              <button
-                type="button"
-                onClick={() => handleTestSound('SMALL', 'LEFT')}
-                className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-pink-300 border border-pink-500/20 active:scale-95 cursor-pointer"
-              >
-                ⚡ Laser Trái
-              </button>
-              <button
-                type="button"
-                onClick={() => handleTestSound('SMALL', 'RIGHT')}
-                className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-cyan-300 border border-cyan-500/20 active:scale-95 cursor-pointer"
-              >
-                ⚡ Laser Phải
-              </button>
-              <button
-                type="button"
-                onClick={() => handleTestSound('LARGE')}
-                className="px-2 py-1 rounded-lg bg-rose-950/70 hover:bg-rose-900 text-[10px] font-bold text-rose-300 border border-rose-500/40 active:scale-95 cursor-pointer"
-              >
-                🌌 Ultimate
-              </button>
-              <button
-                type="button"
-                onClick={() => handleTestSound('ROUND_END')}
-                className="px-2 py-1 rounded-lg bg-amber-950/70 hover:bg-amber-900 text-[10px] font-bold text-amber-300 border border-amber-500/40 active:scale-95 cursor-pointer"
-              >
-                🏆 Victory
-              </button>
+          {/* Sound Test Chips: dot = green (real .mp3) / amber (synth fallback) */}
+          <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold text-slate-400 shrink-0">
+                {t('admin.setup.testSfxLabel')}
+              </span>
+              <div className="flex items-center gap-2.5 text-[10px] text-slate-400">
+                <span className="flex items-center gap-1">
+                  <span className={`w-1.5 h-1.5 rounded-full ${SFX_DOT_CLASS.FILE}`} />
+                  {t('admin.setup.sfxLegendFile')}
+                </span>
+                <span className="flex items-center gap-1">
+                  <span className={`w-1.5 h-1.5 rounded-full ${SFX_DOT_CLASS.SYNTH}`} />
+                  {t('admin.setup.sfxLegendSynth')}
+                </span>
+              </div>
             </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {SFX_TEST_CHIPS.map((chip) => {
+                const dotState: SfxDotState = sfxAssetStatus?.[chip.sfxId] ?? 'UNKNOWN';
+                const fileName = `${chip.sfxId}${SFX_ASSET_FILE_EXTENSION}`;
+                return (
+                  <button
+                    key={`${chip.sfxId}-${chip.team ?? 'ALL'}`}
+                    type="button"
+                    onClick={() => handleTestSfx(chip.sfxId, chip.team)}
+                    title={t(SFX_DOT_TITLE_KEY[dotState], {
+                      file: fileName,
+                      folder: SFX_ASSET_SOURCE_FOLDER,
+                    })}
+                    className={`flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10px] font-bold border active:scale-95 cursor-pointer min-w-0 ${chip.toneClass}`}
+                  >
+                    <span className={`w-2 h-2 shrink-0 rounded-full ${SFX_DOT_CLASS[dotState]}`} />
+                    <span className="truncate">{t(chip.labelKey)}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-[10px] text-slate-500 leading-snug">
+              {t('admin.setup.sfxFolderHint', { folder: SFX_ASSET_SOURCE_FOLDER })}
+            </p>
           </div>
         </div>
       )}

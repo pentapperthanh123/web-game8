@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import React, { useState } from 'react';
 import { CLASH_PORTS } from '../../../shared/constants/clashConfig';
+import { useI18n } from '../i18n';
 import { registerClashPopup } from '../services/adminEmitter';
 import { useClashClientUrl } from '../services/clashUrls';
 
@@ -34,6 +35,7 @@ export const ClashLiveDrawer: React.FC<ClashLiveDrawerProps> = ({
 }) => {
   const [iframeKey, setIframeKey] = useState<number>(0);
   const [internalWide, setInternalWide] = useState<boolean>(isWide);
+  const { t } = useI18n();
   // localhost / LAN → port 8030 on the same host; via ngrok → the clash-client tunnel URL.
   const resolvedClientUrl = useClashClientUrl();
   const clientUrl = clientUrlOverride ?? resolvedClientUrl;
@@ -65,48 +67,48 @@ export const ClashLiveDrawer: React.FC<ClashLiveDrawerProps> = ({
   return (
     <div className="w-full h-full flex flex-col bg-slate-950 select-none overflow-hidden">
       {/* Drawer Header */}
-      <div className="flex items-center justify-between px-3.5 py-2.5 bg-gradient-to-r from-slate-900 via-pink-950/30 to-cyan-950/30 border-b border-pink-500/20 select-none shrink-0">
-        <div className="flex items-center space-x-2.5 min-w-0">
+      <div className="flex items-center justify-between gap-2 px-3 py-2 bg-gradient-to-r from-slate-900 via-pink-950/30 to-cyan-950/30 border-b border-pink-500/20 select-none shrink-0">
+        <div className="flex items-center gap-2 flex-1 min-w-0 overflow-hidden">
           <div className="p-1.5 rounded-lg bg-pink-500/20 text-pink-400 border border-pink-500/30 shrink-0">
             <Swords className="w-4 h-4 animate-pulse" />
           </div>
-          <div className="min-w-0">
-            <div className="text-xs font-black text-pink-200 flex items-center gap-1.5 truncate">
-              <span>LIVE CLASH STAGE (9:16)</span>
-              <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-900 text-cyan-400 font-mono border border-cyan-800">
+          <div className="min-w-0 flex-1">
+            <div className="text-xs font-black text-pink-200 flex items-center gap-1.5 min-w-0">
+              <span className="truncate">{t('admin.drawer.title')}</span>
+              <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-900 text-cyan-400 font-mono border border-cyan-800 shrink-0">
                 :{CLASH_PORTS.CLIENT}
               </span>
             </div>
-            <div className="text-[10px] text-slate-400 truncate flex items-center gap-1">
-              <Radio className="w-2.5 h-2.5 text-emerald-400 inline" />
-              <span>Full Width 720×1280 · Locked 30 FPS</span>
+            <div className="text-[10px] text-slate-400 flex items-center gap-1 min-w-0">
+              <Radio className="w-2.5 h-2.5 text-emerald-400 shrink-0" />
+              <span className="truncate">{t('admin.drawer.specs')}</span>
             </div>
           </div>
         </div>
 
         {/* Action Controls */}
-        <div className="flex items-center space-x-1.5 shrink-0">
+        <div className="flex items-center gap-1 shrink-0">
           {/* Quick Auto-Bot Toggle inside Live Drawer */}
           {onToggleAutoBot && (
             <button
               type="button"
               onClick={onToggleAutoBot}
-              title={isAutoBotActive ? 'Dừng Auto-Bot' : 'Bật Auto-Bot tự chạy trận đấu'}
-              className={`flex items-center space-x-1 px-2.5 py-1 rounded-lg text-xs font-black shadow-sm transition-all active:scale-95 cursor-pointer border ${
+              title={isAutoBotActive ? t('admin.header.stopBot') : t('admin.header.autoBot')}
+              className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-black shadow-sm transition-all active:scale-95 cursor-pointer border whitespace-nowrap ${
                 isAutoBotActive
                   ? 'bg-rose-600 text-white border-rose-400 animate-pulse'
                   : 'bg-emerald-950/80 hover:bg-emerald-900 text-emerald-300 border-emerald-600/50'
               }`}
             >
-              <Bot className="w-3.5 h-3.5" />
-              <span>{isAutoBotActive ? '⏹ Tắt AutoBot' : '▶️ AutoBot'}</span>
+              <Bot className="w-3.5 h-3.5 shrink-0" />
+              <span>{isAutoBotActive ? t('admin.drawer.botOff') : t('admin.drawer.botOn')}</span>
             </button>
           )}
 
           <button
             type="button"
             onClick={handleReload}
-            title="Tải lại màn hình Client"
+            title={t('admin.drawer.reloadTitle')}
             className="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white transition active:scale-95 cursor-pointer"
           >
             <RefreshCw className="w-3.5 h-3.5" />
@@ -115,7 +117,7 @@ export const ClashLiveDrawer: React.FC<ClashLiveDrawerProps> = ({
           <button
             type="button"
             onClick={handleToggleWide}
-            title={effectiveWide ? 'Thu nhỏ Preview' : 'Mở rộng Preview'}
+            title={effectiveWide ? t('admin.drawer.shrinkTitle') : t('admin.drawer.expandTitle')}
             className="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white transition active:scale-95 hidden md:flex cursor-pointer"
           >
             {effectiveWide ? (
@@ -128,7 +130,7 @@ export const ClashLiveDrawer: React.FC<ClashLiveDrawerProps> = ({
           <button
             type="button"
             onClick={handleOpenExternal}
-            title="Mở Client sang tab mới riêng biệt"
+            title={t('admin.drawer.popoutTitle')}
             className="p-1.5 rounded-lg bg-pink-950/80 hover:bg-pink-900 border border-pink-700/60 text-pink-300 transition active:scale-95 cursor-pointer"
           >
             <ExternalLink className="w-3.5 h-3.5" />
@@ -137,7 +139,7 @@ export const ClashLiveDrawer: React.FC<ClashLiveDrawerProps> = ({
           <button
             type="button"
             onClick={onClose}
-            title="Đóng Live Client View"
+            title={t('admin.drawer.closeTitle')}
             className="p-1.5 rounded-lg bg-rose-950/80 hover:bg-rose-900 border border-rose-800 text-rose-300 hover:text-white transition active:scale-95 cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />

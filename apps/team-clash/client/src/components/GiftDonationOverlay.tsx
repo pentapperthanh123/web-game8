@@ -1,9 +1,16 @@
 import React from 'react';
 import { Flame, Sparkles, Zap } from 'lucide-react';
-import type { GiftAlertItem } from '../../../shared/types/clash';
-import { useClashStore } from '../store/clashStore';
+import type { GiftAlertItem, PushTier } from '../../../shared/types/clash';
+import { useI18n, type TranslationKey } from '../i18n';
+import { getEffectivePreset, useClashStore } from '../store/clashStore';
+import { resolveGiftImage } from '../utils/giftCatalog';
 import { ViewerAvatar } from './ViewerAvatar';
-import { useClashText } from '../i18n/clashText';
+
+const GIFT_TIER_KEY_MAP: Record<PushTier, TranslationKey> = {
+  SMALL: 'hud.giftTierSmall',
+  MEDIUM: 'hud.giftTierMedium',
+  LARGE: 'hud.giftTierLarge',
+};
 
 const TIER_BADGES = {
   LARGE: {
@@ -28,24 +35,29 @@ const TIER_BADGES = {
 
 export const GiftDonationOverlay: React.FC = () => {
   const recentGifts = useClashStore((s) => s.recentGiftAlerts);
-  const text = useClashText();
+  const preset = useClashStore((s) => getEffectivePreset(s.activePresetId, s.customPreset));
+  const { t, tp, resolveTeamName } = useI18n();
 
   if (recentGifts.length === 0) {
     return null;
   }
 
   return (
-    <div className="absolute top-[164px] inset-x-0 z-30 pointer-events-none flex flex-col items-center gap-2 px-4 transition-all">
-      {/* Newest card only: totals live in the bottom-right gift panel, and a stack here covers the TOP lists */}
+    <div className="absolute top-[120px] inset-x-0 z-30 pointer-events-none flex flex-col items-center gap-2 px-4 transition-all">
+      {/* Compact card sits neatly above SideBadges (top-196px) with zero overlap */}
       {recentGifts.slice(0, 1).map((alert: GiftAlertItem, index: number) => {
         const tierStyle = TIER_BADGES[alert.tier];
         const TierIcon = tierStyle.icon;
         const totalCoins = alert.coinValue * alert.repeatCount;
+        const giftImageUrl = resolveGiftImage(alert.giftName);
+        const liveTeamName = resolveTeamName(
+          alert.team === 'LEFT' ? preset.leftTeam : preset.rightTeam
+        );
 
         return (
           <div
             key={alert.id}
-            className={`w-full max-w-[420px] rounded-2xl p-2.5 border-2 backdrop-blur-md bg-gradient-to-r ${tierStyle.bgGradient} ${tierStyle.borderGlow} flex items-center justify-between gap-3 animate-fade-in shadow-2xl transition-transform ${
+            className={`w-full max-w-[356px] rounded-2xl px-2.5 py-2 border-2 backdrop-blur-md bg-gradient-to-r ${tierStyle.bgGradient} ${tierStyle.borderGlow} flex items-center justify-between gap-2.5 animate-fade-in shadow-2xl transition-transform ${
               index === 0 ? 'scale-100' : 'scale-95 opacity-85'
             }`}
             style={{ borderColor: alert.teamColor }}
@@ -64,7 +76,7 @@ export const GiftDonationOverlay: React.FC = () => {
                 className="absolute -bottom-1 -right-1 px-1.5 py-0.2 rounded-full text-[9px] font-black uppercase text-white shadow-md"
                 style={{ backgroundColor: alert.teamColor }}
               >
-                {alert.teamName}
+                {liveTeamName}
               </span>
             </div>
 
@@ -78,12 +90,19 @@ export const GiftDonationOverlay: React.FC = () => {
                   className="px-1.5 py-0.2 rounded text-[10px] font-extrabold uppercase tracking-wider text-black font-mono shadow"
                   style={{ backgroundColor: alert.teamColor }}
                 >
-                  {alert.teamName}
+                  {liveTeamName}
                 </span>
               </div>
 
               <div className="flex items-center gap-1.5 text-xs mt-0.5">
-                <span className="text-slate-300 font-medium">{text.giftSent}</span>
+                <span className="text-slate-300 font-medium">{t('hud.giftSent')}</span>
+                {giftImageUrl && (
+                  <img
+                    src={giftImageUrl}
+                    alt={alert.giftName}
+                    className="w-5 h-5 object-contain shrink-0"
+                  />
+                )}
                 <span className="font-extrabold text-white">
                   {alert.giftName}
                 </span>
@@ -100,14 +119,14 @@ export const GiftDonationOverlay: React.FC = () => {
               <div className="flex items-center gap-1">
                 <TierIcon className={`w-3.5 h-3.5 ${tierStyle.textColor} animate-bounce`} />
                 <span className={`text-[10px] font-black tracking-wider ${tierStyle.textColor}`}>
-                  {text.giftTierTitle[alert.tier]}
+                  {t(GIFT_TIER_KEY_MAP[alert.tier])}
                 </span>
               </div>
               <span className="text-xs font-black text-yellow-300 drop-shadow mt-0.5">
-                {text.pushPercent(alert.pushPercent)}
+                {t('hud.pushPercent', { percent: alert.pushPercent })}
               </span>
               <span className="text-[10px] font-semibold text-slate-400">
-                {text.coins(totalCoins)}
+                {tp('hud.coins', totalCoins, { count: totalCoins })}
               </span>
             </div>
           </div>

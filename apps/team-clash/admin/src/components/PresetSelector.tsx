@@ -1,16 +1,17 @@
 import React from 'react';
 import { TEAM_PRESETS } from '../../../shared/constants/presets';
 import type { CharacterType } from '../../../shared/types/clash';
+import { useI18n, type ClashLanguage, type TranslationKey } from '../i18n';
 import { adminEmitter } from '../services/adminEmitter';
 import { useAdminStore } from '../store/adminStore';
 
-const CHARACTER_OPTIONS: Array<{ value: CharacterType; label: string }> = [
-  { value: 'girl', label: '👧 Nữ Chibi Anime (Girl)' },
-  { value: 'boy', label: '👦 Nam Đường Phố (Boy)' },
-  { value: 'cat', label: '🐱 Mèo Cam Bựa Ngầu (Cat)' },
-  { value: 'dog', label: '🐶 Chó Shiba Lầy Lội (Dog)' },
-  { value: 'red_fighter', label: '🥊 Võ Sĩ Lửa Đỏ (Red Fighter)' },
-  { value: 'blue_fighter', label: '⚡ Chiến Binh Băng Sét (Blue)' },
+const CHARACTER_OPTIONS: Array<{ value: CharacterType; labelKey: TranslationKey }> = [
+  { value: 'girl', labelKey: 'admin.setup.characterGirl' },
+  { value: 'boy', labelKey: 'admin.setup.characterBoy' },
+  { value: 'cat', labelKey: 'admin.setup.characterCat' },
+  { value: 'dog', labelKey: 'admin.setup.characterDog' },
+  { value: 'red_fighter', labelKey: 'admin.setup.characterRed' },
+  { value: 'blue_fighter', labelKey: 'admin.setup.characterBlue' },
 ];
 
 export const PresetSelector: React.FC = () => {
@@ -22,13 +23,14 @@ export const PresetSelector: React.FC = () => {
     setCustomPreset,
     setLanguage,
   } = useAdminStore();
+  const { t, resolvePresetName } = useI18n();
 
   const handleSelectPreset = (presetId: string) => {
     setActivePresetId(presetId);
     adminEmitter.emitAction('SET_PRESET', { presetId });
   };
 
-  const handleLanguageChange = (lang: 'EN' | 'VI') => {
+  const handleLanguageChange = (lang: ClashLanguage) => {
     setLanguage(lang);
     adminEmitter.emitAction('SET_LANGUAGE', { language: lang });
   };
@@ -67,30 +69,30 @@ export const PresetSelector: React.FC = () => {
     <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg">
       <div className="flex items-center justify-between mb-4">
         <h2 className="text-base font-extrabold text-white flex items-center gap-2">
-          🎨 CHỦ ĐỀ & NHÂN VẬT 2D
+          {t('admin.setup.presetHeader')}
         </h2>
 
         {/* Language Switch */}
         <div className="flex bg-slate-950 p-1 rounded-xl border border-slate-800">
           <button
-            onClick={() => handleLanguageChange('EN')}
+            onClick={() => handleLanguageChange('vi')}
             className={`px-3 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-              language === 'EN'
+              language === 'vi'
                 ? 'bg-pink-600 text-white shadow'
                 : 'text-slate-400 hover:text-white'
             }`}
           >
-            EN
+            🇻🇳 VI
           </button>
           <button
-            onClick={() => handleLanguageChange('VI')}
+            onClick={() => handleLanguageChange('en')}
             className={`px-3 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-              language === 'VI'
-                ? 'bg-pink-600 text-white shadow'
+              language === 'en'
+                ? 'bg-cyan-600 text-white shadow'
                 : 'text-slate-400 hover:text-white'
             }`}
           >
-            VI
+            🇬🇧 EN
           </button>
         </div>
       </div>
@@ -109,7 +111,9 @@ export const PresetSelector: React.FC = () => {
                   : 'border-slate-800 bg-slate-950/60 hover:border-slate-700'
               }`}
             >
-              <span className="text-xs font-bold text-white mb-2">{preset.name}</span>
+              <span className="text-xs font-bold text-white mb-2">
+                {resolvePresetName(preset)}
+              </span>
               <div className="flex items-center space-x-1.5">
                 <span
                   className="w-4 h-4 rounded-full border border-white/20"
@@ -134,8 +138,8 @@ export const PresetSelector: React.FC = () => {
               : 'border-slate-800 bg-slate-950/60 hover:border-slate-700'
           }`}
         >
-          <span className="text-xs font-bold text-white mb-2">Tùy Chỉnh (Custom)</span>
-          <span className="text-[11px] text-slate-400">Chọn dáng 2 phe</span>
+          <span className="text-xs font-bold text-white mb-2">{t('admin.setup.customTitle')}</span>
+          <span className="text-[11px] text-slate-400">{t('admin.setup.chooseSides')}</span>
         </button>
       </div>
 
@@ -144,7 +148,9 @@ export const PresetSelector: React.FC = () => {
         <div className="mt-4 p-4 rounded-xl bg-slate-950 border border-slate-800 grid grid-cols-1 sm:grid-cols-2 gap-4">
           {/* Left Team Customizer */}
           <div className="space-y-2">
-            <label className="text-xs font-bold text-slate-300 block">Phe Trái (Left Team)</label>
+            <label className="text-xs font-bold text-slate-300 block">
+              {t('admin.setup.leftTeamLabel')}
+            </label>
             <div className="flex gap-2">
               <input
                 type="text"
@@ -153,7 +159,7 @@ export const PresetSelector: React.FC = () => {
                   handleCustomUpdate('left', e.target.value, customPreset.leftTeam.primaryColor)
                 }
                 className="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white flex-1"
-                placeholder="Tên phe trái"
+                placeholder={t('admin.setup.leftPlaceholder')}
               />
               <input
                 type="color"
@@ -166,7 +172,9 @@ export const PresetSelector: React.FC = () => {
             </div>
 
             <div>
-              <label className="text-[11px] text-slate-400 block mb-1">Kiểu Nhân Vật Trái:</label>
+              <label className="text-[11px] text-slate-400 block mb-1">
+                {t('admin.setup.leftTeamLabel')}:
+              </label>
               <select
                 value={customPreset.leftTeam.characterType || 'girl'}
                 onChange={(e) =>
@@ -176,7 +184,7 @@ export const PresetSelector: React.FC = () => {
               >
                 {CHARACTER_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
-                    {opt.label}
+                    {t(opt.labelKey)}
                   </option>
                 ))}
               </select>
@@ -185,7 +193,9 @@ export const PresetSelector: React.FC = () => {
 
           {/* Right Team Customizer */}
           <div className="space-y-2">
-            <label className="text-xs font-bold text-slate-300 block">Phe Phải (Right Team)</label>
+            <label className="text-xs font-bold text-slate-300 block">
+              {t('admin.setup.rightTeamLabel')}
+            </label>
             <div className="flex gap-2">
               <input
                 type="text"
@@ -194,7 +204,7 @@ export const PresetSelector: React.FC = () => {
                   handleCustomUpdate('right', e.target.value, customPreset.rightTeam.primaryColor)
                 }
                 className="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white flex-1"
-                placeholder="Tên phe phải"
+                placeholder={t('admin.setup.rightPlaceholder')}
               />
               <input
                 type="color"
@@ -207,7 +217,9 @@ export const PresetSelector: React.FC = () => {
             </div>
 
             <div>
-              <label className="text-[11px] text-slate-400 block mb-1">Kiểu Nhân Vật Phải:</label>
+              <label className="text-[11px] text-slate-400 block mb-1">
+                {t('admin.setup.rightTeamLabel')}:
+              </label>
               <select
                 value={customPreset.rightTeam.characterType || 'boy'}
                 onChange={(e) =>
@@ -217,7 +229,7 @@ export const PresetSelector: React.FC = () => {
               >
                 {CHARACTER_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
-                    {opt.label}
+                    {t(opt.labelKey)}
                   </option>
                 ))}
               </select>

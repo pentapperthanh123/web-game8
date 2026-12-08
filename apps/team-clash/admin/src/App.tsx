@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { ClashLiveDrawer } from './components/ClashLiveDrawer';
+import { GameplayMechanicsPanel } from './components/GameplayMechanicsPanel';
 import { HeaderStatus } from './components/HeaderStatus';
 import { LiveSimulator } from './components/LiveSimulator';
 import { MatchControls } from './components/MatchControls';
 import { SetupConsole } from './components/SetupConsole';
+import { SocialVotePanel } from './components/SocialVotePanel';
 import { TikTokConnectPanel } from './components/TikTokConnectPanel';
 import { adminEmitter } from './services/adminEmitter';
 import { autoBotService } from './services/autoBotService';
@@ -45,15 +47,17 @@ export const App: React.FC = () => {
         {/* Main Bento Grid: 2 Columns for 1-screen compact view without scrolling */}
         <main className="flex-1 overflow-y-auto p-3 sm:p-4 min-w-0">
           <div className="max-w-7xl mx-auto grid grid-cols-1 xl:grid-cols-2 gap-3.5 items-start">
-            {/* Column 1: Core Match Controls & Live Interaction Simulator */}
+            {/* Column 1: Core Match Controls, Gameplay Mechanics & Live Interaction Simulator */}
             <div className="space-y-3.5">
               <MatchControls />
+              <GameplayMechanicsPanel />
               <LiveSimulator />
             </div>
 
-            {/* Column 2: TikTok LIVE / OBS Pipeline & Setup Console (Theme + Audio Tabs) */}
+            {/* Column 2: TikTok LIVE / OBS Pipeline, Social & Vote, and Setup Console */}
             <div className="space-y-3.5">
               <TikTokConnectPanel />
+              <SocialVotePanel />
               <SetupConsole />
             </div>
           </div>
