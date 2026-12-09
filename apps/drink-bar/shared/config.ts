@@ -633,9 +633,36 @@ export const GIFT_COMBO_RULES = {
   SUMMARY_MIN_COUNT: 5,
   /** Combos remembered in the live state (oldest finished ones are dropped first). */
   MAX_TRACKED_BURSTS: 6,
-  /** The on-stage combo counter shows from this count and stays this long after the combo ends. */
-  BADGE_MIN_COUNT: 2,
-  BADGE_LINGER_MS: 1600,
+} as const;
+
+/** Gift overlay on top of the stage: alert cards with combo counter, dance ribbon, thank-you bubble, gift VFX. */
+export const GIFT_OVERLAY_RULES = {
+  /** The same viewer sending the same gift within this window adds to the card on screen (COMBO xN). */
+  COMBO_MERGE_WINDOW_MS: 3500,
+  /** A card stays this long after its last gift, then fades out. */
+  CARD_HOLD_MS: 3500,
+  CARD_EXIT_MS: 380,
+  MAX_VISIBLE_CARDS: 2,
+  /** Gifts waiting for a free card slot; beyond this the oldest waiting one is dropped. */
+  MAX_QUEUED_CARDS: 12,
+  /** A waiting gift older than this is skipped when its turn comes (the moment has passed). */
+  QUEUED_CARD_MAX_AGE_MS: 20_000,
+  /** Expiry check interval while cards are on screen. */
+  CARD_TICK_MS: 150,
+  /** Combo levels: from GLOW the card glows gold; from FIREWORK the counter shakes and fireworks fire (again every EVERY). */
+  COMBO_GLOW_MIN: 5,
+  COMBO_FIREWORK_MIN: 10,
+  COMBO_FIREWORK_EVERY: 10,
+  DANCE_RIBBON_MS: 3600,
+  THANKS_BUBBLE_MS: 2500,
+  /** A gift tick already this old when first seen (e.g. inside an adopted peer snapshot) is not announced. */
+  STALE_TICK_MS: 2500,
+  /** Hard cap of live particles on the overlay canvas; new ones are dropped when full. */
+  MAX_PARTICLES: 90,
+  SFX_DEFAULT_VOLUME: 0.7,
+  /** Spam guard: at most SFX_MAX_PER_WINDOW overlay sounds per SFX_WINDOW_MS. */
+  SFX_MAX_PER_WINDOW: 5,
+  SFX_WINDOW_MS: 1000,
 } as const;
 
 /** One rung of the gift reward ladder (see GIFT_REWARD_LADDER). */
@@ -876,6 +903,7 @@ export const DEFAULT_DRINK_BAR_CONFIG: DrinkBarConfig = {
   showSafeZone: false,
   showVipLeaderboard: true,
   speechBannerDonateOnly: true,
+  giftOverlaySfxVolume: GIFT_OVERLAY_RULES.SFX_DEFAULT_VOLUME,
   defaultCapacityMl: GAMEPLAY_LIMITS.DEFAULT_CAPACITY_ML,
   autoRestockEnabled: true,
   unlimitedInventory: true,

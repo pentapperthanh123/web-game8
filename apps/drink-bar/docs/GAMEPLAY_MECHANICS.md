@@ -87,8 +87,17 @@ Hạng được tính theo **tổng xu của cả combo** (xem 3.2), không theo
 - Các nhịp cùng người, cùng quà, cách nhau ≤ `BURST_WINDOW_MS` (3s) gộp thành một **đợt quà** (`GiftBurst` trong `giftBursts`):
   nhịp đầu kích nhảy / cảm ơn / bù kho như một quà; các nhịp sau chỉ cộng số lượng, tổng xu, bảng VIP và nâng hạng ly nếu tổng xu lên hạng.
 - Đợt kết thúc khi nhận `isComboFinal` hoặc 3s không có nhịp mới; combo từ `SUMMARY_MIN_COUNT` (5) quà được đọc tổng kết ("Cảm ơn Lan đã tặng 30 Rose!").
-- Huy hiệu combo "Lan x12" hiện dưới bong bóng lời thoại (`client/src/engine/drawGiftCombo.ts`).
+- Bộ đếm combo hiển thị trên thẻ thông báo quà của lớp phủ quà (xem 3.2.1).
 - **Trần hàng nhảy chờ**: tối đa `MAX_PENDING_DANCES` (3) điệu chờ; quà vượt trần chỉ được ếch cổ vũ + lời cảm ơn (`gift_thanks`), không dừng thêm việc pha.
+
+#### 3.2.1. Lớp phủ quà (`GiftOverlayLayer`, `GIFT_OVERLAY_RULES`)
+- **Thẻ thông báo**: avatar thật, tên người tặng, icon + tên quà, số lượng. Nằm giữa bảng MENU và DANCE, ngay dưới thanh pha chế (y = 92); bong bóng lời thoại phía trên tạm ẩn khi có thẻ.
+- **Gộp combo**: cùng người + cùng quà trong `COMBO_MERGE_WINDOW_MS` (3,5s) cộng vào thẻ đang hiện (`COMBO xN`). Từ x5 thẻ viền vàng phát sáng + nhiều hạt hơn; từ x10 số combo rung + pháo hoa 2 bên màn hình (lặp lại mỗi +10).
+- **Hàng chờ**: tối đa `MAX_VISIBLE_CARDS` (2) thẻ cùng lúc; thẻ sau xếp hàng (tối đa 12, bỏ quà chờ quá 20s). Mỗi thẻ giữ 3,5s sau quà cuối rồi mờ dần.
+- **Điệu nhảy**: khi quà thật sự bắt đầu điệu nhảy, hiện ruy-băng `🎵 KÍCH HOẠT: <điệu>` trên kệ (3,6s) và bong bóng "Cảm ơn <tên> đã tặng quà!" cạnh nhân vật (2,5s).
+- **Hạt theo quà** (canvas riêng, tối đa `MAX_PARTICLES` = 90 hạt, hết chỗ thì bỏ hạt mới): Hoa Hồng = cánh hoa + tim bay lên từ 2 đầu quầy; TikTok = nốt nhạc + khung nháy theo nhịp; GG = lá bay + tia năng lượng; Kem = pháo giấy + sao; Bắn Tim Tay = mưa tim nảy theo nhịp; Cà Phê Phin = 2 đèn spotlight quét + pháo hoa 2 góc + mưa kim tuyến. Hạt mờ đi quanh ly/tên khách và tắt trước vùng chat TikTok (y ≥ 960).
+- **Âm thanh**: "pop" khi thẻ hiện, "ting" cao dần theo combo, "pháo giấy" ở x10. Âm lượng riêng `giftOverlaySfxVolume` (Admin → "Âm lượng hiệu ứng quà"), tối đa 5 tiếng/giây.
+- **Thử nghiệm**: `Shift+1…6` tặng từng quà, `Shift+7` combo x12, `Shift+8` 3 người tặng cùng lúc; `?giftTest=1` hiện bảng nút thử. Chỉ chạy lớp phủ (không đổi đơn, bảng VIP, điệu nhảy) và tự tắt khi stage nhận sự kiện TikTok thật.
 
 ### 3.3. Trình Diễn Quà Lớn (`GIFT_SPECTACLE_LADDER`)
 Kích một lần cho mỗi mốc mà tổng xu của một đợt quà đạt tới:

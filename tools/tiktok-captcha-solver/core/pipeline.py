@@ -264,8 +264,8 @@ class CaptchaPipeline:
         assert match is not None
         panel = find_presence_check(screen)
         if panel is None:
-            candidates = CaptchaDetector().find_all(screen)
-            panel = candidates[0].panel if candidates else None
+            detection = CaptchaDetector().detect(screen)
+            panel = detection[0] if detection else None
         sh, sw = screen.shape[:2]
         capture_size = (sw, sh)
         if panel is not None:

@@ -42,9 +42,14 @@ TRACK_MAX_GAP_FRACTION = 0.5  # gap between picture bottom and track top / pictu
 # A captcha dialog keeps a white margin round its slider. A bar flush with the panel's left, right or bottom edge
 # is the panel's own frame (e.g. the toolbar at the bottom of a game preview in LIVE Studio), not a slider.
 TRACK_MIN_EDGE_MARGIN_PX = 2
+# A slider shows its handle at the left end; a coloured bar of one colour end to end is a Confirm button (the
+# full-width red "Confirm" under the picture in LIVE Studio's dialog passed for a slider and got dragged).
+HANDLE_MIN_CONTRAST = 25  # max channel gap between the handle's and the rest of the bar's median colour
+# A slider track is a solid bar; a row of small text ("Audio 2026..." under the Confirm button) only fills part.
+TRACK_MIN_FILL = 0.8
 
 BUTTON_MIN_ASPECT = 1.8
-BUTTON_WIDTH_RANGE = (0.12, 0.65)  # of dialog width
+BUTTON_WIDTH_RANGE = (0.12, 0.9)  # of dialog width: LIVE Studio's Confirm spans the picture
 BUTTON_MIN_HEIGHT_PX = 18
 BUTTON_MIN_SATURATION = 70
 BUTTON_MIN_UNIFORM_FRACTION = 0.55
@@ -141,7 +146,7 @@ def _pick_image_box(distance: np.ndarray, dialog_gray: np.ndarray) -> Box | None
     return max(textured, key=lambda box: box.area)
 
 
-def _pick_slider_track(distance: np.ndarray, image: Box) -> Box | None:
+def _pick_slider_track(dialog_bgr: np.ndarray, distance: np.ndarray, image: Box) -> Box | None:
     controls_top = image.bottom
     region = distance[controls_top:]
     if region.size == 0:
@@ -155,7 +160,12 @@ def _pick_slider_track(distance: np.ndarray, image: Box) -> Box | None:
             continue
         if _touches_panel_edge(box, region.shape):
             continue
-        return box.shifted(0, controls_top)
+        if cv2.countNonZero(box.crop(weak)) / box.area < TRACK_MIN_FILL:
+            continue
+        track = box.shifted(0, controls_top)
+        if _is_handleless_colour_bar(dialog_bgr, track):
+            continue
+        return track
     return None
 
 
@@ -174,6 +184,18 @@ def _is_under_image(track_in_controls: Box, image: Box) -> bool:
     overlap = min(track_in_controls.right, image.right) - max(track_in_controls.x, image.x)
     is_aligned = overlap >= TRACK_MIN_IMAGE_OVERLAP * min(track_in_controls.w, image.w)
     return is_aligned and track_in_controls.y <= image.h * TRACK_MAX_GAP_FRACTION
+
+
+def _is_handleless_colour_bar(dialog_bgr: np.ndarray, track: Box) -> bool:
+    """A saturated bar whose left end looks like the rest: a Confirm button, not a slider with its handle."""
+    crop = track.crop(dialog_bgr)
+    hsv = cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)
+    if float(hsv[:, :, 1].mean()) < BUTTON_MIN_SATURATION:
+        return False  # grey/white sliders keep the old behaviour
+    handle_width = handle_from_track(track).w
+    handle_color = np.median(crop[:, :handle_width].reshape(-1, 3), axis=0)
+    rest_color = np.median(crop[:, handle_width:].reshape(-1, 3), axis=0)
+    return float(np.abs(handle_color - rest_color).max()) < HANDLE_MIN_CONTRAST
 
 
 def handle_from_track(track: Box) -> Box:
@@ -258,7 +280,7 @@ def analyze_layout(dialog_bgr: np.ndarray) -> CaptchaLayout:
 
     dialog_width = dialog_bgr.shape[1]
     header = Box(0, 0, dialog_width, image.y) if image.y >= MIN_HEADER_HEIGHT_PX else None
-    track = _pick_slider_track(distance, image)
+    track = _pick_slider_track(dialog_bgr, distance, image)
     if track is not None:
         circle = None
         if _in_range(image.aspect, ROTATE_IMAGE_ASPECT_RANGE):

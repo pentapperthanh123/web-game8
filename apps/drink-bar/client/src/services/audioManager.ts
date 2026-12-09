@@ -1,4 +1,5 @@
 import type { DanceStyle, DrinkBarSyncMessage, GiftStingerId, GiftTier, SfxKind } from '@shared/types';
+import type { GiftOverlaySfxKind } from '@shared/giftOverlaySfxSynth';
 import { soundEngine } from './soundEngine';
 
 class DrinkBarAudioManager {
@@ -40,6 +41,11 @@ class DrinkBarAudioManager {
 
   public async unlock(playConfirmTone = false): Promise<boolean> {
     return soundEngine.unlock(playConfirmTone);
+  }
+
+  /** Gift overlay sounds play only on this stage (never relayed: a missed ting is better than a late one). */
+  public playGiftOverlaySfx(kind: GiftOverlaySfxKind, volume: number, pitchScale = 1): void {
+    soundEngine.playGiftOverlaySfx(kind, volume, pitchScale);
   }
 
   public stopBrewingSfx(): void {

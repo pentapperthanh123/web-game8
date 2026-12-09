@@ -80,10 +80,9 @@ def find_dark_panels(screen_bgr: np.ndarray) -> list[Box]:
 
 
 def find_presence_check(screen_bgr: np.ndarray) -> Box | None:
-    """The dark verification dialog (picture + slider inside a dark panel), or None."""
+    """The dark verification dialog (picture + slider or Confirm button inside a dark panel), or None."""
     for panel in find_dark_panels(screen_bgr):
-        layout = analyze_layout(panel.crop(screen_bgr))
-        if layout.image is not None and layout.slider_track is not None:
+        if analyze_layout(panel.crop(screen_bgr)).is_complete:
             return panel
     return None
 

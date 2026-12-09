@@ -24,6 +24,7 @@ import {
   saveStoredDrinkBarTheme,
   type DrinkBarThemeId,
 } from '@shared/themes';
+import { formatChatGreetingBubble, matchChatGreeting } from '@shared/chatGreeting';
 import { formatJoinGreetingBubble, formatToppingUnlockBubble, getMessages } from '@shared/i18n';
 import {
   activatePendingDanceOnState,
@@ -608,6 +609,7 @@ export interface DrinkBarStore extends DrinkBarLiveState {
   setShowSafeZone: (show: boolean) => void;
   setShowVipLeaderboard: (show: boolean) => void;
   setSpeechBannerDonateOnly: (donateOnly: boolean) => void;
+  setGiftOverlaySfxVolume: (volume: number) => void;
   setMishapRate: (ratePercent: number) => void;
   testMishap: (kind: MishapKind | 'random') => void;
   completeNow: () => void;
@@ -1442,6 +1444,67 @@ export const useDrinkBarStore = create<DrinkBarStore>((set, get) => {
       );
       commitLiveState(state, effects);
       runSideEffects(state, effects);
+      if (effects.ttsHint || effects.soundToPlay || effects.sfxToPlay) {
+        return;
+      }
+      const greetingMatch = matchChatGreeting(text);
+      if (!greetingMatch) {
+        return;
+      }
+      const curr = get();
+      const isEnabled = curr.config.joinGreetingEnabled ?? ROOM_JOIN_GREETING_RULES.DEFAULT_ENABLED;
+      if (!isEnabled || curr.config.ordersPaused) {
+        return;
+      }
+      if (now < curr.danceUntil || (curr.pendingDances?.length ?? 0) > 0) {
+        return;
+      }
+      const userKey = normalizeUserId(user);
+      const isReturningFollower =
+        Boolean(isFollower) || (curr.unlockedToppingUserIds ?? []).includes(userKey);
+      const thresholds = resolveJoinGreetingThresholds(isReturningFollower);
+      const waitingOrdersCount = curr.vipQueue.length + curr.normalQueue.length;
+      if (waitingOrdersCount > thresholds.maxWaitingOrders) {
+        return;
+      }
+      const cleanNickname = user.nickname.trim();
+      if (ROOM_JOIN_GREETING_RULES.IGNORED_NICKNAMES.includes(cleanNickname.toLowerCase())) {
+        return;
+      }
+      const prevUserGreetAt = lastJoinGreetAtByUser.get(userKey) ?? 0;
+      if (now - prevUserGreetAt < ROOM_JOIN_GREETING_RULES.PER_USER_COOLDOWN_MS) {
+        return;
+      }
+      if (now - lastJoinGreetAt < thresholds.globalCooldownMs) {
+        return;
+      }
+      if (
+        !drinkBarTts.enqueueChatGreeting(
+          cleanNickname,
+          curr.config.language,
+          greetingMatch.isSisterGreeting,
+          isReturningFollower
+        )
+      ) {
+        return;
+      }
+      lastJoinGreetAt = now;
+      rememberGreetedUser(userKey, now);
+      const bubbleText = formatChatGreetingBubble(
+        cleanNickname,
+        curr.config.language,
+        greetingMatch.isSisterGreeting,
+        GAMEPLAY_LIMITS.SPEECH_MAX_CHARS
+      );
+      const nextMood = curr.bartenderMood === 'IDLE' ? 'HAPPY' : curr.bartenderMood;
+      set((prev) => ({
+        bartenderSpeech: {
+          text: bubbleText,
+          expiresAt: now + GAMEPLAY_LIMITS.SPEECH_TTL_MS,
+        },
+        waveUntil: Math.max(prev.waveUntil, now + GAMEPLAY_LIMITS.WAVE_DURATION_MS),
+        bartenderMood: nextMood,
+      }));
     },
 
     processLikes: (count) => {
@@ -1643,6 +1706,13 @@ export const useDrinkBarStore = create<DrinkBarStore>((set, get) => {
   setSpeechBannerDonateOnly: (speechBannerDonateOnly) => {
     set((prev) => ({
       config: { ...prev.config, speechBannerDonateOnly },
+    }));
+  },
+
+  setGiftOverlaySfxVolume: (volume) => {
+    const giftOverlaySfxVolume = Number.isFinite(volume) ? Math.max(0, Math.min(1, volume)) : 0;
+    set((prev) => ({
+      config: { ...prev.config, giftOverlaySfxVolume },
     }));
   },
 

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { EyeOff, Loader2, MonitorPlay } from 'lucide-react';
-import { ROOM_JOIN_GREETING_RULES } from '@shared/config';
+import { GIFT_OVERLAY_RULES, ROOM_JOIN_GREETING_RULES } from '@shared/config';
 import { getMessages } from '@shared/i18n';
 import { DEFAULT_DRINK_BAR_THEME_ID } from '@shared/themes';
 import type { DrinkBarConfig } from '@shared/types';
@@ -68,6 +68,9 @@ export const LivePreviewPanel: React.FC<LivePreviewPanelProps> = ({
     });
     drinkBarAdminBridge.syncConfigToPreviewOnly('SET_SPEECH_BANNER_DONATE_ONLY', {
       speechBannerDonateOnly: config.speechBannerDonateOnly ?? true,
+    });
+    drinkBarAdminBridge.syncConfigToPreviewOnly('SET_GIFT_OVERLAY_SFX_VOLUME', {
+      giftOverlaySfxVolume: config.giftOverlaySfxVolume ?? GIFT_OVERLAY_RULES.SFX_DEFAULT_VOLUME,
     });
     drinkBarAdminBridge.syncConfigToPreviewOnly('SET_DEFAULT_CAPACITY', {
       defaultCapacityMl: config.defaultCapacityMl,

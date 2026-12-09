@@ -25,6 +25,7 @@ import type { DrinkBarSyncMessage, NormalizedLiveEvent, ViewerProfile } from '@s
 import { requestBaristaForceSleep } from '../engine/drinkBarLoop';
 import { drinkBarTts } from './ttsEngine';
 import { useDrinkBarStore } from '../store/drinkBarStore';
+import { markGiftOverlayLiveDetected } from '../store/giftOverlayStore';
 
 interface ServerChatPayload {
   uniqueId?: string;
@@ -444,6 +445,11 @@ export class DrinkBarCoreReceiver {
           store.setSpeechBannerDonateOnly(payload.speechBannerDonateOnly);
         }
         break;
+      case 'SET_GIFT_OVERLAY_SFX_VOLUME':
+        if (typeof payload.giftOverlaySfxVolume === 'number') {
+          store.setGiftOverlaySfxVolume(payload.giftOverlaySfxVolume);
+        }
+        break;
       case 'COMPLETE_NOW':
         store.completeNow();
         break;
@@ -841,6 +847,8 @@ export class DrinkBarCoreReceiver {
 
   public processNormalizedEvent(event: NormalizedLiveEvent): void {
     const store = useDrinkBarStore.getState();
+    // A real TikTok event means this stage is live: the gift overlay test mode switches off
+    if (event.source === 'REAL') markGiftOverlayLiveDetected();
 
     switch (event.type) {
       case 'CHAT': {

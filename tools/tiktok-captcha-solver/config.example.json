@@ -14,7 +14,7 @@
     "dry_run": false,
     "sound_alert": true,
     "autostart": true,
-    "alert_only": true
+    "alert_only": false
   },
   "alert": {
     "webhook_url": "",

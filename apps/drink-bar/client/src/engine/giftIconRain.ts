@@ -63,7 +63,8 @@ function normalizeGiftKey(name: string): string {
     .trim();
 }
 
-function resolveGiftAssetUrl(giftName: string, rewardRank: number): string {
+/** Bundled icon of a TikTok gift; an unknown gift gets the icon of a gift of a similar rank. */
+export function resolveGiftAssetUrl(giftName: string, rewardRank: number): string {
   const key = normalizeGiftKey(giftName);
   const direct = GIFT_ASSET_BY_KEY[key];
   if (direct) return direct;

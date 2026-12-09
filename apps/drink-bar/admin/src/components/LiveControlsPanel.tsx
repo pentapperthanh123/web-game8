@@ -30,6 +30,7 @@ import {
   BARISTA_EXPRESSIONS,
   DEFAULT_MISHAP_RATE,
   GAMEPLAY_LIMITS,
+  GIFT_OVERLAY_RULES,
   LIKE_TEST_BATCHES,
   MAX_ORDERS_PER_USER_OPTIONS,
   MISHAP_KINDS,
@@ -75,6 +76,7 @@ interface LiveControlsPanelProps {
   onToggleBgm: () => void;
   onToggleTts: () => void;
   onChangeMasterVolume: (volume: number) => void;
+  onChangeGiftOverlaySfxVolume: (volume: number) => void;
   onToggleMicMode: () => void;
   onToggleSafeZone: () => void;
   onToggleVipLeaderboard: () => void;
@@ -106,6 +108,7 @@ export const LiveControlsPanel: React.FC<LiveControlsPanelProps> = ({
   onToggleBgm,
   onToggleTts,
   onChangeMasterVolume,
+  onChangeGiftOverlaySfxVolume,
   onToggleMicMode,
   onToggleSafeZone,
   onToggleVipLeaderboard,
@@ -156,6 +159,7 @@ export const LiveControlsPanel: React.FC<LiveControlsPanelProps> = ({
   };
 
   const msg = getMessages(config.language);
+  const giftOverlaySfxVolume = config.giftOverlaySfxVolume ?? GIFT_OVERLAY_RULES.SFX_DEFAULT_VOLUME;
 
   return (
     <section className="bar-panel p-3.5 space-y-3">
@@ -598,6 +602,22 @@ export const LiveControlsPanel: React.FC<LiveControlsPanelProps> = ({
           value={Math.round(config.masterVolume * 100)}
           onChange={(e) => onChangeMasterVolume(Number(e.target.value) / 100)}
           className="w-full accent-[#245B3A] cursor-pointer"
+        />
+
+        <div className="flex items-center justify-between gap-1.5 text-[11px] font-black text-[#3B2820]">
+          <span>🎁 {msg.giftOverlaySfxVolumeLabel}</span>
+          <span className="px-2 py-0.5 rounded-full bg-[#FFFDF9] border border-[#3B2820] font-display text-[11px]">
+            {Math.round(giftOverlaySfxVolume * 100)}%
+          </span>
+        </div>
+        <input
+          type="range"
+          min={0}
+          max={100}
+          step={5}
+          value={Math.round(giftOverlaySfxVolume * 100)}
+          onChange={(e) => onChangeGiftOverlaySfxVolume(Number(e.target.value) / 100)}
+          className="w-full accent-[#C2477A] cursor-pointer"
         />
 
         <div className="grid grid-cols-4 sm:grid-cols-7 gap-1">

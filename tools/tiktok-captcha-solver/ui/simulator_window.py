@@ -22,7 +22,14 @@ from PIL import Image, ImageTk
 
 from core.types import SOLVABLE_CAPTCHA_TYPES, CaptchaType, Point
 from ui import strings
-from ui.simulator_scenes import DarkPresenceScene, PANEL_HEIGHT_PX, PANEL_WIDTH_PX, SimScene, Verdict, create_scene
+from ui.simulator_scenes import (
+    PANEL_HEIGHT_PX,
+    PANEL_WIDTH_PX,
+    SimScene,
+    UiTheme,
+    Verdict,
+    create_scene,
+)
 
 SIMULATOR_WINDOW_TITLE = "TikTok LIVE Studio — Captcha Simulator"
 CANVAS_WIDTH_PX = 560
@@ -53,6 +60,17 @@ TYPE_CHOICES: dict[str, CaptchaType | str | None] = {
     strings.SIM_TYPE_DARK_PRESENCE: DARK_PRESENCE_CHOICE,
     **{captcha_type.label: captcha_type for captcha_type in SOLVABLE_CAPTCHA_TYPES},
 }
+UI_CHOICES: dict[str, UiTheme | None] = {
+    strings.SIM_UI_RANDOM: None,
+    strings.SIM_UI_LIGHT: UiTheme.LIGHT,
+    strings.SIM_UI_LIVE_DARK: UiTheme.LIVE_DARK,
+    strings.SIM_UI_WEB: UiTheme.WEB_LIGHT,
+}
+UI_LABELS: dict[UiTheme, str] = {
+    UiTheme.LIGHT: strings.SIM_UI_LIGHT,
+    UiTheme.LIVE_DARK: strings.SIM_UI_LIVE_DARK,
+    UiTheme.WEB_LIGHT: strings.SIM_UI_WEB,
+}
 TYPE_HINTS: dict[CaptchaType, str] = {
     CaptchaType.SLIDE: strings.SIM_HINT_SLIDE,
     CaptchaType.ROTATE: strings.SIM_HINT_ROTATE,
@@ -80,6 +98,8 @@ class CaptchaSimulatorWindow(ctk.CTkToplevel):
         self._fail_streak = 0
 
         self._type_var = tk.StringVar(self, value=strings.SIM_TYPE_AUTO)
+        self._ui_var = tk.StringVar(self, value=strings.SIM_UI_RANDOM)
+        self._show_answer_var = tk.BooleanVar(self, value=False)
         self._auto_next_var = tk.BooleanVar(self, value=True)
         self._topmost_var = tk.BooleanVar(self, value=True)
         self._lockout_var = tk.BooleanVar(self, value=True)
@@ -98,14 +118,21 @@ class CaptchaSimulatorWindow(ctk.CTkToplevel):
         ctk.CTkOptionMenu(bar, values=list(TYPE_CHOICES), variable=self._type_var, command=lambda _value: self._restart()).pack(
             side="left", padx=(0, PAD_PX)
         )
-        ctk.CTkButton(bar, text=strings.SIM_BUTTON_NEW, command=self._restart, fg_color=NEUTRAL_BUTTON_COLOR, width=110).pack(
+        ctk.CTkLabel(bar, text=strings.SIM_UI_LABEL).pack(side="left", padx=(0, PAD_PX // 2))
+        ctk.CTkOptionMenu(bar, values=list(UI_CHOICES), variable=self._ui_var, command=lambda _value: self._restart()).pack(
             side="left", padx=(0, PAD_PX)
+        )
+        ctk.CTkButton(bar, text=strings.SIM_BUTTON_NEW, command=self._restart, fg_color=NEUTRAL_BUTTON_COLOR, width=100).pack(
+            side="left"
         )
         options = ctk.CTkFrame(self, fg_color="transparent")
         options.pack(fill="x", padx=PAD_PX, pady=(PAD_PX // 2, 0))
         auto_text = strings.SIM_AUTO_NEXT.format(seconds=self._pass_next_delay_s)
         ctk.CTkSwitch(options, text=auto_text, variable=self._auto_next_var).pack(side="left", padx=(0, PAD_PX))
         ctk.CTkSwitch(options, text=strings.SIM_TOPMOST, variable=self._topmost_var, command=self._apply_topmost).pack(
+            side="left", padx=(0, PAD_PX)
+        )
+        ctk.CTkSwitch(options, text=strings.SIM_SHOW_ANSWER, variable=self._show_answer_var, command=self._request_render).pack(
             side="left", padx=(0, PAD_PX)
         )
         lockout_text = strings.SIM_LOCKOUT.format(count=SIM_LOCKOUT_FAILS)
@@ -150,14 +177,18 @@ class CaptchaSimulatorWindow(ctk.CTkToplevel):
             return
         self._cancel_scheduled()
         selected = TYPE_CHOICES.get(self._type_var.get())
+        picked_ui = UI_CHOICES.get(self._ui_var.get())
         if selected == DARK_PRESENCE_CHOICE:
-            self._scene = DarkPresenceScene(self._rng)
+            dark_kind = CaptchaType.OBJECT_3D if int(self._rng.integers(2)) == 0 else CaptchaType.SLIDE
+            self._scene = create_scene(dark_kind, self._rng, UiTheme.LIVE_DARK)
             label, hint = strings.SIM_TYPE_DARK_PRESENCE, strings.SIM_HINT_DARK_PRESENCE
         else:
             kind_arg = selected if isinstance(selected, CaptchaType) else None
-            self._scene = create_scene(kind_arg, self._rng)
+            theme = picked_ui if picked_ui is not None else list(UiTheme)[int(self._rng.integers(len(UiTheme)))]
+            self._scene = create_scene(kind_arg, self._rng, theme)
             kind = self._scene.kind
-            label, hint = kind.label, TYPE_HINTS[kind]
+            ui_name = UI_LABELS[self._scene.ui_theme]
+            label, hint = f"{kind.label} [{ui_name}]", TYPE_HINTS[kind]
         self._is_locked = False
         self._canvas.coords(self._panel_item, *self._panel_origin)
         self._canvas.itemconfigure(self._panel_item, state="normal")
@@ -258,7 +289,10 @@ class CaptchaSimulatorWindow(ctk.CTkToplevel):
         self._is_render_pending = False
         if self._is_closed or self._scene is None:
             return
-        rgb = cv2.cvtColor(self._scene.render(), cv2.COLOR_BGR2RGB)
+        frame = self._scene.render()
+        if self._show_answer_var.get():
+            self._scene.draw_answer_hint(frame)
+        rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
         self._photo.paste(Image.fromarray(rgb))
 
     # ---------- housekeeping ----------

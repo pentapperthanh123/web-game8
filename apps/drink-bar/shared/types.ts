@@ -452,6 +452,8 @@ export interface DrinkBarConfig {
   /** Host switch for the "KHÁCH HÀNG VIP" board; even when on, it only appears once someone is on it. */
   showVipLeaderboard: boolean;
   speechBannerDonateOnly?: boolean;
+  /** Volume (0-1) of the gift overlay sounds (combo ting/pop, x10 confetti), on top of the master volume. */
+  giftOverlaySfxVolume?: number;
   defaultCapacityMl: number;
   autoRestockEnabled: boolean;
   unlimitedInventory: boolean;
@@ -492,6 +494,8 @@ export interface PendingDanceItem {
 export interface GiftBurst {
   userId: string;
   nickname: string;
+  /** Donor photo, shown on the gift alert card. */
+  avatarUrl?: string;
   giftName: string;
   /** Gifts in the combo so far (TikTok streak count when known). */
   count: number;
@@ -668,6 +672,7 @@ export type DrinkBarAdminActionName =
   | 'SET_SAFE_ZONE'
   | 'SET_VIP_LEADERBOARD'
   | 'SET_SPEECH_BANNER_DONATE_ONLY'
+  | 'SET_GIFT_OVERLAY_SFX_VOLUME'
   | 'COMPLETE_NOW'
   | 'ADD_TOPPING'
   | 'NEXT_CUSTOMER'
@@ -712,6 +717,7 @@ export interface DrinkBarAdminActionPayload {
   showSafeZone?: boolean;
   showVipLeaderboard?: boolean;
   speechBannerDonateOnly?: boolean;
+  giftOverlaySfxVolume?: number;
   toppingId?: ToppingId;
   danceTier?: GiftTier;
   danceStyle?: DanceStyle;

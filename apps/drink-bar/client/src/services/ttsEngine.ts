@@ -24,6 +24,7 @@ import {
   formatTtsReadyMessage,
   formatTtsRecruitmentTeaseMessage,
   formatTtsRoomJoinGreeting,
+  formatTtsChatReplyGreeting,
   formatTtsBatchGreeting,
   formatTtsAmbientChatter,
   formatTtsShortOrderWithNameFallback,
@@ -685,6 +686,29 @@ class DrinkBarTtsEngine {
     return this.isSpeaking || this.queue.length > 0 || this.isOrderStormActive;
   }
 
+  private enqueueGreetingLine(text: string, language: Language, isReturningFollower: boolean): boolean {
+    if (this.isBusyForOptionalGreeting()) {
+      return false;
+    }
+    const now = Date.now();
+    this.isBaristaDozing = false;
+    this.idleQuietUntil = Math.max(this.idleQuietUntil, now + GAMEPLAY_LIMITS.IDLE_TTS_MIN_MS);
+    this.nextIdleSpeakAt = Math.max(this.nextIdleSpeakAt, this.idleQuietUntil);
+    if (!this.enabled) {
+      return true;
+    }
+    const fallbackGroup = isReturningFollower ? 'followerJoinWelcomeGeneric' : 'joinWelcomeGeneric';
+    this.enqueue({
+      priority: PRIORITY_IDLE,
+      slotKind: 'join_greet',
+      text,
+      fallbackTexts: getBaristaPhrases(language, fallbackGroup),
+      language,
+      emotion: 'normal',
+    });
+    return true;
+  }
+
   /**
    * Greets a newly joined viewer (or returning follower) when the bar has an opening; pushes back idle chatter.
    * `companions`: newcomers skipped a moment ago, greeted in the same line ("chào A, B với C").
@@ -698,30 +722,25 @@ class DrinkBarTtsEngine {
     if (this.isBusyForOptionalGreeting()) {
       return false;
     }
-    const now = Date.now();
-    this.isBaristaDozing = false;
-    this.idleQuietUntil = Math.max(this.idleQuietUntil, now + GAMEPLAY_LIMITS.IDLE_TTS_MIN_MS);
-    this.nextIdleSpeakAt = Math.max(this.nextIdleSpeakAt, this.idleQuietUntil);
-    if (!this.enabled) {
-      return true;
-    }
     const isBatch = companions.length > 0 && !isReturningFollower;
     const text = isBatch
       ? formatTtsBatchGreeting([...companions, nickname], language)
       : formatTtsRoomJoinGreeting(nickname, language, isReturningFollower);
-    const fallbackGroup = isReturningFollower
-      ? 'followerJoinWelcomeGeneric'
-      : 'joinWelcomeGeneric';
-    const fallbackTexts = getBaristaPhrases(language, fallbackGroup);
-    this.enqueue({
-      priority: PRIORITY_IDLE,
-      slotKind: 'join_greet',
-      text,
-      fallbackTexts,
-      language,
-      emotion: 'normal',
-    });
-    return true;
+    return this.enqueueGreetingLine(text, language, isReturningFollower);
+  }
+
+  /** Optional low-priority reply when a viewer says hi / "chào chị" in chat while the bar is idle. */
+  public enqueueChatGreeting(
+    nickname: string,
+    language: Language = this.language,
+    isSisterGreeting = false,
+    isReturningFollower = false
+  ): boolean {
+    if (this.isBusyForOptionalGreeting()) {
+      return false;
+    }
+    const text = formatTtsChatReplyGreeting(nickname, language, isSisterGreeting, isReturningFollower);
+    return this.enqueueGreetingLine(text, language, isReturningFollower);
   }
 
   public enqueueLikeCheer(language: Language = this.language): void {

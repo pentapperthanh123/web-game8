@@ -33,6 +33,7 @@ import {
 } from '../services/coreReceiver';
 import { drinkBarTts } from '../services/ttsEngine';
 import { useDrinkBarStore } from '../store/drinkBarStore';
+import { isGiftAlertOnScreen } from '../store/giftOverlayStore';
 import { IdleAutoOrderDirector, type IdleAutoOrderContext } from './idleAutoOrder';
 import { IDLE_DIRECTOR_RULES } from '@shared/config';
 import { isFlanFetching, resolveFlanFetchT } from '@shared/toppings';
@@ -119,7 +120,6 @@ import {
 import { DanceSfxDirector } from './danceSfxDirector';
 import { DANCE_BEATS_PER_COUNT, DANCE_CATALOG_MAP, DANCE_CUES, getDanceRoutineMs } from '@shared/danceCatalog';
 import { drinkParticles, type CupStationId } from './particlePool';
-import { drawGiftComboBadge } from './drawGiftCombo';
 import {
   drawGiftArrivalFlash,
   drawGiftSpectacleBackdrop,
@@ -1057,14 +1057,14 @@ export class DrinkBarCanvasLoop {
       getDrinkBarTheme(state.config.themeId ?? DEFAULT_DRINK_BAR_THEME_ID).slots.cupDecor
     );
 
-    const speechForBanner =
+    // The top speech banner shares its slot with the gift alert cards: it steps aside while a card shows
+    const isBannerHiddenForSpeech =
       (state.config.speechBannerDonateOnly ?? true) &&
       state.bartenderSpeech &&
       !state.bartenderSpeech.isDonate &&
       !state.bartenderSpeech.donorNickname &&
-      !state.bartenderSpeech.donorAvatarUrl
-        ? null
-        : state.bartenderSpeech;
+      !state.bartenderSpeech.donorAvatarUrl;
+    const speechForBanner = isBannerHiddenForSpeech || isGiftAlertOnScreen() ? null : state.bartenderSpeech;
 
     // Layer 5: Barista foreground arms (clean De Casteljau sleeves, pick->use->put-away choreography OR 3 dances)
     drawBartenderForegroundArmsAndSpeech(
@@ -1086,9 +1086,6 @@ export class DrinkBarCanvasLoop {
       state.rushAction ?? 'RECRUIT',
       this.baristaFx
     );
-
-    // Layer 5b: gift combo counter ("Lan x12") under the speech banner
-    drawGiftComboBadge(ctx, state.giftBursts, nowEpoch);
 
     // Layer 6: Fixed-pool particles (<= 60)
     drinkParticles.draw(ctx);

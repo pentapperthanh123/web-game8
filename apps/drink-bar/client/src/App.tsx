@@ -6,6 +6,7 @@ import { LeftCtaGuidePanel } from './components/LeftCtaGuidePanel';
 import { LeftGiftAndQueuePanel } from './components/LeftGiftAndQueuePanel';
 import { SafeZoneGuide } from './components/SafeZoneGuide';
 import { ScaledStage } from './components/ScaledStage';
+import { GiftOverlayLayer } from './components/GiftOverlayLayer';
 import { GiftSpectacleBanner } from './components/GiftSpectacleBanner';
 import { TopHeaderAndShelf } from './components/TopHeaderAndShelf';
 import { WaitingGuestsStrip } from './components/WaitingGuestsStrip';
@@ -163,6 +164,9 @@ const DrinkBarStage: React.FC = () => {
 
       {/* Zone 4 (y: 960 -> 1080): TikTok LIVE chat overlay area, kept clear (guide only in Preview/Host toggle) */}
       <SafeZoneGuide />
+
+      {/* Gift overlay (z-35 particles, z-45 cards / dance ribbon / thank-you bubble): never catches the mouse */}
+      <GiftOverlayLayer />
 
       {/* Subtle standalone Stage audio-unlock pill tucked cleanly at bottom center (never clipped on right edge) */}
       {showAudioUnlockHint && (

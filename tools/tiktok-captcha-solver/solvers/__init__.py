@@ -9,6 +9,7 @@ from core.config import AppConfig
 from core.types import CaptchaType
 from solvers.api_client import CaptchaApiProvider
 from solvers.base import CaptchaSolver
+from solvers.captcha_solver import solve_captcha
 from solvers.icon_click_solver import IconClickSolver
 from solvers.object3d_solver import Object3DSolver
 from solvers.provider_router import create_captcha_api
@@ -28,3 +29,6 @@ def create_solver_registry(
     `should_stop` lets the pool give up between keys once the user presses Stop."""
     provider = api if api is not None else create_captcha_api(config, notify, should_stop)
     return {solver_cls.captcha_type: solver_cls(config.solver, provider) for solver_cls in SOLVER_CLASSES}
+
+
+__all__ = ["CaptchaSolver", "SOLVER_CLASSES", "create_solver_registry", "solve_captcha"]

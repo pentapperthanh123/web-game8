@@ -21,6 +21,7 @@ import {
   DEFAULT_DRINK_BAR_CONFIG,
   DEFAULT_TIKTOK_USERNAME,
   DRINK_BAR_STORAGE_KEYS,
+  GIFT_OVERLAY_RULES,
   ROOM_JOIN_GREETING_RULES,
 } from '@shared/config';
 import { getMessages } from '@shared/i18n';
@@ -205,10 +206,12 @@ export const App: React.FC = () => {
     hasAdoptedOverlayPrefsRef.current = true;
     const showVipLeaderboard = liveSnapshot.config.showVipLeaderboard ?? true;
     const speechBannerDonateOnly = liveSnapshot.config.speechBannerDonateOnly ?? true;
+    const giftOverlaySfxVolume = liveSnapshot.config.giftOverlaySfxVolume ?? GIFT_OVERLAY_RULES.SFX_DEFAULT_VOLUME;
     setConfig((prev) => ({
       ...prev,
       showVipLeaderboard,
       speechBannerDonateOnly,
+      giftOverlaySfxVolume,
     }));
   }, [liveSnapshot]);
 
@@ -276,6 +279,11 @@ export const App: React.FC = () => {
   const handleChangeMasterVolume = (masterVolume: number) => {
     setConfig((prev) => ({ ...prev, masterVolume }));
     drinkBarAdminBridge.emitAdminAction('SET_MASTER_VOLUME', { masterVolume });
+  };
+
+  const handleChangeGiftOverlaySfxVolume = (giftOverlaySfxVolume: number) => {
+    setConfig((prev) => ({ ...prev, giftOverlaySfxVolume }));
+    drinkBarAdminBridge.emitAdminAction('SET_GIFT_OVERLAY_SFX_VOLUME', { giftOverlaySfxVolume });
   };
 
   const handleToggleMicMode = () => {
@@ -642,6 +650,7 @@ export const App: React.FC = () => {
             onToggleBgm={handleToggleBgm}
             onToggleTts={handleToggleTts}
             onChangeMasterVolume={handleChangeMasterVolume}
+            onChangeGiftOverlaySfxVolume={handleChangeGiftOverlaySfxVolume}
             onToggleMicMode={handleToggleMicMode}
             onToggleSafeZone={handleToggleSafeZone}
             onToggleVipLeaderboard={handleToggleVipLeaderboard}

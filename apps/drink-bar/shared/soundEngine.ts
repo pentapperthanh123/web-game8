@@ -4,6 +4,7 @@ import { GAMEPLAY_LIMITS, GIFT_STINGER_RULES, LANG_LA_DANCE, SFX_LEVELS, SFX_SAM
 import { GIFT_STINGER_IDS, GIFT_STINGERS } from './giftStingers';
 import { DANCE_BEATS_PER_COUNT, DANCE_CATALOG, DANCE_CATALOG_MAP, DANCE_CUES, getDanceRoutineMs } from './danceCatalog';
 import { isDanceSfxKind, playDanceSfx } from './danceSfxSynth';
+import { GIFT_OVERLAY_SFX_MIN_INTERVAL_MS, playGiftOverlaySfx, type GiftOverlaySfxKind } from './giftOverlaySfxSynth';
 import {
   DEFAULT_DRINK_BAR_THEME_ID,
   getDrinkBarTheme,
@@ -228,6 +229,7 @@ export class WebAudioSoundEngine {
   private isMicMode = false;
   private isTtsDucking = false;
   private lastPlayedAt: Partial<Record<SfxKind, number>> = {};
+  private readonly lastOverlaySfxAt: Record<GiftOverlaySfxKind, number> = { card_pop: 0, combo_ting: 0, combo_confetti: 0 };
   /** Decoded SFX files, filled once per audio context by preloadSamples(). */
   private readonly sampleBuffers = new Map<SfxKind, AudioBuffer>();
   /** Exclusive samples currently playing (frother), so they are not stacked and can be faded out. */
@@ -1115,6 +1117,20 @@ export class WebAudioSoundEngine {
     } catch {
       // Already stopped
     }
+  }
+
+  /**
+   * Gift overlay sound (card pop / combo ting / x10 confetti) at `volume` (0-1) on top of the master volume.
+   * Silently skipped when SFX are off, audio is locked, or the same sound played too recently.
+   */
+  public playGiftOverlaySfx(kind: GiftOverlaySfxKind, volume: number, pitchScale = 1): void {
+    if (this.hostAudioSuspended || !this.sfxEnabled || volume <= 0) return;
+    const nowMs = performance.now();
+    if (nowMs - this.lastOverlaySfxAt[kind] < GIFT_OVERLAY_SFX_MIN_INTERVAL_MS[kind]) return;
+    const ctx = this.ensureRunningContext();
+    if (!ctx || !this.masterGain) return;
+    this.lastOverlaySfxAt[kind] = nowMs;
+    playGiftOverlaySfx(ctx, this.masterGain, kind, Math.min(1, volume), pitchScale);
   }
 
   private shouldThrottle(kind: SfxKind, minIntervalMs: number): boolean {

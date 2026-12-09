@@ -242,6 +242,19 @@ export interface DrinkBarMessages {
   masterVolumeLabel: string;
   btnTestAudio: string;
   btnEnableAudioStage: string;
+  /** Gift alert card: "<name> đã tặng <gift>". */
+  giftAlertSentLabel: string;
+  giftAlertFallbackGiftName: string;
+  giftAlertComboLabel: string;
+  /** Ribbon when a gift starts a dance; {dance} = dance name. */
+  giftDanceRibbon: string;
+  /** Bubble next to the barista; {name} = donor. */
+  giftThanksBubble: string;
+  giftOverlaySfxVolumeLabel: string;
+  giftOverlayTestTitle: string;
+  giftOverlayTestCombo: string;
+  giftOverlayTestCrowd: string;
+  giftOverlayTestHint: string;
   audioStatusActive: string;
   audioStatusLocked: string;
   micModeLabel: string;
@@ -541,6 +554,16 @@ const EN_MESSAGES: DrinkBarMessages = {
   masterVolumeLabel: 'Master Volume',
   btnTestAudio: 'Test Audio',
   btnEnableAudioStage: 'Click to Enable Sound',
+  giftAlertSentLabel: 'sent',
+  giftAlertFallbackGiftName: 'a gift',
+  giftAlertComboLabel: 'COMBO',
+  giftDanceRibbon: 'ACTIVATED: {dance}',
+  giftThanksBubble: 'Thank you {name} for the gift!',
+  giftOverlaySfxVolumeLabel: 'Gift FX volume',
+  giftOverlayTestTitle: 'Gift FX test',
+  giftOverlayTestCombo: 'Combo x12',
+  giftOverlayTestCrowd: '3 donors',
+  giftOverlayTestHint: 'Shift+1…6 gift · Shift+7 combo · Shift+8 donors',
   audioStatusActive: 'Audio Ready',
   audioStatusLocked: 'Click anywhere for Audio',
   micModeLabel: 'micMode',
@@ -840,6 +863,16 @@ const VI_MESSAGES: DrinkBarMessages = {
   masterVolumeLabel: 'Âm lượng tổng',
   btnTestAudio: 'Thử âm thanh',
   btnEnableAudioStage: 'Chạm để bật âm thanh',
+  giftAlertSentLabel: 'đã tặng',
+  giftAlertFallbackGiftName: 'quà',
+  giftAlertComboLabel: 'COMBO',
+  giftDanceRibbon: 'KÍCH HOẠT: {dance}',
+  giftThanksBubble: 'Cảm ơn {name} đã tặng quà!',
+  giftOverlaySfxVolumeLabel: 'Âm lượng hiệu ứng quà',
+  giftOverlayTestTitle: 'Thử hiệu ứng quà',
+  giftOverlayTestCombo: 'Combo x12',
+  giftOverlayTestCrowd: '3 người tặng',
+  giftOverlayTestHint: 'Shift+1…6 từng quà · Shift+7 combo · Shift+8 nhiều người',
   audioStatusActive: 'Âm thanh Sẵn sàng',
   audioStatusLocked: 'Chạm để kích hoạt loa',
   micModeLabel: 'micMode',
@@ -2770,11 +2803,25 @@ export function formatTtsRoomJoinGreeting(
           `Ơi chào ${cleanName} mới vào live nha! Nhắn tên món trên menu để mình làm cho nè!`,
           `Hoan nghênh ${cleanName} ghé quầy pha chế nha! Hôm nay bạn muốn uống trà sữa hay cà phê nè?`,
           `Chào mừng ${cleanName} nha! Quán đang rảnh tay, comment tên nước mình pha liền cho bạn luôn!`,
-          `Hi ${cleanName}, chào mừng tới tiệm nước nhỏ xinh nha! Cần ít đá hay ít đường cứ dặn mình nhé!`,
+          `Chào mừng ${cleanName} tới tiệm nước nhỏ xinh nha! Cần ít đá hay ít đường cứ dặn mình nhé!`,
           `A ${cleanName} mới vào xem nè, chào bạn thật to luôn! Ngồi chill cùng cả nhà nha!`,
         ];
 
   return pickNonRepeatingVariant(variants, `room_join_greet_${language}`);
+}
+
+/** Spoken reply when a viewer says hi / "chào chị" in chat (pure Vietnamese in VI mode). */
+export function formatTtsChatReplyGreeting(
+  nickname: string,
+  language: Language,
+  isSisterGreeting: boolean,
+  isReturningFollower = false
+): string {
+  const cleanName = sanitizeTtsNickname(nickname, language);
+  if (language === 'VI' && isSisterGreeting && cleanName && cleanName !== GENERIC_TTS_FALLBACK_NAMES.VI) {
+    return pickNonRepeatingVariant(buildSisterGreetingVariants(cleanName), 'chat_sister_greet_vi');
+  }
+  return formatTtsRoomJoinGreeting(nickname, language, isReturningFollower);
 }
 
 /** 2–3 viewers greeted together in one line. */
@@ -2801,7 +2848,7 @@ export function formatTtsBatchGreeting(nicknames: readonly string[], language: L
     [
       `Chào ${joined} cùng ghé quán nha!`,
       `Ồ đông vui quá, chào ${joined} ghé quầy pha chế nè!`,
-      `Hello ${joined}, mỗi bạn chọn một ly yêu thích để mình pha cho nha!`,
+      `Chào ${joined} nha, mỗi bạn chọn một ly yêu thích để mình pha cho nha!`,
       `Mừng ${joined} cùng vào live nhé, chúc cả nhà xem live thật vui!`,
     ],
     'batch_greeting_vi'

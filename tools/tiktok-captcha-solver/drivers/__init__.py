@@ -7,6 +7,7 @@ from typing import Callable
 from core.config import AppConfig
 from core.constants import RunMode
 from drivers.base import CaptchaDriver, DriverError
+from drivers.mouse import click, move_mouse
 
 
 def _create_desktop(config: AppConfig) -> CaptchaDriver:
@@ -32,3 +33,7 @@ def create_driver(config: AppConfig) -> CaptchaDriver:
     if factory is None:
         raise DriverError(f"Chế độ không hỗ trợ: {config.general.mode}")
     return factory(config)
+
+
+__all__ = ["CaptchaDriver", "DriverError", "DRIVER_FACTORIES", "create_driver", "click", "move_mouse"]
+

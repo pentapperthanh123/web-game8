@@ -2355,6 +2355,7 @@ function applyGiftComboTick(
   const updatedBurst: GiftBurst = {
     ...burst,
     nickname: user.nickname,
+    ...(user.avatarUrl ? { avatarUrl: user.avatarUrl } : {}),
     count,
     coins: burst.coins + coins,
     lastTickAt: now,
@@ -2782,6 +2783,7 @@ function applyGiftToStateCore(
   const newBurst: GiftBurst = {
     userId,
     nickname: normalizedUser.nickname,
+    ...(normalizedUser.avatarUrl ? { avatarUrl: normalizedUser.avatarUrl } : {}),
     giftName: burstGiftName,
     count: Math.max(1, combo?.repeatCount ?? 1),
     coins,
