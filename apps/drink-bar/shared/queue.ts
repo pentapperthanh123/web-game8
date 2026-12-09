@@ -2942,6 +2942,7 @@ function applyGiftToStateCore(
       expiresAt: nextDanceUntil,
       donorNickname: normalizedUser.nickname,
       donorAvatarUrl: normalizedUser.avatarUrl,
+      isDonate: true,
     },
     waveUntil: nextDanceUntil,
     danceUntil: nextDanceUntil,
@@ -3120,6 +3121,7 @@ function buildPendingDancePreActivation(
       bartenderSpeech: {
         text: thanksText,
         expiresAt: speechHoldUntil,
+        isDonate: true,
         ...(donorNickname ? { donorNickname } : {}),
         ...(donorAvatarUrl ? { donorAvatarUrl } : {}),
       },
@@ -3162,6 +3164,7 @@ export function activatePendingDanceOnState(
       bartenderSpeech: {
         text: plan.thanksText,
         expiresAt: danceUntil,
+        isDonate: true,
         ...(plan.donorNickname ? { donorNickname: plan.donorNickname } : {}),
         ...(plan.donorAvatarUrl ? { donorAvatarUrl: plan.donorAvatarUrl } : {}),
       },

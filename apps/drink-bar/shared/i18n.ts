@@ -248,6 +248,8 @@ export interface DrinkBarMessages {
   micModeHint: string;
   vipBoardLabel: string;
   vipBoardHint: string;
+  speechDonateOnlyLabel: string;
+  speechDonateOnlyHint: string;
   vipBoardTitle: string;
   vipBoardWaiting: string;
   vipBoardFallbackName: string;
@@ -545,6 +547,8 @@ const EN_MESSAGES: DrinkBarMessages = {
   micModeHint: 'Ducks SFX while Host speaks',
   vipBoardLabel: 'VIP Board',
   vipBoardHint: 'Show the VIP board (it only appears once someone sends a gift)',
+  speechDonateOnlyLabel: 'Donate Banner',
+  speechDonateOnlyHint: 'Hide status/banter banners and show donate thank-you banners only',
   vipBoardTitle: 'VIP GUESTS',
   vipBoardWaiting: 'Waiting…',
   vipBoardFallbackName: 'VIP Guest',
@@ -842,6 +846,8 @@ const VI_MESSAGES: DrinkBarMessages = {
   micModeHint: 'Giảm âm lượng SFX khi Host nói',
   vipBoardLabel: 'Bảng VIP',
   vipBoardHint: 'Hiện bảng Khách hàng VIP (chỉ hiện khi đã có Khách VIP)',
+  speechDonateOnlyLabel: 'Chỉ hiện Donate',
+  speechDonateOnlyHint: 'Ẩn các bảng thông báo phụ, chỉ hiện bảng cảm ơn donate',
   vipBoardTitle: 'KHÁCH HÀNG VIP',
   vipBoardWaiting: 'Đang chờ…',
   vipBoardFallbackName: 'Khách VIP',

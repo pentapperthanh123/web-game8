@@ -2,7 +2,7 @@ import type { TtsSubtitleFrame } from '@shared/tts/baristaTtsPlayer';
 import { BARISTA_FACE_TIMING, DRINK_BAR_PALETTE, ORDER_STORM } from '@shared/config';
 import { isMishapHolding, resolveMishapProgress } from '@shared/mishaps';
 import { getBrewStep, isJuiceJuicingSubstep, isJuiceShakenRecipe, RECIPE_MAP } from '@shared/recipes';
-import type { ActiveDrink, BaristaExpression, BartenderMood, MishapKind } from '@shared/types';
+import type { ActiveDrink, BaristaExpression, BartenderMood, MishapKind, RushBanterKind } from '@shared/types';
 import { drawTalkingMouth } from './talkingMouth';
 
 export type OrderStormLevel = 0 | 1 | 2;
@@ -153,6 +153,7 @@ export class BaristaExpressionDirector {
       waitingOrders: number;
       activeDrink: ActiveDrink | null;
       mood: BartenderMood;
+      rushAction?: RushBanterKind;
       isDancing: boolean;
       isWaving: boolean;
       isWakingUp: boolean;
@@ -208,9 +209,13 @@ export class BaristaExpressionDirector {
       fx.alertMark = fx.mishapKind === 'forgot_topping' && fx.mishapT < MISHAP_ALERT_UNTIL_T;
       return;
     }
-    // Rush fatigue (TIRED mood) and the doze wake-up keep their dedicated legacy faces
-    if (input.mood === 'TIRED' || input.isWakingUp) {
+    if (input.isWakingUp) {
       fx.expression = 'normal';
+      return;
+    }
+    // Dizzy expression only shows during rush fatigue when recruiting/tired; other rush banters keep their own faces
+    if (input.mood === 'TIRED') {
+      fx.expression = (input.rushAction ?? 'RECRUIT') === 'RECRUIT' ? 'dizzy' : 'normal';
       return;
     }
     if (now < this.exhaustedUntil) {
@@ -223,14 +228,7 @@ export class BaristaExpressionDirector {
       fx.expression = 'panicked';
       return;
     }
-    if (stormLevel === 2) {
-      const inDizzySlice = now % ORDER_STORM.LEVEL_2_DIZZY_CYCLE_MS < ORDER_STORM.LEVEL_2_DIZZY_SLICE_MS;
-      if (inDizzySlice) {
-        fx.expression = 'dizzy';
-        return;
-      }
-    }
-    if (stormLevel === 1) {
+    if (stormLevel >= 1) {
       const inPanicSlice = now % ORDER_STORM.LEVEL_1_PANIC_CYCLE_MS < ORDER_STORM.LEVEL_1_PANIC_SLICE_MS;
       if (inPanicSlice) {
         fx.expression = 'panicked';

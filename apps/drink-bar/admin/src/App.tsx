@@ -204,9 +204,11 @@ export const App: React.FC = () => {
     }
     hasAdoptedOverlayPrefsRef.current = true;
     const showVipLeaderboard = liveSnapshot.config.showVipLeaderboard ?? true;
+    const speechBannerDonateOnly = liveSnapshot.config.speechBannerDonateOnly ?? true;
     setConfig((prev) => ({
       ...prev,
       showVipLeaderboard,
+      speechBannerDonateOnly,
     }));
   }, [liveSnapshot]);
 
@@ -292,6 +294,14 @@ export const App: React.FC = () => {
     const next = !config.showVipLeaderboard;
     setConfig((prev) => ({ ...prev, showVipLeaderboard: next }));
     drinkBarAdminBridge.emitAdminAction('SET_VIP_LEADERBOARD', { showVipLeaderboard: next });
+  };
+
+  const handleToggleSpeechBannerDonateOnly = () => {
+    const next = !(config.speechBannerDonateOnly ?? true);
+    setConfig((prev) => ({ ...prev, speechBannerDonateOnly: next }));
+    drinkBarAdminBridge.emitAdminAction('SET_SPEECH_BANNER_DONATE_ONLY', {
+      speechBannerDonateOnly: next,
+    });
   };
 
   const handleChangeDefaultCapacity = (defaultCapacityMl: number) => {
@@ -635,6 +645,7 @@ export const App: React.FC = () => {
             onToggleMicMode={handleToggleMicMode}
             onToggleSafeZone={handleToggleSafeZone}
             onToggleVipLeaderboard={handleToggleVipLeaderboard}
+            onToggleSpeechBannerDonateOnly={handleToggleSpeechBannerDonateOnly}
           />
         </div>
       </div>

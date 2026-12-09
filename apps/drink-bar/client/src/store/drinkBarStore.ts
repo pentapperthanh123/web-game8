@@ -607,6 +607,7 @@ export interface DrinkBarStore extends DrinkBarLiveState {
   setMicMode: (enabled: boolean) => void;
   setShowSafeZone: (show: boolean) => void;
   setShowVipLeaderboard: (show: boolean) => void;
+  setSpeechBannerDonateOnly: (donateOnly: boolean) => void;
   setMishapRate: (ratePercent: number) => void;
   testMishap: (kind: MishapKind | 'random') => void;
   completeNow: () => void;
@@ -1636,6 +1637,12 @@ export const useDrinkBarStore = create<DrinkBarStore>((set, get) => {
   setShowVipLeaderboard: (showVipLeaderboard) => {
     set((prev) => ({
       config: { ...prev.config, showVipLeaderboard },
+    }));
+  },
+
+  setSpeechBannerDonateOnly: (speechBannerDonateOnly) => {
+    set((prev) => ({
+      config: { ...prev.config, speechBannerDonateOnly },
     }));
   },
 

@@ -66,6 +66,9 @@ export const LivePreviewPanel: React.FC<LivePreviewPanelProps> = ({
     drinkBarAdminBridge.syncConfigToPreviewOnly('SET_VIP_LEADERBOARD', {
       showVipLeaderboard: config.showVipLeaderboard,
     });
+    drinkBarAdminBridge.syncConfigToPreviewOnly('SET_SPEECH_BANNER_DONATE_ONLY', {
+      speechBannerDonateOnly: config.speechBannerDonateOnly ?? true,
+    });
     drinkBarAdminBridge.syncConfigToPreviewOnly('SET_DEFAULT_CAPACITY', {
       defaultCapacityMl: config.defaultCapacityMl,
     });

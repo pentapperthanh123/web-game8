@@ -875,6 +875,7 @@ export const DEFAULT_DRINK_BAR_CONFIG: DrinkBarConfig = {
   micMode: false,
   showSafeZone: false,
   showVipLeaderboard: true,
+  speechBannerDonateOnly: true,
   defaultCapacityMl: GAMEPLAY_LIMITS.DEFAULT_CAPACITY_ML,
   autoRestockEnabled: true,
   unlimitedInventory: true,

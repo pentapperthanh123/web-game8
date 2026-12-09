@@ -111,11 +111,12 @@ function computeSnapshotFingerprint(s: {
     joinGreetingEnabled?: boolean;
     themeId?: DrinkBarThemeId;
     unlimitedInventory: boolean;
+    speechBannerDonateOnly?: boolean;
   };
 }): string {
   const act = s.activeDrink;
   const pctBucket = act ? Math.floor(act.progress / 3) : -1;
-  return `${s.resetEpoch ?? 0}|${act?.orderId ?? ''}|${pctBucket}|${act?.phase ?? ''}|${s.vipQueue.length}|${s.normalQueue.length}|${s.pendingDances?.length ?? 0}|${s.todayDoneCount}|${s.sessionVipCount ?? 0}|${s.heartGoalProgress ?? 0}|${s.bartenderMood}|${s.danceUntil}|${s.config.language}|${s.config.brewDurationSec}|${Boolean(s.config.ordersPaused)}|${Boolean(s.config.idleAutoOrderEnabled)}|${s.config.joinGreetingEnabled ?? ROOM_JOIN_GREETING_RULES.DEFAULT_ENABLED}|${s.config.themeId ?? DEFAULT_DRINK_BAR_THEME_ID}|${s.config.unlimitedInventory}`;
+  return `${s.resetEpoch ?? 0}|${act?.orderId ?? ''}|${pctBucket}|${act?.phase ?? ''}|${s.vipQueue.length}|${s.normalQueue.length}|${s.pendingDances?.length ?? 0}|${s.todayDoneCount}|${s.sessionVipCount ?? 0}|${s.heartGoalProgress ?? 0}|${s.bartenderMood}|${s.danceUntil}|${s.config.language}|${s.config.brewDurationSec}|${Boolean(s.config.ordersPaused)}|${Boolean(s.config.idleAutoOrderEnabled)}|${s.config.joinGreetingEnabled ?? ROOM_JOIN_GREETING_RULES.DEFAULT_ENABLED}|${s.config.themeId ?? DEFAULT_DRINK_BAR_THEME_ID}|${s.config.unlimitedInventory}|${s.config.speechBannerDonateOnly ?? true}`;
 }
 
 let activeCoreReceiver: DrinkBarCoreReceiver | null = null;
@@ -436,6 +437,11 @@ export class DrinkBarCoreReceiver {
       case 'SET_VIP_LEADERBOARD':
         if (typeof payload.showVipLeaderboard === 'boolean') {
           store.setShowVipLeaderboard(payload.showVipLeaderboard);
+        }
+        break;
+      case 'SET_SPEECH_BANNER_DONATE_ONLY':
+        if (typeof payload.speechBannerDonateOnly === 'boolean') {
+          store.setSpeechBannerDonateOnly(payload.speechBannerDonateOnly);
         }
         break;
       case 'COMPLETE_NOW':

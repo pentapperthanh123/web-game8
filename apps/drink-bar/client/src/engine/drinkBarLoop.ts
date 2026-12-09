@@ -633,6 +633,7 @@ export class DrinkBarCanvasLoop {
       waitingOrders: state.vipQueue.length + state.normalQueue.length,
       activeDrink: primary,
       mood: state.bartenderMood,
+      rushAction: state.rushAction ?? 'RECRUIT',
       isDancing,
       isWaving,
       isWakingUp: this.wakeUpUntil > nowEpoch,
@@ -1056,11 +1057,20 @@ export class DrinkBarCanvasLoop {
       getDrinkBarTheme(state.config.themeId ?? DEFAULT_DRINK_BAR_THEME_ID).slots.cupDecor
     );
 
+    const speechForBanner =
+      (state.config.speechBannerDonateOnly ?? true) &&
+      state.bartenderSpeech &&
+      !state.bartenderSpeech.isDonate &&
+      !state.bartenderSpeech.donorNickname &&
+      !state.bartenderSpeech.donorAvatarUrl
+        ? null
+        : state.bartenderSpeech;
+
     // Layer 5: Barista foreground arms (clean De Casteljau sleeves, pick->use->put-away choreography OR 3 dances)
     drawBartenderForegroundArmsAndSpeech(
       ctx,
       state.activeSlots[0],
-      state.bartenderSpeech,
+      speechForBanner,
       isFastBoost,
       isWaving,
       isDancing,

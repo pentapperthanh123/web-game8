@@ -6,6 +6,7 @@ import {
   CloudLightning,
   FlaskConical,
   Droplets,
+  Gift,
   Globe,
   Heart,
   Layers,
@@ -77,6 +78,7 @@ interface LiveControlsPanelProps {
   onToggleMicMode: () => void;
   onToggleSafeZone: () => void;
   onToggleVipLeaderboard: () => void;
+  onToggleSpeechBannerDonateOnly: () => void;
 }
 
 function resolveAutoRestockBtnClass(isUnlimited: boolean, isAutoRestock: boolean): string {
@@ -107,6 +109,7 @@ export const LiveControlsPanel: React.FC<LiveControlsPanelProps> = ({
   onToggleMicMode,
   onToggleSafeZone,
   onToggleVipLeaderboard,
+  onToggleSpeechBannerDonateOnly,
 }) => {
   const [isAudioUnlocked, setIsAudioUnlocked] = useState<boolean>(() =>
     sharedSoundEngine.isUnlocked()
@@ -718,6 +721,21 @@ export const LiveControlsPanel: React.FC<LiveControlsPanelProps> = ({
           >
             <Crown className="w-4 h-4" />
             <span className="truncate max-w-full">{msg.vipBoardLabel}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleSpeechBannerDonateOnly}
+            title={msg.speechDonateOnlyHint}
+            aria-pressed={config.speechBannerDonateOnly ?? true}
+            className={`bar-btn px-1.5 py-2 text-[10.5px] font-black flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
+              (config.speechBannerDonateOnly ?? true)
+                ? 'bg-[#FDE4EC] text-[#9E3A5A]'
+                : 'bg-[#F5E7D6] text-[#7A5F52]'
+            }`}
+          >
+            <Gift className="w-4 h-4" />
+            <span className="truncate max-w-full">{msg.speechDonateOnlyLabel}</span>
           </button>
         </div>
       </div>

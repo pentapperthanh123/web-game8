@@ -426,6 +426,8 @@ export interface BartenderSpeech {
   /** Donor identity when thanking a gift (renders the circular avatar inside the top banner). */
   donorNickname?: string;
   donorAvatarUrl?: string;
+  /** True when the banner is a gift/donate thank-you (kept visible when donate-only mode is on). */
+  isDonate?: boolean;
 }
 
 export interface InventorySlot {
@@ -449,6 +451,7 @@ export interface DrinkBarConfig {
   showSafeZone: boolean;
   /** Host switch for the "KHÁCH HÀNG VIP" board; even when on, it only appears once someone is on it. */
   showVipLeaderboard: boolean;
+  speechBannerDonateOnly?: boolean;
   defaultCapacityMl: number;
   autoRestockEnabled: boolean;
   unlimitedInventory: boolean;
@@ -664,6 +667,7 @@ export type DrinkBarAdminActionName =
   | 'SET_MIC_MODE'
   | 'SET_SAFE_ZONE'
   | 'SET_VIP_LEADERBOARD'
+  | 'SET_SPEECH_BANNER_DONATE_ONLY'
   | 'COMPLETE_NOW'
   | 'ADD_TOPPING'
   | 'NEXT_CUSTOMER'
@@ -707,6 +711,7 @@ export interface DrinkBarAdminActionPayload {
   micMode?: boolean;
   showSafeZone?: boolean;
   showVipLeaderboard?: boolean;
+  speechBannerDonateOnly?: boolean;
   toppingId?: ToppingId;
   danceTier?: GiftTier;
   danceStyle?: DanceStyle;
