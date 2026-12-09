@@ -13,7 +13,7 @@
     "save_debug": true,
     "dry_run": false,
     "sound_alert": true,
-    "autostart": false,
+    "autostart": true,
     "alert_only": true
   },
   "alert": {
@@ -95,9 +95,21 @@
   },
   "mouse": {
     "speed_factor": 1.0,
-    "think_delay_s": [0.4, 1.1],
-    "overshoot_px": [2.0, 7.0],
-    "click_hold_s": [0.05, 0.14],
-    "between_clicks_s": [0.35, 0.9]
+    "think_delay_s": [
+      0.4,
+      1.1
+    ],
+    "overshoot_px": [
+      2.0,
+      7.0
+    ],
+    "click_hold_s": [
+      0.05,
+      0.14
+    ],
+    "between_clicks_s": [
+      0.35,
+      0.9
+    ]
   }
 }
