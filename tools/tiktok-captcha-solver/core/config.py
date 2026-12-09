@@ -16,6 +16,7 @@ from core.constants import (
     FORCE_TYPE_AUTO,
     PROVIDER_PRESETS,
     ApiProviderName,
+    MonitorScope,
     ProviderType,
     RunMode,
 )
@@ -198,7 +199,8 @@ class AlertConfig:
 class DesktopConfig:
     window_title_keyword: str = "TikTok LIVE Studio"
     roi: list[int] | None = None  # [x, y, w, h] in absolute screen pixels
-    fallback_full_screen: bool = True
+    fallback_full_screen: bool = False
+    capture_monitor: str = MonitorScope.ALL.value
     activate_window: bool = False
 
 

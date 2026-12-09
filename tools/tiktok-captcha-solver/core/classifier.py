@@ -9,6 +9,7 @@ or a detected inner circle means rotate.
 from __future__ import annotations
 
 from enum import Enum
+import unicodedata
 
 import cv2
 import numpy as np
@@ -63,10 +64,18 @@ HEADER_ICON_MIN_AREA_PX = 30
 ICON_HEADER_MIN_BLOBS = 2
 
 
+def _fold_ocr_text(text: str) -> str:
+    """Lowercase and strip accents/common WinRT OCR diacritic misreads (đ->d, ä/å->a, ö->o, ü->u)."""
+    decomposed = unicodedata.normalize("NFKD", text.lower())
+    without_marks = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    return without_marks.replace("đ", "d")
+
+
 def match_prompt_family(text: str) -> PromptFamily:
     normalized = text.lower()
+    folded = _fold_ocr_text(text)
     for family, keywords in PROMPT_KEYWORDS:
-        if any(keyword in normalized for keyword in keywords):
+        if any(keyword in normalized or _fold_ocr_text(keyword) in folded for keyword in keywords):
             return family
     return PromptFamily.NONE
 

@@ -27,6 +27,14 @@ class RunMode(str, Enum):
     WEB = "web"
 
 
+class MonitorScope(str, Enum):
+    """Which monitor(s) desktop mode captures when scanning full screen."""
+
+    ALL = "all"
+    CURRENT = "current"
+    PRIMARY = "primary"
+
+
 class ApiProviderName(str, Enum):
     """Legacy single-provider setting (config.api.provider); migrated into ProviderType."""
 

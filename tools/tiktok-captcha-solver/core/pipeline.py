@@ -66,6 +66,8 @@ class PipelineEvent:
     captcha_type: CaptchaType | None = None
     preview: np.ndarray | None = None
     stats: dict[CaptchaType, TypeStats] | None = None
+    highlight_box: tuple[int, int, int, int] | None = None
+    clear_highlight: bool = False
 
 
 class AttemptOutcome(str, Enum):
@@ -176,12 +178,26 @@ class CaptchaPipeline:
             if self._config.general.alert_only:
                 self._watch(stop_event, is_single_pass)
                 return
+            alert = self._config.alert
+            keyword_tracker = KeywordAlertTracker(alert.keyword_cooldown_s)
+            last_keyword_scan = -alert.keyword_scan_interval_s
+            is_baseline_seeded = is_single_pass
             while not stop_event.is_set():
                 has_captcha = self._handle_episode(stop_event)
                 if self._is_halted:
                     return
+                keyword_matched = False
+                if not has_captcha and alert.keyword_ocr_enabled:
+                    now = self._clock()
+                    if now - last_keyword_scan >= alert.keyword_scan_interval_s:
+                        last_keyword_scan = now
+                        screen = self._driver.capture_screen()
+                        if screen is not None:
+                            keyword_matched, is_baseline_seeded = self._scan_keywords(
+                                screen, alert, keyword_tracker, now, is_baseline_seeded
+                            )
                 if is_single_pass:
-                    if not has_captcha:
+                    if not has_captcha and not keyword_matched:
                         self._info("Không thấy captcha trên màn hình")
                     return
                 stop_event.wait(self._config.general.scan_interval_s)
@@ -238,17 +254,28 @@ class CaptchaPipeline:
                 and now - last_keyword_scan >= alert.keyword_scan_interval_s
             ):
                 last_keyword_scan = now
-                if not is_baseline_seeded:
-                    keyword_tracker.seed_baseline(self._ocr.read_text(screen))
-                    is_baseline_seeded = True
-                else:
-                    keyword_matched = self._check_keyword_alert(screen, alert, keyword_tracker, now)
+                keyword_matched, is_baseline_seeded = self._scan_keywords(
+                    screen, alert, keyword_tracker, now, is_baseline_seeded
+                )
 
             if is_single_pass:
                 if not is_visible and not keyword_matched:
                     self._info("Không thấy hộp xác minh trên màn hình")
                 return
             stop_event.wait(self._config.general.scan_interval_s)
+
+    def _scan_keywords(
+        self,
+        screen: np.ndarray,
+        alert: Any,
+        tracker: KeywordAlertTracker,
+        now: float,
+        is_baseline_seeded: bool,
+    ) -> tuple[bool, bool]:
+        if not is_baseline_seeded:
+            tracker.seed_baseline(self._ocr.read_text(screen))
+            return False, True
+        return self._check_keyword_alert(screen, alert, tracker, now), True
 
     def _check_keyword_alert(
         self,
@@ -351,14 +378,17 @@ class CaptchaPipeline:
                 break
             has_acted = has_acted or outcome == AttemptOutcome.EXECUTED
             if outcome == AttemptOutcome.DRY_RUN:
+                self._emit(PipelineEvent(EventKind.INFO, "", clear_highlight=True))
                 stop_event.wait(general.cooldown_after_fail_s)
                 return True
             if stop_event.wait(general.verify_delay_s):
+                self._emit(PipelineEvent(EventKind.INFO, "", clear_highlight=True))
                 return True
             next_snapshot = self._find_captcha()
             if next_snapshot is None:
                 # Gone once may just be TikTok reloading the picture: it must still be gone a moment later
                 if stop_event.wait(general.verify_confirm_s):
+                    self._emit(PipelineEvent(EventKind.INFO, "", clear_highlight=True))
                     return True
                 next_snapshot = self._find_captcha()
             if next_snapshot is None:
@@ -395,12 +425,21 @@ class CaptchaPipeline:
     def _attempt(self, snapshot: CaptchaSnapshot, attempt: int) -> tuple[AttemptOutcome, CaptchaType]:
         classification = self._classifier.classify(snapshot, self._forced_type)
         captcha_type = classification.captcha_type
+        highlight_box: tuple[int, int, int, int] | None = None
+        if self._config.general.mode == RunMode.DESKTOP.value:
+            highlight_box = (
+                int(round(snapshot.origin[0])),
+                int(round(snapshot.origin[1])),
+                int(snapshot.frame.shape[1]),
+                int(snapshot.frame.shape[0]),
+            )
         self._emit(
             PipelineEvent(
                 EventKind.DETECTED,
                 f"[Lần {attempt}] {captcha_type.label} ({classification.confidence:.0%}: {classification.reason})",
                 captcha_type,
                 preview=draw_plan(snapshot, None),
+                highlight_box=highlight_box,
             )
         )
         solver = self._solvers.get(captcha_type)

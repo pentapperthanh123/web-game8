@@ -13,7 +13,7 @@ import numpy as np
 from PIL import Image
 
 from core.config import AppConfig, ProviderConfig
-from core.constants import FORCE_TYPE_AUTO, RunMode
+from core.constants import FORCE_TYPE_AUTO, MonitorScope, RunMode
 from core.types import SOLVABLE_CAPTCHA_TYPES, Box, CaptchaType
 from ui import strings
 
@@ -73,6 +73,14 @@ SETTINGS_FIELDS: tuple[FieldSpec, ...] = (
     FieldSpec("general", "sound_alert", strings.FIELD_SOUND, FieldKind.BOOL),
     FieldSpec("solver", "rotate_local_enabled", strings.FIELD_ROTATE_LOCAL, FieldKind.BOOL),
     FieldSpec("desktop", "activate_window", strings.FIELD_ACTIVATE_WINDOW, FieldKind.BOOL),
+    FieldSpec("desktop", "fallback_full_screen", strings.FIELD_FALLBACK_FULL_SCREEN, FieldKind.BOOL),
+    FieldSpec(
+        "desktop",
+        "capture_monitor",
+        strings.FIELD_CAPTURE_MONITOR,
+        FieldKind.CHOICE,
+        tuple(scope.value for scope in MonitorScope),
+    ),
     FieldSpec("general", "autostart", strings.FIELD_AUTOSTART, FieldKind.BOOL),
     FieldSpec("alert", "webhook_url", strings.FIELD_ALERT_WEBHOOK, FieldKind.SECRET),
     FieldSpec("alert", "telegram_bot_token", strings.FIELD_TELEGRAM_TOKEN, FieldKind.SECRET),

@@ -72,6 +72,7 @@ ALERT_KEYWORDS: dict[AlertCategory, tuple[str, ...]] = {
         "your live is not eligible for recommendation",
         "not eligible for recommendation",
         "unoriginal or reproduced content",
+        "reproduced content",
         "pre-recorded or copied content",
         "live visibility restricted",
     ),
@@ -85,6 +86,7 @@ ALERT_KEYWORDS: dict[AlertCategory, tuple[str, ...]] = {
         "live studio access suspended",
         "repeated failure of our verification",
         "gifting suspended",
+        "gifts are suspended",
     ),
 }
 

@@ -6,22 +6,43 @@ main.py, so mss, pygetwindow and pyautogui agree on one coordinate space.
 
 from __future__ import annotations
 
+import ctypes
+import ctypes.wintypes
 import logging
+import sys
 from typing import Any
 
 import cv2
 import numpy as np
 
 from core.config import DesktopConfig
-from core.detector import CaptchaDetector
+from core.constants import MonitorScope
+from core.detector import CaptchaDetector, analyze_layout
 from core.human_mouse import MouseBackend
 from core.imaging import open_screen_grabber
+from core.presence_check import find_presence_check
 from core.types import Box, CaptchaSnapshot, Point
 from drivers.base import CaptchaDriver, DriverError
 
 LOGGER = logging.getLogger(__name__)
 ALL_MONITORS_INDEX = 0
 MIN_WINDOW_SIDE_PX = 200
+GA_ROOT = 2
+
+
+def _is_point_in_target_window(screen_x: int, screen_y: int, target_hwnd: int | None) -> bool:
+    """True when the top-most window at (screen_x, screen_y) is target_hwnd (not Telegram/VS Code on top)."""
+    if target_hwnd is None or sys.platform != "win32":
+        return True
+    windll = getattr(ctypes, "windll", None)
+    if windll is None:
+        return True
+    point = ctypes.wintypes.POINT(screen_x, screen_y)
+    hwnd = windll.user32.WindowFromPoint(point)
+    if not hwnd:
+        return False
+    root_hwnd = windll.user32.GetAncestor(hwnd, GA_ROOT) or hwnd
+    return int(root_hwnd) == int(target_hwnd)
 
 
 class PyAutoGuiMouse(MouseBackend):
@@ -91,6 +112,24 @@ class DesktopDriver(CaptchaDriver):
             raise DriverError("Desktop driver chưa connect()")
         return self._mouse
 
+    def _resolve_full_screen_monitor(self) -> dict[str, int]:
+        monitors = self._screen_grabber.monitors
+        scope = self._config.capture_monitor
+        if scope == MonitorScope.ALL.value or len(monitors) <= 2:
+            return monitors[ALL_MONITORS_INDEX] if scope == MonitorScope.ALL.value else monitors[-1]
+        if scope == MonitorScope.CURRENT.value and sys.platform == "win32":
+            windll = getattr(ctypes, "windll", None)
+            if windll is not None:
+                pt = ctypes.wintypes.POINT()
+                if windll.user32.GetCursorPos(ctypes.byref(pt)):
+                    for mon in monitors[1:]:
+                        if mon["left"] <= pt.x < mon["left"] + mon["width"] and mon["top"] <= pt.y < mon["top"] + mon["height"]:
+                            return mon
+        for mon in monitors[1:]:
+            if mon["left"] == 0 and mon["top"] == 0:
+                return mon
+        return monitors[1]
+
     def _capture_region(self) -> tuple[Box, bool] | None:
         """Return (region, use_whole_capture). The ROI, if set, is trusted as the dialog area."""
         roi = Box.from_list(self._config.roi)
@@ -101,7 +140,7 @@ class DesktopDriver(CaptchaDriver):
             return Box(self._window.left, self._window.top, self._window.width, self._window.height), False
         if not self._config.fallback_full_screen:
             return None
-        monitor = self._screen_grabber.monitors[ALL_MONITORS_INDEX]
+        monitor = self._resolve_full_screen_monitor()
         return Box(monitor["left"], monitor["top"], monitor["width"], monitor["height"]), False
 
     def _grab(self, region: Box) -> np.ndarray:
@@ -122,8 +161,20 @@ class DesktopDriver(CaptchaDriver):
         screen = self._grab(region)
         detected = self._detector.detect(screen, use_whole_capture=use_whole_capture)
         if detected is None:
+            dark_panel = find_presence_check(screen)
+            if dark_panel is not None:
+                dark_layout = analyze_layout(dark_panel.crop(screen))
+                if dark_layout.is_complete:
+                    detected = (dark_panel, dark_layout)
+        if detected is None:
             return None
         dialog, layout = detected
+        if not use_whole_capture and self._window is not None:
+            target_hwnd = getattr(self._window, "_hWnd", None)
+            center_x = region.x + dialog.x + dialog.w // 2
+            center_y = region.y + dialog.y + dialog.h // 2
+            if not _is_point_in_target_window(center_x, center_y, target_hwnd):
+                return None
         return CaptchaSnapshot(
             frame=dialog.crop(screen).copy(),
             origin=(float(region.x + dialog.x), float(region.y + dialog.y)),

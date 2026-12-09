@@ -74,7 +74,8 @@
   "desktop": {
     "window_title_keyword": "TikTok LIVE Studio",
     "roi": null,
-    "fallback_full_screen": true,
+    "fallback_full_screen": false,
+    "capture_monitor": "all",
     "activate_window": false
   },
   "web": {

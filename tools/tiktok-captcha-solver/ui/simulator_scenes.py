@@ -830,12 +830,12 @@ SHAPE_DRAWERS = {
 
 
 def _make_click_background(rng: np.random.Generator, box: Box) -> np.ndarray:
-    """Alternate between TikTok's bright studio white floor and soft pastel texture."""
+    """Alternate between a clean studio-gray floor (distinguishable from white panels) and soft pastel texture."""
     if int(rng.integers(2)) == 0:
-        bg = np.full((box.h, box.w, 3), (242, 240, 238), np.uint8)
+        bg = np.full((box.h, box.w, 3), (212, 210, 208), np.uint8)
         for y in range(box.h):
             t = y / max(1, box.h - 1)
-            bg[y, :] = (int(246 - 18 * t), int(244 - 16 * t), int(242 - 14 * t))
+            bg[y, :] = (int(218 - 18 * t), int(216 - 16 * t), int(214 - 14 * t))
         return bg
     return soft_texture(rng, box.h, box.w, CLICK_TEXTURE_SIGMA, CLICK_TEXTURE_RANGE)
 

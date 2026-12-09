@@ -25,6 +25,7 @@ from drivers import create_driver
 from drivers.base import DriverError
 from drivers.web_driver import launch_browser_with_cdp
 from ui import strings
+from ui.highlight_overlay import HighlightOverlay
 from ui.panels import LogPanel, SettingInvalidError, SettingsPanel, StatsPanel
 from ui.performance import apply_ctk_performance_tweaks
 from ui.provider_dialog import ProviderDialog
@@ -100,6 +101,7 @@ class AppWindow(ctk.CTk):
         self.resizable(False, False)
         self._config = load_config()
         self._events: queue.Queue[PipelineEvent] = queue.Queue()
+        self._highlight = HighlightOverlay(self)
         self._stop_event = threading.Event()
         self._worker: threading.Thread | None = None
         self._was_running = False
@@ -286,6 +288,7 @@ class AppWindow(ctk.CTk):
 
     def _request_stop(self) -> None:
         self._stop_event.set()
+        self._highlight.hide()
         self._log.append(strings.LOG_STOPPED)
         self._sync_start_button()
 
@@ -404,6 +407,10 @@ class AppWindow(ctk.CTk):
         if event.kind == EventKind.STATS and event.stats is not None:
             self._stats.update_stats(event.stats)
             return
+        if event.highlight_box is not None:
+            self._highlight.show(event.highlight_box)
+        elif event.clear_highlight or event.kind in (EventKind.SOLVED, EventKind.FAILED, EventKind.ERROR):
+            self._highlight.hide()
         if event.preview is not None:
             self._log.show_preview(event.preview)
         if event.message:
@@ -411,5 +418,6 @@ class AppWindow(ctk.CTk):
 
     def _on_close(self) -> None:
         self._stop_event.set()
+        self._highlight.destroy()
         self._tiktok.stop()
         self.destroy()

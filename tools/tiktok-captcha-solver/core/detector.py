@@ -16,9 +16,9 @@ from core.types import Box, CaptchaLayout, Circle
 
 PANEL_BRIGHTNESS_MIN = 232
 PANEL_CLOSE_KERNEL_PX = 5
-MIN_DIALOG_WIDTH_PX = 240
-DIALOG_SCREEN_FRACTION_RANGE = (0.015, 0.85)
-DIALOG_ASPECT_RANGE = (0.55, 1.9)
+MIN_DIALOG_WIDTH_PX = 220
+DIALOG_SCREEN_FRACTION_RANGE = (0.005, 0.85)
+DIALOG_ASPECT_RANGE = (0.42, 1.9)
 PANEL_FILL_RANGE = (0.12, 0.92)
 
 BORDER_SAMPLE_PX = 4
@@ -26,12 +26,12 @@ STRONG_DIFF_THRESHOLD = 30
 WEAK_DIFF_THRESHOLD = 10
 IMAGE_OPEN_KERNEL_PX = 5
 MIN_BOX_AREA_FRACTION = 0.0015
-MIN_IMAGE_AREA_FRACTION = 0.12
+MIN_IMAGE_AREA_FRACTION = 0.10
 MIN_IMAGE_TEXTURE_STD = 10.0  # only rejects flat panels; real captcha photos sit far above
 MIN_HEADER_HEIGHT_PX = 12
 
-TRACK_MIN_WIDTH_FRACTION = 0.6  # of image width
-TRACK_HEIGHT_RANGE = (0.08, 0.4)  # of image height
+TRACK_MIN_WIDTH_FRACTION = 0.55  # of image width
+TRACK_HEIGHT_RANGE = (0.06, 0.42)  # of image height
 TRACK_MIN_ASPECT = 4.0
 HANDLE_ASPECT = 1.4  # handle width / track height
 HANDLE_MAX_TRACK_FRACTION = 0.25
@@ -49,7 +49,7 @@ HANDLE_MIN_CONTRAST = 25  # max channel gap between the handle's and the rest of
 TRACK_MIN_FILL = 0.8
 
 BUTTON_MIN_ASPECT = 1.8
-BUTTON_WIDTH_RANGE = (0.12, 0.9)  # of dialog width: LIVE Studio's Confirm spans the picture
+BUTTON_WIDTH_RANGE = (0.12, 0.95)  # of dialog width: LIVE Studio's Confirm spans the picture
 BUTTON_MIN_HEIGHT_PX = 18
 BUTTON_MIN_SATURATION = 70
 BUTTON_MIN_UNIFORM_FRACTION = 0.55

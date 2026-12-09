@@ -29,6 +29,8 @@ import {
   TikTokEventIdentity,
 } from './eventDeduper.js';
 import { OpsAlertService } from './opsAlertService.js';
+import { DEFAULT_SESSION_LOG_DIRECTORY, SessionLogger } from './sessionLogger.js';
+import { SESSION_END_REASON, SESSION_LOG_CONSTANTS } from '../constants/sessionLog.js';
 import { TikTokLivePipeline } from './tiktokLivePipeline.js';
 import { WebcastPushConnection, simplifyObject } from 'tiktok-live-connector/legacy';
 
@@ -516,6 +518,8 @@ export function createTikTokConnectionService(
   deps: TikTokConnectionDeps
 ): TikTokConnectionService {
   const eventDeduper = new EventDeduper();
+  // Real TikTok events only (simulations from the admin portal are not logged)
+  const sessionLogger = new SessionLogger(DEFAULT_SESSION_LOG_DIRECTORY);
   const downtimeTracker = createConnectionDowntimeTracker({
     opsAlerts: deps.opsAlerts,
     getUsername: () => ctx.state.tiktokUsername,
@@ -718,6 +722,15 @@ export function createTikTokConnectionService(
         console.log(
           `[TikTok Live] 🎁 Gift from @${uniqueId}: ${giftName} x${data.repeatCount || 1} (${resolvedDiamondCount} coins, giftType=${String(data.giftType)}, repeatEnd=${String(data.repeatEnd)})`
         );
+        sessionLogger.logGift({
+          uniqueId,
+          nickname,
+          giftName: String(giftName),
+          diamondCount: resolvedDiamondCount,
+          repeatCount: typeof data.repeatCount === 'number' ? data.repeatCount : undefined,
+          giftType: typeof data.giftType === 'number' ? data.giftType : undefined,
+          repeatEnd: data.repeatEnd === true,
+        });
         tiktokPipeline.handleGift({
           uniqueId,
           nickname,
@@ -756,6 +769,8 @@ export function createTikTokConnectionService(
     connection.on('follow', (data) => {
       try {
         if (isDuplicateEvent(TIKTOK_DEDUPE_EVENT_TYPE.FOLLOW, data)) return;
+        const followerId = String(data.uniqueId || data.userId || SESSION_LOG_CONSTANTS.FALLBACK_USER_ID);
+        sessionLogger.logFollow({ uniqueId: followerId, nickname: String(data.nickname || followerId) });
         tiktokPipeline.handleFollow({
           uniqueId: data.uniqueId,
           nickname: data.nickname,
@@ -955,6 +970,7 @@ export function createTikTokConnectionService(
 
       void deps.opsAlerts.sendOpsAlert(OPS_ALERT_KIND.STREAM_END, `@${ctx.state.tiktokUsername}`);
       console.log(`[TikTok Live] Stream ended for @${ctx.state.tiktokUsername}. Stopping auto-reconnect.`);
+      sessionLogger.endSession(SESSION_END_REASON.STREAM_END);
       reconnectState.isConnectionWanted = false;
       cancelPendingReconnect();
       downtimeTracker.cancel();
@@ -999,6 +1015,7 @@ export function createTikTokConnectionService(
         console.warn(
           `[TikTok Live] Channel stayed offline after ${ctx.state.reconnectAttempt} checks. Halting auto-wait.`
         );
+        sessionLogger.endSession(SESSION_END_REASON.OFFLINE_TIMEOUT);
         reconnectState.isConnectionWanted = false;
         cancelPendingReconnect();
         releaseConnection();
@@ -1060,6 +1077,8 @@ export function createTikTokConnectionService(
     lastResolvedRoomId = targetRoomId;
     ctx.state.tiktokRoomId = targetRoomId;
     emitStatus({ roomId: targetRoomId });
+    // Opened before connect() so the connector's first batch is logged too; a reconnect keeps the open file
+    sessionLogger.startSession({ username: effectiveUsername, roomId: targetRoomId });
 
     connection
       .connect(targetRoomId)
@@ -1082,6 +1101,7 @@ export function createTikTokConnectionService(
 
   const connectToRoom = (rawUsername: string): { cleanUsername: string } => {
     const { cleanUsername, directRoomId } = cleanTikTokInput(rawUsername);
+    sessionLogger.endSession(SESSION_END_REASON.ROOM_SWITCH);
     cancelPendingReconnect();
     downtimeTracker.cancel();
     reconnectState.isConnectionWanted = true;
@@ -1104,6 +1124,7 @@ export function createTikTokConnectionService(
   };
 
   const disconnectFromRoom = (): void => {
+    sessionLogger.endSession(SESSION_END_REASON.MANUAL_DISCONNECT);
     explicitDirectRoomId = undefined;
     clearTrackedRoomId();
     reconnectState.isConnectionWanted = false;
@@ -1116,6 +1137,7 @@ export function createTikTokConnectionService(
   };
 
   const disconnectOnShutdown = (): void => {
+    sessionLogger.endSession(SESSION_END_REASON.SERVER_SHUTDOWN);
     reconnectState.isConnectionWanted = false;
     cancelPendingReconnect();
     downtimeTracker.cancel();

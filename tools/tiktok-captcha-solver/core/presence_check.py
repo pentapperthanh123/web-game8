@@ -31,8 +31,8 @@ MAX_FLAT_LEVELS = 14
 LEVEL_PEAK_SPACING = FLAT_LEVEL_TOLERANCE + 1
 DARK_PANEL_CLOSE_KERNEL_PX = 7
 MIN_PANEL_WIDTH_PX = 200
-PANEL_SCREEN_FRACTION_RANGE = (0.01, 0.6)
-PANEL_ASPECT_RANGE = (0.45, 1.3)  # width / height: the dialog is a little taller than wide
+PANEL_SCREEN_FRACTION_RANGE = (0.005, 0.6)
+PANEL_ASPECT_RANGE = (0.42, 1.35)  # width / height: the dialog is a little taller than wide
 PANEL_DARK_FILL_MIN = 0.4  # share of the panel's box in its flat grey (the picture and slider are not)
 
 WEBHOOK_TIMEOUT_S = 8.0
