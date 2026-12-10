@@ -33,7 +33,8 @@ DARK_PANEL_CLOSE_KERNEL_PX = 7
 MIN_PANEL_WIDTH_PX = 200
 PANEL_SCREEN_FRACTION_RANGE = (0.005, 0.6)
 PANEL_ASPECT_RANGE = (0.42, 1.35)  # width / height: the dialog is a little taller than wide
-PANEL_DARK_FILL_MIN = 0.4  # share of the panel's box in its flat grey (the picture and slider are not)
+PANEL_DARK_FILL_MIN = 0.32  # share of the panel's box in its flat grey (the picture and slider are not)
+MODAL_SIGNATURE_GRAYS = (38, 43)  # #262626 and #2B2B2B TikTok LIVE Studio modal backgrounds
 
 WEBHOOK_TIMEOUT_S = 8.0
 WEBHOOK_KIND_NTFY = "ntfy"
@@ -64,7 +65,11 @@ def find_dark_panels(screen_bgr: np.ndarray) -> list[Box]:
     min_area = screen_area * PANEL_SCREEN_FRACTION_RANGE[0]
     kernel = np.ones((DARK_PANEL_CLOSE_KERNEL_PX, DARK_PANEL_CLOSE_KERNEL_PX), np.uint8)
     panels: list[Box] = []
-    for level in flat_dark_levels(gray, int(min_area * PANEL_DARK_FILL_MIN)):
+    levels = flat_dark_levels(gray, int(min_area * PANEL_DARK_FILL_MIN))
+    for sig in MODAL_SIGNATURE_GRAYS:
+        if all(abs(sig - lvl) >= LEVEL_PEAK_SPACING for lvl in levels):
+            levels.append(sig)
+    for level in levels:
         mask = cv2.inRange(gray, level - FLAT_LEVEL_TOLERANCE, level + FLAT_LEVEL_TOLERANCE)
         mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernel)
         contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)

@@ -28,6 +28,9 @@ SELF_UI_PHRASES: tuple[str, ...] = (
     "keyword khop",
     "ocr trich xuat",
     "vui long quay lai tiktok live studio",
+    "prompt_keywords",
+    "alert_keywords",
+    "from __future__ import",
 )
 
 

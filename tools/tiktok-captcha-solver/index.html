@@ -1,0 +1,1782 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TikTok LIVE Studio</title>
+  <style>
+    :root {
+      --bg-app: #141414;
+      --bg-modal: #262626;
+      --bg-devbar: #1b1b1e;
+      --border-subtle: rgba(255, 255, 255, 0.1);
+      --text-primary: #ffffff;
+      --text-secondary: rgba(255, 255, 255, 0.72);
+      --text-muted: rgba(255, 255, 255, 0.48);
+      --accent-red: #8c2d3e;
+      --accent-red-hover: #a13448;
+      --accent-green: #16a34a;
+      --accent-blue: #3b82f6;
+      --slider-track: #3a3a3a;
+      --slider-thumb: #ffffff;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    body {
+      background-color: var(--bg-app);
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding-top: 84px;
+      overflow-x: hidden;
+    }
+
+    /* =========================================================
+       DEVELOPER CONTROL BAR (Flush to top, isolated from modal)
+       ========================================================= */
+    .dev-bar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 1000;
+      background: var(--bg-devbar);
+      border-bottom: 1px solid #2e2e36;
+      padding: 8px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12px;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+    }
+
+    .dev-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .dev-label {
+      color: #9ca3af;
+      font-weight: 600;
+      margin-right: 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      font-size: 11px;
+    }
+
+    .dev-btn {
+      background: #2a2a32;
+      color: #e5e7eb;
+      border: 1px solid #3f3f4a;
+      border-radius: 4px;
+      padding: 5px 10px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, color 0.15s;
+    }
+
+    .dev-btn:hover {
+      background: #383844;
+      border-color: #525260;
+    }
+
+    .dev-btn.active {
+      background: #fe2c55;
+      border-color: #fe2c55;
+      color: #ffffff;
+      font-weight: 600;
+    }
+
+    .dev-btn.secondary {
+      background: #1f2937;
+      border-color: #374151;
+    }
+
+    .dev-btn.secondary:hover {
+      background: #374151;
+    }
+
+    .dev-divider {
+      width: 1px;
+      height: 20px;
+      background: #33333d;
+      margin: 0 4px;
+    }
+
+    .ground-truth-box {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: #111114;
+      border: 1px solid #2f333d;
+      border-radius: 4px;
+      padding: 5px 10px;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 12px;
+      color: #4ade80;
+      max-width: 100%;
+      overflow-x: auto;
+      white-space: nowrap;
+    }
+
+    .ground-truth-title {
+      color: #9ca3af;
+      font-weight: 700;
+      font-family: inherit;
+    }
+
+    /* =========================================================
+       SIMULATED TIKTOK LIVE STUDIO BACKGROUND DECORATION
+       ========================================================= */
+    .studio-backdrop {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      background: radial-gradient(circle at 50% 45%, #1c1c1c 0%, #141414 70%);
+    }
+
+    /* =========================================================
+       INACTIVITY VERIFICATION MODAL (364px x 553px)
+       ========================================================= */
+    .modal-wrapper {
+      position: relative;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .modal-wrapper.hidden {
+      display: none;
+    }
+
+    .verification-modal {
+      width: 362px;
+      height: 553px;
+      background-color: var(--bg-modal);
+      border-radius: 8px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.06);
+      padding: 24px 24px 16px 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .verification-modal.shake {
+      animation: modalShake 0.36s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+    }
+
+    @keyframes modalShake {
+      10%, 90% { transform: translateX(-3px); }
+      20%, 80% { transform: translateX(4px); }
+      30%, 50%, 70% { transform: translateX(-5px); }
+      40%, 60% { transform: translateX(5px); }
+    }
+
+    /* Top Countdown Section */
+    .countdown-section {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      padding-bottom: 6px;
+      flex: 0 0 auto;
+    }
+
+    .countdown-label {
+      font-size: 13px;
+      color: #d4d4d4;
+      font-weight: 500;
+      letter-spacing: 0.2px;
+      margin-bottom: 6px;
+    }
+
+    .countdown-timer {
+      font-size: 38px;
+      line-height: 1.05;
+      font-weight: 700;
+      color: #ffffff;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 1px;
+      margin-bottom: 18px;
+    }
+
+    .warning-text {
+      font-size: 13px;
+      line-height: 1.45;
+      color: #e5e5e5;
+      text-align: left;
+      width: 100%;
+    }
+
+    /* Bottom Captcha Section */
+    .captcha-section {
+      display: flex;
+      flex-direction: column;
+      flex: 1 1 auto;
+      justify-content: space-between;
+      padding-top: 10px;
+    }
+
+    .captcha-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-height: 28px;
+      margin-bottom: 6px;
+    }
+
+    .captcha-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: #ffffff;
+      line-height: 1.25;
+    }
+
+    .icon-order-preview {
+      display: none;
+      align-items: center;
+      gap: 4px;
+      background: #1b1b1b;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 4px;
+      padding: 2px 6px;
+      flex-shrink: 0;
+    }
+
+    .icon-order-preview.visible {
+      display: flex;
+    }
+
+    .icon-order-preview canvas {
+      display: block;
+    }
+
+    /* Canvas Container (316px x 195px) */
+    .canvas-container {
+      position: relative;
+      width: 316px;
+      height: 195px;
+      border-radius: 4px;
+      overflow: hidden;
+      background: #1a1a1a;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    #captchaCanvas {
+      display: block;
+      width: 316px;
+      height: 195px;
+      cursor: default;
+    }
+
+    #captchaCanvas.clickable {
+      cursor: crosshair;
+    }
+
+    /* Pass / Fail Overlay inside Canvas */
+    .status-overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 20px;
+      letter-spacing: 1px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s ease;
+    }
+
+    .status-overlay.pass {
+      background: rgba(22, 163, 74, 0.85);
+      color: #ffffff;
+      opacity: 1;
+    }
+
+    .status-overlay.fail {
+      background: rgba(220, 38, 38, 0.78);
+      color: #ffffff;
+      opacity: 1;
+    }
+
+    .status-sub {
+      font-size: 12px;
+      font-weight: 500;
+      margin-top: 4px;
+      letter-spacing: 0.2px;
+    }
+
+    /* Interaction Area */
+    .action-area {
+      height: 44px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: 8px;
+      margin-bottom: 6px;
+    }
+
+    /* Slider Control (rectangular LIVE Studio style) */
+    .slider-container {
+      position: relative;
+      width: 100%;
+      height: 40px;
+      background: #333333;
+      border-radius: 4px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .slider-container.hidden {
+      display: none;
+    }
+
+    .slider-fill {
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 0;
+      background: rgba(254, 44, 85, 0.28);
+      pointer-events: none;
+    }
+
+    .slider-hint {
+      font-size: 12px;
+      color: rgba(255, 255, 255, 0.55);
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    .slider-thumb {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 54px;
+      height: 38px;
+      border-radius: 4px;
+      background: #6b6b6b;
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: grab;
+      z-index: 2;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+      transition: background 0.15s;
+    }
+
+    .slider-thumb:active {
+      cursor: grabbing;
+      background: #7f7f7f;
+    }
+
+    .slider-thumb.resetting {
+      transition: left 0.25s ease;
+    }
+
+    .slider-fill.resetting {
+      transition: width 0.25s ease;
+    }
+
+    /* Confirm Button */
+    .confirm-btn {
+      width: 100%;
+      height: 40px;
+      border: none;
+      border-radius: 6px;
+      background: var(--accent-red);
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, opacity 0.15s;
+    }
+
+    .confirm-btn:hover {
+      background: var(--accent-red-hover);
+    }
+
+    .confirm-btn.hidden {
+      display: none;
+    }
+
+    /* Modal Footer */
+    .modal-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--text-muted);
+      padding-top: 8px;
+    }
+
+    .footer-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .footer-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .footer-btn {
+      background: none;
+      border: none;
+      color: var(--text-secondary);
+      font-size: 11.5px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 0;
+      transition: color 0.15s;
+    }
+
+    .footer-btn:hover {
+      color: #ffffff;
+    }
+
+    .hash-code {
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .toast-msg {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #2b2b32;
+      color: #fff;
+      padding: 8px 16px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+      z-index: 2000;
+    }
+
+    .toast-msg.show {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+  <!-- DEVELOPER TEST CONTROL BAR -->
+  <header class="dev-bar" id="devBar">
+    <div class="dev-controls">
+      <span class="dev-label">Test Mode:</span>
+      <button class="dev-btn active" data-type="slider">1. Slider</button>
+      <button class="dev-btn" data-type="rotate">2. Rotate</button>
+      <button class="dev-btn" data-type="shape3d">3. 3D Shape</button>
+      <button class="dev-btn" data-type="iconorder">4. Icon Order</button>
+      <button class="dev-btn secondary" id="btnRandom">Random</button>
+
+      <div class="dev-divider"></div>
+
+      <button class="dev-btn secondary" id="btnLang">Lang: EN</button>
+      <button class="dev-btn secondary" id="btnToggleModal">Ẩn / Hiện Modal</button>
+      <button class="dev-btn secondary" id="btnDelayedPopup">Popup sau 3s</button>
+    </div>
+
+    <div class="ground-truth-box" id="groundTruthBox">
+      <span class="ground-truth-title">GROUND TRUTH:</span>
+      <span id="groundTruthText">Loading...</span>
+    </div>
+  </header>
+
+  <div class="studio-backdrop"></div>
+
+  <!-- INACTIVITY VERIFICATION MODAL (364px x 553px) -->
+  <main class="modal-wrapper" id="modalWrapper">
+    <section class="verification-modal" id="verificationModal" aria-label="Inactivity Verification Modal">
+      <!-- Top Countdown (~40%) -->
+      <div class="countdown-section">
+        <div class="countdown-label">LIVE will end in:</div>
+        <div class="countdown-timer" id="countdownTimer">04:59</div>
+        <div class="warning-text" id="warningText">
+          We have detected inactivity during your current LIVE. Complete the verification to continue your current LIVE.
+        </div>
+      </div>
+
+      <!-- Bottom Captcha (~60%) -->
+      <div class="captcha-section">
+        <div class="captcha-header">
+          <div class="captcha-title" id="captchaTitle">Drag the slider to fit the puzzle</div>
+          <div class="icon-order-preview" id="iconOrderPreview">
+            <canvas id="previewCanvas" width="76" height="22"></canvas>
+          </div>
+        </div>
+
+        <div class="canvas-container">
+          <canvas id="captchaCanvas" width="316" height="195"></canvas>
+          <div class="status-overlay" id="statusOverlay">
+            <span id="statusTitle">PASS</span>
+            <span class="status-sub" id="statusSub"></span>
+          </div>
+        </div>
+
+        <div class="action-area">
+          <!-- Slider (for Type 1 & Type 2) -->
+          <div class="slider-container" id="sliderContainer">
+            <div class="slider-fill" id="sliderFill"></div>
+            <span class="slider-hint" id="sliderHint">Slide to complete</span>
+            <div class="slider-thumb" id="sliderThumb" role="slider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="9 18 15 12 9 6"></polyline>
+              </svg>
+            </div>
+          </div>
+
+          <!-- Confirm Button (for Type 3 & Type 4) -->
+          <button class="confirm-btn hidden" id="confirmBtn">Confirm</button>
+        </div>
+
+        <footer class="modal-footer">
+          <div class="footer-left">
+            <button class="footer-btn" id="btnAudio" title="Audio Captcha">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+              </svg>
+            </button>
+            <span class="hash-code" id="hashCode">a9f3c21e</span>
+          </div>
+
+          <div class="footer-right">
+            <button class="footer-btn" id="btnRefresh">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="23 4 23 10 17 10"></polyline>
+                <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+              </svg>
+              <span id="refreshLabel">Refresh</span>
+            </button>
+            <button class="footer-btn" id="btnReport">
+              <span id="reportLabel">Report a problem</span>
+            </button>
+          </div>
+        </footer>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast-msg" id="toastMsg"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================
+      // I18N STRINGS
+      // =========================================================
+      const I18N = {
+        en: {
+          warning: 'We have detected inactivity during your current LIVE. Complete the verification to continue your current LIVE.',
+          sliderTitle: 'Drag the slider to fit the puzzle',
+          rotateTitle: 'Drag the slider to rotate',
+          shape3dTitle: 'Select 2 objects that are the same shape',
+          iconOrderTitle: 'Select the icons in order',
+          slideHint: 'Slide to complete',
+          confirm: 'Confirm',
+          refresh: 'Refresh',
+          report: 'Report a problem',
+          pass: 'PASS',
+          fail: 'TRY AGAIN',
+          audioToast: 'Audio challenge is simulated in test mode.',
+          reportToast: 'Report problem clicked (test mode).',
+          popupWait: 'Modal hidden. Appearing in 3s...'
+        },
+        vi: {
+          warning: 'Chúng tôi đã phát hiện bạn không có hoạt động gì trong phiên LIVE hiện tại của mình. Hãy hoàn tất quá trình xác minh để tiếp tục phiên LIVE này.',
+          sliderTitle: 'Kéo mảnh ghép vào vị trí',
+          rotateTitle: 'Kéo thanh trượt để xoay hình',
+          shape3dTitle: 'Chọn 2 đối tượng có cùng hình dạng',
+          iconOrderTitle: 'Chọn các biểu tượng theo thứ tự',
+          slideHint: 'Kéo sang phải để hoàn tất',
+          confirm: 'Confirm',
+          refresh: 'Làm mới',
+          report: 'Báo cáo Vấn đề',
+          pass: 'PASS',
+          fail: 'SAI RỒI',
+          audioToast: 'Chế độ Audio đang được giả lập để test.',
+          reportToast: 'Đã bấm Báo cáo Vấn đề (test mode).',
+          popupWait: 'Đã ẩn Modal. Sẽ hiện lại sau 3 giây...'
+        }
+      };
+
+      // =========================================================
+      // DOM ELEMENTS
+      // =========================================================
+      const canvas = document.getElementById('captchaCanvas');
+      const ctx = canvas.getContext('2d');
+      const previewCanvas = document.getElementById('previewCanvas');
+      const previewCtx = previewCanvas.getContext('2d');
+
+      const modalWrapper = document.getElementById('modalWrapper');
+      const modalEl = document.getElementById('verificationModal');
+      const countdownEl = document.getElementById('countdownTimer');
+      const warningTextEl = document.getElementById('warningText');
+      const captchaTitleEl = document.getElementById('captchaTitle');
+      const iconOrderPreviewEl = document.getElementById('iconOrderPreview');
+      const statusOverlayEl = document.getElementById('statusOverlay');
+      const statusTitleEl = document.getElementById('statusTitle');
+      const statusSubEl = document.getElementById('statusSub');
+
+      const sliderContainer = document.getElementById('sliderContainer');
+      const sliderFill = document.getElementById('sliderFill');
+      const sliderHint = document.getElementById('sliderHint');
+      const sliderThumb = document.getElementById('sliderThumb');
+      const confirmBtn = document.getElementById('confirmBtn');
+
+      const hashCodeEl = document.getElementById('hashCode');
+      const refreshLabelEl = document.getElementById('refreshLabel');
+      const reportLabelEl = document.getElementById('reportLabel');
+      const groundTruthTextEl = document.getElementById('groundTruthText');
+      const toastMsgEl = document.getElementById('toastMsg');
+
+      const btnLang = document.getElementById('btnLang');
+      const btnRandom = document.getElementById('btnRandom');
+      const btnToggleModal = document.getElementById('btnToggleModal');
+      const btnDelayedPopup = document.getElementById('btnDelayedPopup');
+      const btnRefresh = document.getElementById('btnRefresh');
+      const btnAudio = document.getElementById('btnAudio');
+      const btnReport = document.getElementById('btnReport');
+      const typeButtons = document.querySelectorAll('.dev-btn[data-type]');
+
+      // =========================================================
+      // GLOBAL STATE
+      // =========================================================
+      const CANVAS_W = 316;
+      const CANVAS_H = 195;
+
+      let currentLang = 'en';
+      let currentType = 'slider'; // 'slider' | 'rotate' | 'shape3d' | 'iconorder'
+      let isLocked = false;
+      let countdownSeconds = 299; // 04:59
+      let delayedTimer = null;
+      let resetTimer = null;
+
+      // Puzzle state
+      let puzzle = null;
+
+      // Offscreen buffers for fast redraw during dragging
+      const bgBuffer = document.createElement('canvas');
+      bgBuffer.width = CANVAS_W;
+      bgBuffer.height = CANVAS_H;
+      const bgCtx = bgBuffer.getContext('2d');
+
+      const pieceBuffer = document.createElement('canvas');
+      const pieceCtx = pieceBuffer.getContext('2d');
+
+      const innerRotateBuffer = document.createElement('canvas');
+      innerRotateBuffer.width = CANVAS_W;
+      innerRotateBuffer.height = CANVAS_H;
+      const innerRotateCtx = innerRotateBuffer.getContext('2d');
+
+      // =========================================================
+      // UTILITIES
+      // =========================================================
+      function randInt(min, max) {
+        return Math.floor(Math.random() * (max - min + 1)) + min;
+      }
+
+      function randFloat(min, max) {
+        return Math.random() * (max - min) + min;
+      }
+
+      function shuffle(arr) {
+        const copy = arr.slice();
+        for (let i = copy.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [copy[i], copy[j]] = [copy[j], copy[i]];
+        }
+        return copy;
+      }
+
+      function generateHash() {
+        const chars = '0123456789abcdef';
+        let out = '';
+        for (let i = 0; i < 8; i++) {
+          out += chars[Math.floor(Math.random() * chars.length)];
+        }
+        return out;
+      }
+
+      function showToast(msg) {
+        toastMsgEl.textContent = msg;
+        toastMsgEl.classList.add('show');
+        clearTimeout(showToast._t);
+        showToast._t = setTimeout(() => toastMsgEl.classList.remove('show'), 2000);
+      }
+
+      // =========================================================
+      // COUNTDOWN TIMER (04:59 -> 00:00)
+      // =========================================================
+      function updateCountdownDisplay() {
+        const mins = String(Math.floor(countdownSeconds / 60)).padStart(2, '0');
+        const secs = String(countdownSeconds % 60).padStart(2, '0');
+        countdownEl.textContent = `${mins}:${secs}`;
+      }
+
+      setInterval(() => {
+        if (countdownSeconds > 0) {
+          countdownSeconds--;
+          updateCountdownDisplay();
+        }
+      }, 1000);
+      updateCountdownDisplay();
+
+      // =========================================================
+      // LANGUAGE & UI SYNC
+      // =========================================================
+      function applyLanguage() {
+        const t = I18N[currentLang];
+        warningTextEl.textContent = t.warning;
+        sliderHint.textContent = t.slideHint;
+        confirmBtn.textContent = t.confirm;
+        refreshLabelEl.textContent = t.refresh;
+        reportLabelEl.textContent = t.report;
+        btnLang.textContent = `Lang: ${currentLang.toUpperCase()}`;
+
+        if (currentType === 'slider') captchaTitleEl.textContent = t.sliderTitle;
+        else if (currentType === 'rotate') captchaTitleEl.textContent = t.rotateTitle;
+        else if (currentType === 'shape3d') captchaTitleEl.textContent = t.shape3dTitle;
+        else if (currentType === 'iconorder') captchaTitleEl.textContent = t.iconOrderTitle;
+      }
+
+      function triggerPass(detailText) {
+        isLocked = true;
+        statusOverlayEl.className = 'status-overlay pass';
+        statusTitleEl.textContent = I18N[currentLang].pass;
+        statusSubEl.textContent = detailText || '';
+        clearTimeout(resetTimer);
+        resetTimer = setTimeout(() => {
+          initCaptcha(currentType);
+        }, 1500);
+      }
+
+      function triggerFail() {
+        isLocked = true;
+        modalEl.classList.remove('shake');
+        void modalEl.offsetWidth;
+        modalEl.classList.add('shake');
+
+        statusOverlayEl.className = 'status-overlay fail';
+        statusTitleEl.textContent = I18N[currentLang].fail;
+        statusSubEl.textContent = '';
+
+        setTimeout(() => {
+          statusOverlayEl.className = 'status-overlay';
+          isLocked = false;
+          if (currentType === 'slider' || currentType === 'rotate') {
+            resetSliderUI(true);
+          } else {
+            puzzle.clicks = [];
+            renderCurrentCaptcha();
+            updateGroundTruth();
+          }
+        }, 550);
+      }
+
+      // =========================================================
+      // 1. SLIDER PUZZLE GENERATOR & RENDERER
+      // =========================================================
+      function drawJigsawPath(c, x, y, size, tab) {
+        // Classic jigsaw silhouette centered around (x, y) with bounding box size x size
+        const s = size;
+        const r = tab;
+        c.beginPath();
+        c.moveTo(x, y);
+        // Top edge with outward tab
+        c.lineTo(x + s * 0.35, y);
+        c.bezierCurveTo(x + s * 0.35, y - r, x + s * 0.65, y - r, x + s * 0.65, y);
+        c.lineTo(x + s, y);
+        // Right edge with outward tab
+        c.lineTo(x + s, y + s * 0.35);
+        c.bezierCurveTo(x + s + r, y + s * 0.35, x + s + r, y + s * 0.65, x + s, y + s * 0.65);
+        c.lineTo(x + s, y + s);
+        // Bottom edge flat
+        c.lineTo(x, y + s);
+        // Left edge with inward notch
+        c.lineTo(x, y + s * 0.65);
+        c.bezierCurveTo(x + r * 0.85, y + s * 0.65, x + r * 0.85, y + s * 0.35, x, y + s * 0.35);
+        c.closePath();
+      }
+
+      function drawScenicBackground(c) {
+        // Rich, high-contrast landscape + geometric details for OpenCV edge detection
+        const skyThemes = [
+          ['#1e3a8a', '#3b82f6', '#fbbf24'],
+          ['#312e81', '#7c3aed', '#f472b6'],
+          ['#064e3b', '#059669', '#a7f3d0'],
+          ['#7c2d12', '#ea580c', '#fde047']
+        ];
+        const theme = skyThemes[randInt(0, skyThemes.length - 1)];
+
+        const grad = c.createLinearGradient(0, 0, 0, CANVAS_H);
+        grad.addColorStop(0, theme[0]);
+        grad.addColorStop(0.6, theme[1]);
+        grad.addColorStop(1, theme[2]);
+        c.fillStyle = grad;
+        c.fillRect(0, 0, CANVAS_W, CANVAS_H);
+
+        // Sun / Moon
+        const sunX = randInt(40, 270);
+        const sunY = randInt(28, 70);
+        c.fillStyle = 'rgba(255, 250, 220, 0.92)';
+        c.beginPath();
+        c.arc(sunX, sunY, 18, 0, Math.PI * 2);
+        c.fill();
+
+        // Clouds
+        c.fillStyle = 'rgba(255, 255, 255, 0.72)';
+        for (let i = 0; i < 4; i++) {
+          const cx = randInt(20, 290);
+          const cy = randInt(20, 75);
+          c.beginPath();
+          c.arc(cx, cy, 12, 0, Math.PI * 2);
+          c.arc(cx + 14, cy - 3, 15, 0, Math.PI * 2);
+          c.arc(cx + 28, cy + 1, 11, 0, Math.PI * 2);
+          c.fill();
+        }
+
+        // Far mountains
+        c.fillStyle = 'rgba(15, 23, 42, 0.45)';
+        c.beginPath();
+        c.moveTo(0, CANVAS_H);
+        c.lineTo(0, 120);
+        c.lineTo(75, 78);
+        c.lineTo(155, 118);
+        c.lineTo(235, 68);
+        c.lineTo(316, 112);
+        c.lineTo(CANVAS_W, CANVAS_H);
+        c.closePath();
+        c.fill();
+
+        // Near hills
+        c.fillStyle = '#0f172a';
+        c.beginPath();
+        c.moveTo(0, CANVAS_H);
+        c.lineTo(0, 145);
+        c.quadraticCurveTo(85, 112, 165, 148);
+        c.quadraticCurveTo(245, 178, 316, 132);
+        c.lineTo(CANVAS_W, CANVAS_H);
+        c.closePath();
+        c.fill();
+
+        // Crisp geometric buildings / trees for strong edges
+        for (let i = 0; i < 6; i++) {
+          const bx = 18 + i * 52 + randInt(-6, 6);
+          const bw = randInt(16, 26);
+          const bh = randInt(25, 52);
+          const by = CANVAS_H - bh;
+          c.fillStyle = i % 2 === 0 ? '#1e293b' : '#334155';
+          c.fillRect(bx, by, bw, bh);
+          c.strokeStyle = 'rgba(255,255,255,0.22)';
+          c.lineWidth = 1;
+          c.strokeRect(bx, by, bw, bh);
+
+          // Lit windows
+          c.fillStyle = '#fde047';
+          for (let wy = by + 6; wy < CANVAS_H - 8; wy += 10) {
+            c.fillRect(bx + 4, wy, 4, 5);
+            if (bw > 18) c.fillRect(bx + 12, wy, 4, 5);
+          }
+        }
+      }
+
+      function initSliderPuzzle() {
+        const size = 44;
+        const tab = 11;
+        const targetX = randInt(90, 240);
+        const targetY = randInt(42, 128);
+        const startX = 15;
+        const maxX = CANVAS_W - size - 14; // ~258
+
+        // 1. Draw full scene to bgBuffer
+        drawScenicBackground(bgCtx);
+
+        // 2. Extract puzzle piece into pieceBuffer
+        const pad = tab + 4;
+        const bufSize = size + pad * 2;
+        pieceBuffer.width = bufSize;
+        pieceBuffer.height = bufSize;
+        pieceCtx.clearRect(0, 0, bufSize, bufSize);
+
+        pieceCtx.save();
+        drawJigsawPath(pieceCtx, pad, pad, size, tab);
+        pieceCtx.clip();
+        pieceCtx.drawImage(
+          bgBuffer,
+          targetX - pad,
+          targetY - pad,
+          bufSize,
+          bufSize,
+          0,
+          0,
+          bufSize,
+          bufSize
+        );
+        pieceCtx.restore();
+
+        // Bright border on puzzle piece
+        pieceCtx.save();
+        drawJigsawPath(pieceCtx, pad, pad, size, tab);
+        pieceCtx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
+        pieceCtx.lineWidth = 2;
+        pieceCtx.shadowColor = 'rgba(0, 0, 0, 0.7)';
+        pieceCtx.shadowBlur = 4;
+        pieceCtx.stroke();
+        pieceCtx.restore();
+
+        // 3. Carve dark hole in bgBuffer
+        bgCtx.save();
+        drawJigsawPath(bgCtx, targetX, targetY, size, tab);
+        bgCtx.fillStyle = 'rgba(10, 10, 14, 0.72)';
+        bgCtx.fill();
+        bgCtx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+        bgCtx.lineWidth = 1.5;
+        bgCtx.stroke();
+        bgCtx.restore();
+
+        puzzle = {
+          type: 'slider',
+          targetX,
+          targetY,
+          size,
+          pad,
+          startX,
+          maxX,
+          currentX: startX
+        };
+      }
+
+      function renderSliderPuzzle() {
+        ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+        ctx.drawImage(bgBuffer, 0, 0);
+        ctx.drawImage(
+          pieceBuffer,
+          puzzle.currentX - puzzle.pad,
+          puzzle.targetY - puzzle.pad
+        );
+      }
+
+      // =========================================================
+      // 2. ROTATE / WHIRL PUZZLE GENERATOR & RENDERER
+      // =========================================================
+      function drawRotateScene(c, cx, cy, radius) {
+        c.save();
+        // Rich asymmetric scene inside circle so orientation is obvious
+        const sky = c.createLinearGradient(cx, cy - radius, cx, cy + radius);
+        sky.addColorStop(0, '#0ea5e9');
+        sky.addColorStop(0.55, '#bae6fd');
+        sky.addColorStop(0.551, '#15803d');
+        sky.addColorStop(1, '#14532d');
+        c.fillStyle = sky;
+        c.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
+
+        // Sun at top-right
+        c.fillStyle = '#facc15';
+        c.beginPath();
+        c.arc(cx + radius * 0.45, cy - radius * 0.45, radius * 0.18, 0, Math.PI * 2);
+        c.fill();
+
+        // House / Rocket / Landmark on horizon
+        // Red roof house centered slightly left
+        const hx = cx - radius * 0.35;
+        const hy = cy - radius * 0.05;
+        c.fillStyle = '#f8fafc';
+        c.fillRect(hx, hy, radius * 0.42, radius * 0.35);
+        c.fillStyle = '#dc2626';
+        c.beginPath();
+        c.moveTo(hx - 6, hy);
+        c.lineTo(hx + radius * 0.21, hy - radius * 0.28);
+        c.lineTo(hx + radius * 0.42 + 6, hy);
+        c.closePath();
+        c.fill();
+
+        // Door
+        c.fillStyle = '#78350f';
+        c.fillRect(hx + radius * 0.14, hy + radius * 0.14, radius * 0.14, radius * 0.21);
+
+        // Tree on the right
+        const tx = cx + radius * 0.36;
+        const ty = cy + radius * 0.05;
+        c.fillStyle = '#713f12';
+        c.fillRect(tx - 4, ty, 8, radius * 0.28);
+        c.fillStyle = '#22c55e';
+        c.beginPath();
+        c.arc(tx, ty - 6, radius * 0.2, 0, Math.PI * 2);
+        c.fill();
+
+        // Road / Path going down-left
+        c.fillStyle = '#d6d3d1';
+        c.beginPath();
+        c.moveTo(cx - 10, cy + radius * 0.3);
+        c.lineTo(cx + 10, cy + radius * 0.3);
+        c.lineTo(cx + 35, cy + radius);
+        c.lineTo(cx - 35, cy + radius);
+        c.closePath();
+        c.fill();
+
+        // Directional North arrow / spire at top
+        c.fillStyle = 'rgba(255,255,255,0.85)';
+        c.beginPath();
+        c.moveTo(cx, cy - radius * 0.85);
+        c.lineTo(cx - 7, cy - radius * 0.62);
+        c.lineTo(cx + 7, cy - radius * 0.62);
+        c.closePath();
+        c.fill();
+
+        c.restore();
+      }
+
+      function initRotatePuzzle() {
+        const cx = CANVAS_W / 2;
+        const cy = CANVAS_H / 2;
+        const outerR = 84;
+        const innerR = 49;
+        const offsetDeg = randInt(45, 315);
+
+        // Dark studio backdrop on bgBuffer + outer ring
+        bgCtx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+        bgCtx.fillStyle = '#18181b';
+        bgCtx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+
+        bgCtx.save();
+        bgCtx.beginPath();
+        bgCtx.arc(cx, cy, outerR, 0, Math.PI * 2);
+        bgCtx.clip();
+        drawRotateScene(bgCtx, cx, cy, outerR);
+        bgCtx.restore();
+
+        // Outer ring border
+        bgCtx.beginPath();
+        bgCtx.arc(cx, cy, outerR, 0, Math.PI * 2);
+        bgCtx.strokeStyle = 'rgba(255,255,255,0.25)';
+        bgCtx.lineWidth = 2;
+        bgCtx.stroke();
+
+        // Inner circle buffer (upright in buffer, rotated when drawn)
+        innerRotateCtx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+        innerRotateCtx.save();
+        innerRotateCtx.beginPath();
+        innerRotateCtx.arc(cx, cy, innerR, 0, Math.PI * 2);
+        innerRotateCtx.clip();
+        drawRotateScene(innerRotateCtx, cx, cy, outerR);
+        innerRotateCtx.restore();
+
+        const targetSliderDeg = (360 - offsetDeg) % 360;
+
+        puzzle = {
+          type: 'rotate',
+          cx,
+          cy,
+          outerR,
+          innerR,
+          offsetDeg,
+          sliderDeg: 0,
+          targetSliderDeg
+        };
+      }
+
+      function renderRotatePuzzle() {
+        const { cx, cy, innerR, offsetDeg, sliderDeg } = puzzle;
+        const totalDeg = (offsetDeg + sliderDeg) % 360;
+        const rad = (totalDeg * Math.PI) / 180;
+
+        ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+        ctx.drawImage(bgBuffer, 0, 0);
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(rad);
+        ctx.translate(-cx, -cy);
+        ctx.drawImage(innerRotateBuffer, 0, 0);
+        ctx.restore();
+
+        // Crisp seam ring between inner and outer circle
+        ctx.beginPath();
+        ctx.arc(cx, cy, innerR, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      // =========================================================
+      // 3. 3D SAME SHAPE PUZZLE
+      // =========================================================
+      const SHAPE_POOL = [
+        { id: 'A', label: 'Letter A', kind: 'text', char: 'A' },
+        { id: 'R', label: 'Letter R', kind: 'text', char: 'R' },
+        { id: '3', label: 'Number 3', kind: 'text', char: '3' },
+        { id: '7', label: 'Number 7', kind: 'text', char: '7' },
+        { id: 'E', label: 'Letter E', kind: 'text', char: 'E' },
+        { id: 'SPHERE', label: 'Sphere', kind: 'sphere' },
+        { id: 'CONE', label: 'Cone', kind: 'cone' },
+        { id: 'CUBE', label: 'Cube', kind: 'cube' }
+      ];
+
+      const PALETTE_3D = [
+        { main: '#e11d48', dark: '#881337', light: '#fda4af' },
+        { main: '#2563eb', dark: '#1e3a8a', light: '#93c5fd' },
+        { main: '#059669', dark: '#064e3b', light: '#6ee7b7' },
+        { main: '#d97706', dark: '#78350f', light: '#fcd34d' },
+        { main: '#7c3aed', dark: '#4c1d95', light: '#c4b5fd' },
+        { main: '#0891b2', dark: '#164e63', light: '#67e8f9' },
+        { main: '#db2777', dark: '#831843', light: '#f9a8d4' }
+      ];
+
+      function draw3DObject(c, obj) {
+        const { shape, x, y, size, angle, colors } = obj;
+        c.save();
+        c.translate(x, y);
+
+        // Ground drop shadow
+        c.save();
+        c.translate(4, 14);
+        c.scale(1, 0.35);
+        c.fillStyle = 'rgba(0, 0, 0, 0.18)';
+        c.beginPath();
+        c.arc(0, 0, size * 0.55, 0, Math.PI * 2);
+        c.fill();
+        c.restore();
+
+        c.rotate(angle);
+
+        if (shape.kind === 'text') {
+          c.font = `900 ${size}px "Arial Black", Impact, sans-serif`;
+          c.textAlign = 'center';
+          c.textBaseline = 'middle';
+          // 3D extrusion layers
+          for (let d = 6; d >= 1; d--) {
+            c.fillStyle = colors.dark;
+            c.fillText(shape.char, d * 0.9, d * 0.9);
+          }
+          const grad = c.createLinearGradient(-size / 2, -size / 2, size / 2, size / 2);
+          grad.addColorStop(0, colors.light);
+          grad.addColorStop(0.5, colors.main);
+          grad.addColorStop(1, colors.dark);
+          c.fillStyle = grad;
+          c.fillText(shape.char, 0, 0);
+          c.strokeStyle = 'rgba(255,255,255,0.35)';
+          c.lineWidth = 1;
+          c.strokeText(shape.char, 0, 0);
+        } else if (shape.kind === 'sphere') {
+          const r = size * 0.44;
+          const grad = c.createRadialGradient(-r * 0.35, -r * 0.35, r * 0.1, 0, 0, r);
+          grad.addColorStop(0, '#ffffff');
+          grad.addColorStop(0.25, colors.light);
+          grad.addColorStop(0.7, colors.main);
+          grad.addColorStop(1, colors.dark);
+          c.fillStyle = grad;
+          c.beginPath();
+          c.arc(0, 0, r, 0, Math.PI * 2);
+          c.fill();
+        } else if (shape.kind === 'cone') {
+          const r = size * 0.44;
+          const grad = c.createLinearGradient(-r, 0, r, 0);
+          grad.addColorStop(0, colors.dark);
+          grad.addColorStop(0.45, colors.light);
+          grad.addColorStop(1, colors.main);
+          c.fillStyle = grad;
+          c.beginPath();
+          c.moveTo(0, -r * 1.15);
+          c.lineTo(r * 0.85, r * 0.75);
+          c.quadraticCurveTo(0, r * 1.05, -r * 0.85, r * 0.75);
+          c.closePath();
+          c.fill();
+        } else if (shape.kind === 'cube') {
+          const s = size * 0.38;
+          // Top face
+          c.fillStyle = colors.light;
+          c.beginPath();
+          c.moveTo(0, -s);
+          c.lineTo(s, -s * 0.45);
+          c.lineTo(0, s * 0.1);
+          c.lineTo(-s, -s * 0.45);
+          c.closePath();
+          c.fill();
+          // Left face
+          c.fillStyle = colors.main;
+          c.beginPath();
+          c.moveTo(-s, -s * 0.45);
+          c.lineTo(0, s * 0.1);
+          c.lineTo(0, s * 1.05);
+          c.lineTo(-s, s * 0.5);
+          c.closePath();
+          c.fill();
+          // Right face
+          c.fillStyle = colors.dark;
+          c.beginPath();
+          c.moveTo(s, -s * 0.45);
+          c.lineTo(0, s * 0.1);
+          c.lineTo(0, s * 1.05);
+          c.lineTo(s, s * 0.5);
+          c.closePath();
+          c.fill();
+        }
+
+        c.restore();
+      }
+
+      function generateNonOverlappingPositions(count, minDist) {
+        const pts = [];
+        let attempts = 0;
+        while (pts.length < count && attempts < 1000) {
+          attempts++;
+          const x = randInt(38, CANVAS_W - 38);
+          const y = randInt(36, CANVAS_H - 36);
+          let ok = true;
+          for (const p of pts) {
+            if (Math.hypot(p.x - x, p.y - y) < minDist) {
+              ok = false;
+              break;
+            }
+          }
+          if (ok) pts.push({ x, y });
+        }
+        return pts;
+      }
+
+      function initShape3DPuzzle() {
+        const totalObjects = 6;
+        const pool = shuffle(SHAPE_POOL);
+        const matchShape = pool[0];
+        const distractors = pool.slice(1, totalObjects - 1); // 4 distinct distractors
+        const chosenShapes = shuffle([matchShape, matchShape, ...distractors]);
+        const colors = shuffle(PALETTE_3D);
+        const positions = generateNonOverlappingPositions(totalObjects, 66);
+
+        const objects = chosenShapes.map((shape, idx) => ({
+          id: idx,
+          shape,
+          isMatch: shape.id === matchShape.id,
+          x: positions[idx].x,
+          y: positions[idx].y,
+          size: randInt(36, 46),
+          radius: 25,
+          angle: randFloat(-0.35, 0.35),
+          colors: colors[idx % colors.length]
+        }));
+
+        // Render clean studio floor #eeeeee -> #e2e2e2 gradient like TikTok LIVE Studio
+        const studioGrad = bgCtx.createLinearGradient(0, 0, 0, CANVAS_H);
+        studioGrad.addColorStop(0, '#efefef');
+        studioGrad.addColorStop(1, '#e0e0e0');
+        bgCtx.fillStyle = studioGrad;
+        bgCtx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+
+        objects.forEach((obj) => draw3DObject(bgCtx, obj));
+
+        puzzle = {
+          type: 'shape3d',
+          matchShape,
+          objects,
+          clicks: []
+        };
+      }
+
+      function drawSelectionBadge(c, x, y, num) {
+        c.save();
+        c.beginPath();
+        c.arc(x, y, 11, 0, Math.PI * 2);
+        c.fillStyle = '#fe2c55';
+        c.fill();
+        c.lineWidth = 2;
+        c.strokeStyle = '#ffffff';
+        c.stroke();
+
+        c.fillStyle = '#ffffff';
+        c.font = 'bold 12px sans-serif';
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillText(String(num), x, y + 0.5);
+        c.restore();
+      }
+
+      function renderShape3DPuzzle() {
+        ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+        ctx.drawImage(bgBuffer, 0, 0);
+        puzzle.clicks.forEach((pt, idx) => {
+          drawSelectionBadge(ctx, pt.x, pt.y, idx + 1);
+        });
+      }
+
+      // =========================================================
+      // 4. ICON / CLICK ORDER PUZZLE
+      // =========================================================
+      const ICON_POOL = [
+        { id: 'star', label: 'Star', color: '#f59e0b' },
+        { id: 'heart', label: 'Heart', color: '#ef4444' },
+        { id: 'bolt', label: 'Bolt', color: '#eab308' },
+        { id: 'moon', label: 'Moon', color: '#38bdf8' },
+        { id: 'diamond', label: 'Diamond', color: '#a855f7' },
+        { id: 'crown', label: 'Crown', color: '#10b981' },
+        { id: 'flag', label: 'Flag', color: '#f97316' },
+        { id: 'bell', label: 'Bell', color: '#ec4899' }
+      ];
+
+      function drawVectorIcon(c, id, x, y, r, color, angle = 0) {
+        c.save();
+        c.translate(x, y);
+        c.rotate(angle);
+        c.fillStyle = color;
+        c.strokeStyle = '#ffffff';
+        c.lineWidth = 1.6;
+        c.lineJoin = 'round';
+
+        c.beginPath();
+        if (id === 'star') {
+          for (let i = 0; i < 10; i++) {
+            const rad = i % 2 === 0 ? r : r * 0.45;
+            const a = (Math.PI / 5) * i - Math.PI / 2;
+            const px = Math.cos(a) * rad;
+            const py = Math.sin(a) * rad;
+            if (i === 0) c.moveTo(px, py);
+            else c.lineTo(px, py);
+          }
+          c.closePath();
+        } else if (id === 'heart') {
+          const s = r * 0.9;
+          c.moveTo(0, s * 0.85);
+          c.bezierCurveTo(-s * 1.2, s * 0.1, -s * 0.9, -s * 0.9, 0, -s * 0.35);
+          c.bezierCurveTo(s * 0.9, -s * 0.9, s * 1.2, s * 0.1, 0, s * 0.85);
+          c.closePath();
+        } else if (id === 'bolt') {
+          c.moveTo(r * 0.15, -r);
+          c.lineTo(-r * 0.55, r * 0.1);
+          c.lineTo(-r * 0.05, r * 0.1);
+          c.lineTo(-r * 0.2, r);
+          c.lineTo(r * 0.6, -r * 0.1);
+          c.lineTo(r * 0.05, -r * 0.1);
+          c.closePath();
+        } else if (id === 'moon') {
+          c.arc(0, 0, r * 0.9, -Math.PI * 0.4, Math.PI * 0.65, false);
+          c.arc(r * 0.38, -r * 0.18, r * 0.72, Math.PI * 0.55, -Math.PI * 0.45, true);
+          c.closePath();
+        } else if (id === 'diamond') {
+          c.moveTo(0, -r);
+          c.lineTo(r * 0.85, 0);
+          c.lineTo(0, r);
+          c.lineTo(-r * 0.85, 0);
+          c.closePath();
+        } else if (id === 'crown') {
+          c.moveTo(-r * 0.9, r * 0.65);
+          c.lineTo(-r * 0.9, -r * 0.45);
+          c.lineTo(-r * 0.4, r * 0.1);
+          c.lineTo(0, -r * 0.7);
+          c.lineTo(r * 0.4, r * 0.1);
+          c.lineTo(r * 0.9, -r * 0.45);
+          c.lineTo(r * 0.9, r * 0.65);
+          c.closePath();
+        } else if (id === 'flag') {
+          c.moveTo(-r * 0.55, r * 0.9);
+          c.lineTo(-r * 0.55, -r * 0.85);
+          c.lineTo(r * 0.75, -r * 0.35);
+          c.lineTo(-r * 0.35, r * 0.15);
+          c.lineTo(-r * 0.35, r * 0.9);
+          c.closePath();
+        } else if (id === 'bell') {
+          c.moveTo(0, -r * 0.9);
+          c.bezierCurveTo(r * 0.75, -r * 0.85, r * 0.75, r * 0.35, r * 0.9, r * 0.55);
+          c.lineTo(-r * 0.9, r * 0.55);
+          c.bezierCurveTo(-r * 0.75, r * 0.35, -r * 0.75, -r * 0.85, 0, -r * 0.9);
+          c.closePath();
+        }
+        c.fill();
+        c.stroke();
+        c.restore();
+      }
+
+      function initIconOrderPuzzle() {
+        const chosen = shuffle(ICON_POOL).slice(0, 6);
+        const targets = chosen.slice(0, 3);
+        const positions = generateNonOverlappingPositions(6, 68);
+
+        const items = chosen.map((icon, idx) => ({
+          id: icon.id,
+          label: icon.label,
+          color: icon.color,
+          orderIndex: idx < 3 ? idx : -1, // 0, 1, 2 for targets; -1 for distractors
+          x: positions[idx].x,
+          y: positions[idx].y,
+          radius: 22,
+          angle: randFloat(-0.28, 0.28)
+        }));
+
+        // Draw textured dark-slate background
+        const grad = bgCtx.createLinearGradient(0, 0, CANVAS_W, CANVAS_H);
+        grad.addColorStop(0, '#1e293b');
+        grad.addColorStop(1, '#0f172a');
+        bgCtx.fillStyle = grad;
+        bgCtx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+
+        // Decorative subtle circles in background
+        bgCtx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+        bgCtx.lineWidth = 1.5;
+        for (let i = 0; i < 6; i++) {
+          bgCtx.beginPath();
+          bgCtx.arc(randInt(20, 290), randInt(20, 175), randInt(18, 42), 0, Math.PI * 2);
+          bgCtx.stroke();
+        }
+
+        items.forEach((it) => {
+          drawVectorIcon(bgCtx, it.id, it.x, it.y, 17, it.color, it.angle);
+        });
+
+        // Render the 3 target icons in the small preview bar
+        previewCtx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
+        targets.forEach((t, i) => {
+          drawVectorIcon(previewCtx, t.id, 13 + i * 25, 11, 8, t.color, 0);
+        });
+
+        puzzle = {
+          type: 'iconorder',
+          targets,
+          items,
+          clicks: []
+        };
+      }
+
+      function renderIconOrderPuzzle() {
+        ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+        ctx.drawImage(bgBuffer, 0, 0);
+        puzzle.clicks.forEach((pt, idx) => {
+          drawSelectionBadge(ctx, pt.x, pt.y, idx + 1);
+        });
+      }
+
+      // =========================================================
+      // CAPTCHA ORCHESTRATION
+      // =========================================================
+      function renderCurrentCaptcha() {
+        if (!puzzle) return;
+        if (puzzle.type === 'slider') renderSliderPuzzle();
+        else if (puzzle.type === 'rotate') renderRotatePuzzle();
+        else if (puzzle.type === 'shape3d') renderShape3DPuzzle();
+        else if (puzzle.type === 'iconorder') renderIconOrderPuzzle();
+      }
+
+      function updateGroundTruth() {
+        if (!puzzle) return;
+        if (puzzle.type === 'slider') {
+          const dxNeeded = puzzle.targetX - puzzle.startX;
+          groundTruthTextEl.textContent =
+            `[Slider] Target X=${puzzle.targetX}px (Y=${puzzle.targetY}px) | Current X=${Math.round(puzzle.currentX)}px | Drag dx=${dxNeeded}px`;
+        } else if (puzzle.type === 'rotate') {
+          const currentAngle = (puzzle.offsetDeg + puzzle.sliderDeg) % 360;
+          groundTruthTextEl.textContent =
+            `[Rotate] Target Slider=${puzzle.targetSliderDeg}° (Init Offset=${puzzle.offsetDeg}°) | Current Angle=${Math.round(currentAngle)}° (0°=Aligned)`;
+        } else if (puzzle.type === 'shape3d') {
+          const matches = puzzle.objects.filter((o) => o.isMatch);
+          groundTruthTextEl.textContent =
+            `[3D Shape: ${puzzle.matchShape.label}] P1=(${matches[0].x}, ${matches[0].y}) | P2=(${matches[1].x}, ${matches[1].y}) | Selected=${puzzle.clicks.length}/2`;
+        } else if (puzzle.type === 'iconorder') {
+          const t1 = puzzle.items.find((i) => i.orderIndex === 0);
+          const t2 = puzzle.items.find((i) => i.orderIndex === 1);
+          const t3 = puzzle.items.find((i) => i.orderIndex === 2);
+          groundTruthTextEl.textContent =
+            `[Icon Order] 1:${t1.label}(${t1.x},${t1.y}) -> 2:${t2.label}(${t2.x},${t2.y}) -> 3:${t3.label}(${t3.x},${t3.y})`;
+        }
+      }
+
+      function initCaptcha(type) {
+        currentType = type;
+        isLocked = false;
+        clearTimeout(resetTimer);
+        statusOverlayEl.className = 'status-overlay';
+        hashCodeEl.textContent = generateHash();
+
+        // Update dev bar active button
+        typeButtons.forEach((b) => {
+          b.classList.toggle('active', b.dataset.type === type);
+        });
+
+        // Toggle UI controls
+        const isSliderMode = type === 'slider' || type === 'rotate';
+        sliderContainer.classList.toggle('hidden', !isSliderMode);
+        confirmBtn.classList.toggle('hidden', isSliderMode);
+        iconOrderPreviewEl.classList.toggle('visible', type === 'iconorder');
+        canvas.classList.toggle('clickable', !isSliderMode);
+
+        resetSliderUI(false);
+
+        if (type === 'slider') initSliderPuzzle();
+        else if (type === 'rotate') initRotatePuzzle();
+        else if (type === 'shape3d') initShape3DPuzzle();
+        else if (type === 'iconorder') initIconOrderPuzzle();
+
+        applyLanguage();
+        renderCurrentCaptcha();
+        updateGroundTruth();
+      }
+
+      // =========================================================
+      // SLIDER DRAG LOGIC (Type 1 & Type 2)
+      // =========================================================
+      let isDragging = false;
+      let dragStartClientX = 0;
+
+      function getMaxThumbLeft() {
+        return sliderContainer.clientWidth - sliderThumb.offsetWidth - 4;
+      }
+
+      function resetSliderUI(animated) {
+        if (animated) {
+          sliderThumb.classList.add('resetting');
+          sliderFill.classList.add('resetting');
+        } else {
+          sliderThumb.classList.remove('resetting');
+          sliderFill.classList.remove('resetting');
+        }
+        sliderThumb.style.left = '2px';
+        sliderFill.style.width = '0px';
+        sliderThumb.setAttribute('aria-valuenow', '0');
+
+        if (puzzle && puzzle.type === 'slider') {
+          puzzle.currentX = puzzle.startX;
+          renderCurrentCaptcha();
+          updateGroundTruth();
+        } else if (puzzle && puzzle.type === 'rotate') {
+          puzzle.sliderDeg = 0;
+          renderCurrentCaptcha();
+          updateGroundTruth();
+        }
+      }
+
+      function onSliderMove(clientX) {
+        if (!isDragging || isLocked) return;
+        const maxLeft = getMaxThumbLeft();
+        const delta = clientX - dragStartClientX;
+        const clampedLeft = Math.max(2, Math.min(maxLeft + 2, 2 + delta));
+        const ratio = (clampedLeft - 2) / maxLeft;
+
+        sliderThumb.classList.remove('resetting');
+        sliderFill.classList.remove('resetting');
+        sliderThumb.style.left = `${clampedLeft}px`;
+        sliderFill.style.width = `${clampedLeft + sliderThumb.offsetWidth / 2}px`;
+        sliderThumb.setAttribute('aria-valuenow', String(Math.round(ratio * 100)));
+
+        if (puzzle.type === 'slider') {
+          puzzle.currentX = puzzle.startX + ratio * (puzzle.maxX - puzzle.startX);
+        } else if (puzzle.type === 'rotate') {
+          puzzle.sliderDeg = Math.round(ratio * 360);
+        }
+
+        renderCurrentCaptcha();
+        updateGroundTruth();
+      }
+
+      function onSliderEnd() {
+        if (!isDragging) return;
+        isDragging = false;
+        if (isLocked) return;
+
+        if (puzzle.type === 'slider') {
+          const diff = Math.abs(puzzle.currentX - puzzle.targetX);
+          if (diff <= 6) {
+            triggerPass(`Δx = ${diff.toFixed(1)}px`);
+          } else {
+            triggerFail();
+          }
+        } else if (puzzle.type === 'rotate') {
+          const totalAngle = (puzzle.offsetDeg + puzzle.sliderDeg) % 360;
+          const distFromZero = Math.min(totalAngle, 360 - totalAngle);
+          if (distFromZero <= 8) {
+            triggerPass(`Δθ = ${distFromZero.toFixed(1)}°`);
+          } else {
+            triggerFail();
+          }
+        }
+      }
+
+      sliderThumb.addEventListener('mousedown', (e) => {
+        if (isLocked) return;
+        isDragging = true;
+        dragStartClientX = e.clientX;
+        e.preventDefault();
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (isDragging) onSliderMove(e.clientX);
+      });
+
+      window.addEventListener('mouseup', () => {
+        if (isDragging) onSliderEnd();
+      });
+
+      // Touch support
+      sliderThumb.addEventListener('touchstart', (e) => {
+        if (isLocked) return;
+        isDragging = true;
+        dragStartClientX = e.touches[0].clientX;
+        e.preventDefault();
+      }, { passive: false });
+
+      window.addEventListener('touchmove', (e) => {
+        if (isDragging && e.touches.length) {
+          onSliderMove(e.touches[0].clientX);
+        }
+      }, { passive: false });
+
+      window.addEventListener('touchend', () => {
+        if (isDragging) onSliderEnd();
+      });
+
+      // =========================================================
+      // CANVAS CLICK LOGIC (Type 3 & Type 4)
+      // =========================================================
+      canvas.addEventListener('click', (e) => {
+        if (isLocked) return;
+        if (!puzzle || (puzzle.type !== 'shape3d' && puzzle.type !== 'iconorder')) return;
+
+        const rect = canvas.getBoundingClientRect();
+        const x = Math.round(((e.clientX - rect.left) / rect.width) * CANVAS_W);
+        const y = Math.round(((e.clientY - rect.top) / rect.height) * CANVAS_H);
+
+        // If clicked near an existing selection badge, remove it
+        const existingIdx = puzzle.clicks.findIndex((p) => Math.hypot(p.x - x, p.y - y) <= 14);
+        if (existingIdx !== -1) {
+          puzzle.clicks.splice(existingIdx, 1);
+          renderCurrentCaptcha();
+          updateGroundTruth();
+          return;
+        }
+
+        const maxClicks = puzzle.type === 'shape3d' ? 2 : 3;
+        if (puzzle.clicks.length < maxClicks) {
+          puzzle.clicks.push({ x, y });
+          renderCurrentCaptcha();
+          updateGroundTruth();
+        }
+      });
+
+      confirmBtn.addEventListener('click', () => {
+        if (isLocked || !puzzle) return;
+
+        if (puzzle.type === 'shape3d') {
+          if (puzzle.clicks.length !== 2) {
+            triggerFail();
+            return;
+          }
+          const matchedObjs = new Set();
+          for (const pt of puzzle.clicks) {
+            const hit = puzzle.objects.find(
+              (o) => o.isMatch && Math.hypot(o.x - pt.x, o.y - pt.y) <= o.radius + 6
+            );
+            if (hit) matchedObjs.add(hit.id);
+          }
+          if (matchedObjs.size === 2) {
+            triggerPass(puzzle.matchShape.label);
+          } else {
+            triggerFail();
+          }
+        } else if (puzzle.type === 'iconorder') {
+          if (puzzle.clicks.length !== 3) {
+            triggerFail();
+            return;
+          }
+          let allCorrect = true;
+          for (let i = 0; i < 3; i++) {
+            const pt = puzzle.clicks[i];
+            const target = puzzle.items.find((it) => it.orderIndex === i);
+            if (!target || Math.hypot(target.x - pt.x, target.y - pt.y) > target.radius + 6) {
+              allCorrect = false;
+              break;
+            }
+          }
+          if (allCorrect) {
+            triggerPass('1 -> 2 -> 3');
+          } else {
+            triggerFail();
+          }
+        }
+      });
+
+      // =========================================================
+      // DEVELOPER BAR & FOOTER BUTTONS
+      // =========================================================
+      typeButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          initCaptcha(btn.dataset.type);
+        });
+      });
+
+      btnRandom.addEventListener('click', () => {
+        const types = ['slider', 'rotate', 'shape3d', 'iconorder'];
+        const next = types[randInt(0, types.length - 1)];
+        initCaptcha(next);
+      });
+
+      btnLang.addEventListener('click', () => {
+        currentLang = currentLang === 'en' ? 'vi' : 'en';
+        applyLanguage();
+      });
+
+      btnToggleModal.addEventListener('click', () => {
+        clearTimeout(delayedTimer);
+        modalWrapper.classList.toggle('hidden');
+      });
+
+      btnDelayedPopup.addEventListener('click', () => {
+        clearTimeout(delayedTimer);
+        modalWrapper.classList.add('hidden');
+        showToast(I18N[currentLang].popupWait);
+        delayedTimer = setTimeout(() => {
+          modalWrapper.classList.remove('hidden');
+          initCaptcha(currentType);
+        }, 3000);
+      });
+
+      btnRefresh.addEventListener('click', () => {
+        initCaptcha(currentType);
+      });
+
+      btnAudio.addEventListener('click', () => {
+        showToast(I18N[currentLang].audioToast);
+      });
+
+      btnReport.addEventListener('click', () => {
+        showToast(I18N[currentLang].reportToast);
+      });
+
+      // Initialize default captcha
+      initCaptcha('slider');
+    })();
+  </script>
+</body>
+</html>

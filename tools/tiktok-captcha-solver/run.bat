@@ -5,6 +5,7 @@ cd /d "%~dp0"
 set "PYTHONUTF8=1"
 set "VENV_DIR=.venv"
 set "VENV_PY=%VENV_DIR%\Scripts\python.exe"
+set "VENV_PYW=%VENV_DIR%\Scripts\pythonw.exe"
 set "ACTION=%~1"
 if "%ACTION%"=="" set "ACTION=start"
 
@@ -21,6 +22,10 @@ echo [setup] Done.
 exit /b 0
 
 :start
+if exist "%VENV_PYW%" (
+  start "" "%VENV_PYW%" main.py
+  exit /b 0
+)
 "%VENV_PY%" main.py
 if errorlevel 1 pause
 exit /b %errorlevel%

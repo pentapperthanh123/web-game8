@@ -37,5 +37,10 @@ class CaptchaDriver(ABC):
         """The whole watched area (window, ROI or screen) as BGR, for the presence-check watcher; None if unsupported."""
         return None
 
+    @property
+    def last_capture_origin(self) -> tuple[float, float]:
+        """Top-left screen coordinates of the last capture_screen() frame."""
+        return (0.0, 0.0)
+
     def prepare_for_action(self) -> None:
         """Hook to focus the target before mouse actions."""

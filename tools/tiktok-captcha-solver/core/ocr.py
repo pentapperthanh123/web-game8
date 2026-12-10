@@ -20,6 +20,8 @@ LOGGER = logging.getLogger(__name__)
 TEXT_INDEX_IN_RESULT = 1
 WIN_OCR_TIMEOUT_S = 8.0
 WIN_OCR_MIN_WIDTH_PX = 1600
+WIN_OCR_SMALL_CROP_WIDTH_PX = 600
+WIN_OCR_DARK_MEAN_THRESHOLD = 128.0
 WIN_OCR_SCRIPT = (
     "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8;"
     "$ErrorActionPreference='Stop';"
@@ -50,11 +52,13 @@ class _WindowsMediaOcr:
         os.close(fd)
         try:
             height, width = image_bgr.shape[:2]
-            ocr_image = (
-                cv2.resize(image_bgr, None, fx=2.0, fy=2.0, interpolation=cv2.INTER_CUBIC)
-                if width < WIN_OCR_MIN_WIDTH_PX
-                else image_bgr
-            )
+            prepared = 255 - image_bgr if float(cv2.cvtColor(image_bgr, cv2.COLOR_BGR2GRAY).mean()) < WIN_OCR_DARK_MEAN_THRESHOLD else image_bgr
+            if width < WIN_OCR_SMALL_CROP_WIDTH_PX:
+                ocr_image = cv2.resize(prepared, None, fx=3.0, fy=3.0, interpolation=cv2.INTER_CUBIC)
+            elif width < WIN_OCR_MIN_WIDTH_PX:
+                ocr_image = cv2.resize(prepared, None, fx=2.0, fy=2.0, interpolation=cv2.INTER_CUBIC)
+            else:
+                ocr_image = prepared
             if not cv2.imwrite(temp_path, ocr_image):
                 return [], None
             env = dict(os.environ, OCR_IMG=temp_path)

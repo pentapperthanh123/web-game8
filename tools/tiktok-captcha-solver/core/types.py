@@ -141,11 +141,13 @@ class DomImages:
 @dataclass
 class CaptchaSnapshot:
     frame: np.ndarray  # BGR crop of the captcha dialog
-    origin: Point  # top-left of frame in driver coordinates
+    origin: Point  # top-left of frame in driver coordinates (win_x + modal_x, win_y + modal_y)
     layout: CaptchaLayout
     prompt_text: str = ""
     type_hint: CaptchaType | None = None
     dom_images: DomImages = field(default_factory=DomImages)
+    window_origin: Point | None = None  # (win_x, win_y) of the captured target window
+    modal_box: Box | None = None  # (modal_x, modal_y, modal_w, modal_h) relative to window_origin
 
     def to_capture_point(self, point: Point) -> Point:
         return (self.origin[0] + point[0], self.origin[1] + point[1])

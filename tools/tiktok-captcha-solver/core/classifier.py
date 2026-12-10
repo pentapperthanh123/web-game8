@@ -9,6 +9,7 @@ or a detected inner circle means rotate.
 from __future__ import annotations
 
 from enum import Enum
+import re
 import unicodedata
 
 import cv2
@@ -20,14 +21,19 @@ from core.types import CaptchaLayout, CaptchaSnapshot, CaptchaType, Classificati
 
 
 class PromptFamily(str, Enum):
+    ROTATE = "rotate"
     SLIDER = "slider"
     OBJECT_3D = "object3d"
     ICON = "icon"
     NONE = "none"
 
 
-# Checked in this order: 3D before icon because "select"/"chọn" appear in both.
+# Checked in this order: ROTATE before SLIDER ("drag the slider to rotate"); 3D before ICON.
 PROMPT_KEYWORDS: tuple[tuple[PromptFamily, tuple[str, ...]], ...] = (
+    (
+        PromptFamily.ROTATE,
+        ("rotate", "xoay hình", "xoay tròn", "旋转"),
+    ),
     (
         PromptFamily.SLIDER,
         (
@@ -52,6 +58,15 @@ PROMPT_KEYWORDS: tuple[tuple[PromptFamily, tuple[str, ...]], ...] = (
         ("in order", "click on", "which of these", "select the", "theo thứ tự", "nhấp vào", "nhấn vào", "依次点击"),
     ),
 )
+# LIVE Studio dark inactivity modals carry these header lines above the puzzle prompt.
+VERIFICATION_HEADER_HINTS: tuple[str, ...] = (
+    "live will end",
+    "detected inactivity",
+    "complete the verification",
+    "khong co hoat dong",
+    "hoan tat qua trinh xac minh",
+    "xac minh de tiep tuc",
+)
 
 CONFIDENCE_FORCED = 1.0
 CONFIDENCE_DOM_HINT = 0.95
@@ -62,6 +77,8 @@ CONFIDENCE_VISUAL_WEAK = 0.6
 HEADER_SATURATION_MIN = 90
 HEADER_ICON_MIN_AREA_PX = 30
 ICON_HEADER_MIN_BLOBS = 2
+DARK_PANEL_MEAN_MAX = 110.0
+COUNTDOWN_PATTERN = re.compile(r"\b\d{2}:\d{2}\b")
 
 
 def _fold_ocr_text(text: str) -> str:
@@ -108,6 +125,7 @@ def classify_click_family(snapshot: CaptchaSnapshot) -> Classification:
 
 
 TEXT_FAMILY_TO_TYPE: dict[PromptFamily, CaptchaType] = {
+    PromptFamily.ROTATE: CaptchaType.ROTATE,
     PromptFamily.OBJECT_3D: CaptchaType.OBJECT_3D,
     PromptFamily.ICON: CaptchaType.ICON_CLICK,
 }
@@ -133,7 +151,15 @@ class CaptchaClassifier:
         """True when the snapshot carries a DOM captcha hint or its prompt reads like a TikTok captcha."""
         if snapshot.type_hint is not None:
             return True
-        return match_prompt_family(self._read_prompt(snapshot)) != PromptFamily.NONE
+        prompt = self._read_prompt(snapshot)
+        if match_prompt_family(prompt) != PromptFamily.NONE:
+            return True
+        folded = _fold_ocr_text(prompt)
+        if any(hint in folded for hint in VERIFICATION_HEADER_HINTS):
+            return True
+        # Dark LIVE Studio verification modals always carry a bold MM:SS countdown above the puzzle.
+        is_dark = float(cv2.cvtColor(snapshot.frame, cv2.COLOR_BGR2GRAY).mean()) < DARK_PANEL_MEAN_MAX
+        return is_dark and bool(COUNTDOWN_PATTERN.search(prompt))
 
     def classify(self, snapshot: CaptchaSnapshot, forced: CaptchaType | None = None) -> Classification:
         if forced is not None:

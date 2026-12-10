@@ -28,6 +28,38 @@ LOGGER = logging.getLogger(__name__)
 ALL_MONITORS_INDEX = 0
 MIN_WINDOW_SIDE_PX = 200
 GA_ROOT = 2
+PER_MONITOR_DPI_AWARE = 2
+
+
+def ensure_dpi_awareness() -> None:
+    """Keep GetWindowRect, mss and pyautogui in physical screen pixels on scaled displays."""
+    if sys.platform != "win32":
+        return
+    windll = getattr(ctypes, "windll", None)
+    if windll is None:
+        return
+    try:
+        windll.shcore.SetProcessDpiAwareness(PER_MONITOR_DPI_AWARE)
+    except (AttributeError, OSError):
+        try:
+            windll.user32.SetProcessDPIAware()
+        except OSError:
+            pass
+
+
+def _get_physical_window_box(window: Any) -> Box:
+    """Return physical (win_x, win_y, win_w, win_h) via Win32 GetWindowRect when available."""
+    hwnd = getattr(window, "_hWnd", None)
+    if hwnd and sys.platform == "win32":
+        windll = getattr(ctypes, "windll", None)
+        if windll is not None:
+            rect = ctypes.wintypes.RECT()
+            if windll.user32.GetWindowRect(hwnd, ctypes.byref(rect)):
+                w = rect.right - rect.left
+                h = rect.bottom - rect.top
+                if w >= MIN_WINDOW_SIDE_PX and h >= MIN_WINDOW_SIDE_PX:
+                    return Box(int(rect.left), int(rect.top), int(w), int(h))
+    return Box(int(window.left), int(window.top), int(window.width), int(window.height))
 
 
 def _is_point_in_target_window(screen_x: int, screen_y: int, target_hwnd: int | None) -> bool:
@@ -97,8 +129,10 @@ class DesktopDriver(CaptchaDriver):
         self._screen_grabber: Any = None
         self._mouse: PyAutoGuiMouse | None = None
         self._window: Any = None
+        self._last_capture_origin: Point = (0.0, 0.0)
 
     def connect(self) -> None:
+        ensure_dpi_awareness()
         self._screen_grabber = open_screen_grabber()
         self._mouse = PyAutoGuiMouse()
 
@@ -137,7 +171,7 @@ class DesktopDriver(CaptchaDriver):
             return roi, True
         self._window = find_target_window(self._config.window_title_keyword)
         if self._window is not None:
-            return Box(self._window.left, self._window.top, self._window.width, self._window.height), False
+            return _get_physical_window_box(self._window), False
         if not self._config.fallback_full_screen:
             return None
         monitor = self._resolve_full_screen_monitor()
@@ -149,9 +183,17 @@ class DesktopDriver(CaptchaDriver):
         shot = self._screen_grabber.grab({"left": region.x, "top": region.y, "width": region.w, "height": region.h})
         return cv2.cvtColor(np.asarray(shot), cv2.COLOR_BGRA2BGR)
 
+    @property
+    def last_capture_origin(self) -> Point:
+        return self._last_capture_origin
+
     def capture_screen(self) -> np.ndarray | None:
         capture = self._capture_region()
-        return None if capture is None else self._grab(capture[0])
+        if capture is None:
+            return None
+        region = capture[0]
+        self._last_capture_origin = (float(region.x), float(region.y))
+        return self._grab(region)
 
     def find_captcha(self) -> CaptchaSnapshot | None:
         capture = self._capture_region()
@@ -179,6 +221,8 @@ class DesktopDriver(CaptchaDriver):
             frame=dialog.crop(screen).copy(),
             origin=(float(region.x + dialog.x), float(region.y + dialog.y)),
             layout=layout,
+            window_origin=(float(region.x), float(region.y)),
+            modal_box=dialog,
         )
 
     def prepare_for_action(self) -> None:

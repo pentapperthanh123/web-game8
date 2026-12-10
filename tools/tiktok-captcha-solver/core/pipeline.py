@@ -13,6 +13,7 @@ Safety rails, because every wrong answer counts against the account at TikTok:
 
 from __future__ import annotations
 
+import logging
 import threading
 import time
 from collections import deque
@@ -21,23 +22,73 @@ from enum import Enum
 from pathlib import Path
 from typing import Callable, Any
 
+import cv2
 import numpy as np
 
-from core.alert_keywords import KeywordAlertTracker, format_keyword_alert_message, match_alert_keyword
+from core.alert_keywords import AlertCategory, KeywordAlertTracker, format_keyword_alert_message, match_alert_keyword
 from core.cancellation import StopRequested, interruptible_sleep, raise_if_stopped
-from core.classifier import CONFIDENCE_DOM_HINT, CaptchaClassifier
+from core.classifier import CONFIDENCE_DOM_HINT, CaptchaClassifier, PromptFamily, match_prompt_family
 from core.config import AppConfig
-from core.constants import FORCE_TYPE_AUTO, RunMode
+from core.constants import DEBUG_DIR, FORCE_TYPE_AUTO, RunMode
 from core.debug_artifacts import draw_plan, read_image, save_debug_snapshot
-from core.detector import CaptchaDetector
+from core.detector import CaptchaDetector, analyze_layout
 from core.human_mouse import HumanMouse
 from core.ocr import OptionalOcr
 from core.presence_check import beep, find_presence_check, send_webhook
-from core.telegram_alert import annotate_alert_box, format_box_coords, format_screen_info, send_telegram_alert
-from core.types import SOLVABLE_CAPTCHA_TYPES, CaptchaLayout, CaptchaSnapshot, CaptchaType, Classification, SolvePlan
+from core.telegram_alert import (
+    annotate_alert_box,
+    format_box_coords,
+    format_screen_info,
+    is_telegram_configured,
+    send_telegram_alert,
+)
+from core.types import SOLVABLE_CAPTCHA_TYPES, Box, CaptchaLayout, CaptchaSnapshot, CaptchaType, Classification, SolvePlan
 from drivers.base import CaptchaDriver
 from solvers import create_solver_registry
 from solvers.base import CaptchaSolver, SolverError
+
+
+LOGGER = logging.getLogger(__name__)
+EVENT_SOLVE_ALERT_PREFIX = "🛡️ Phát hiện & đang giải Captcha"
+LIVE_CROP_FILENAME = "live_crop.png"
+# Proportional geometry of TikTok LIVE Studio's 362x553 modal when pixel-contour layout is incomplete.
+MODAL_CANVAS_X_RANGE = (0.06, 0.94)
+MODAL_CANVAS_Y_RANGE = (0.42, 0.78)
+MODAL_CONTROL_Y_CENTER = 0.85
+MODAL_CONTROL_HALF_H = 0.04
+MODAL_SLIDER_HANDLE_WIDTH = 0.16  # left edge 0.06 + 0.08 = 0.14*w center
+
+
+def build_live_modal_layout(modal_w: int, modal_h: int, is_click_type: bool) -> CaptchaLayout:
+    """Proportional 362x553 modal layout: canvas 6..94% x 42..78%, Confirm at (0.50, 0.85), handle at (0.14, 0.85)."""
+    cx0 = int(round(modal_w * MODAL_CANVAS_X_RANGE[0]))
+    cx1 = int(round(modal_w * MODAL_CANVAS_X_RANGE[1]))
+    cy0 = int(round(modal_h * MODAL_CANVAS_Y_RANGE[0]))
+    cy1 = int(round(modal_h * MODAL_CANVAS_Y_RANGE[1]))
+    image = Box(cx0, cy0, max(1, cx1 - cx0), max(1, cy1 - cy0))
+    header = Box(0, 0, modal_w, max(1, cy0))
+    ctrl_y = int(round(modal_h * (MODAL_CONTROL_Y_CENTER - MODAL_CONTROL_HALF_H)))
+    ctrl_h = max(20, int(round(modal_h * (2 * MODAL_CONTROL_HALF_H))))
+    ctrl_box = Box(cx0, ctrl_y, image.w, ctrl_h)
+    if is_click_type:
+        return CaptchaLayout(image=image, header=header, confirm_button=ctrl_box)
+    handle = Box(cx0, ctrl_y, max(20, int(round(modal_w * MODAL_SLIDER_HANDLE_WIDTH))), ctrl_h)
+    return CaptchaLayout(image=image, header=header, slider_track=ctrl_box, slider_handle=handle)
+
+
+def save_live_crop(snapshot: CaptchaSnapshot) -> None:
+    """Save the cropped captcha canvas to debug/live_crop.png for verification."""
+    image_box = snapshot.layout.image
+    if image_box is None:
+        return
+    crop = image_box.crop(snapshot.frame)
+    if crop.size == 0:
+        return
+    try:
+        DEBUG_DIR.mkdir(parents=True, exist_ok=True)
+        cv2.imwrite(str(DEBUG_DIR / LIVE_CROP_FILENAME), crop)
+    except OSError:
+        pass
 
 
 class EventKind(str, Enum):
@@ -91,6 +142,7 @@ UNCONFIRMED_REPORT_INTERVAL_S = 60.0
 ALERT_MESSAGE = "🚨 TikTok LIVE đang yêu cầu xác minh — vào giải tay ngay (LIVE sẽ tắt khi hết giờ đếm ngược)"
 ALERT_CLOSED_MESSAGE = "✅ Hộp xác minh TikTok LIVE đã đóng"
 MIN_FAILED_EPISODES = 1
+POST_SOLVE_RECHECK_S = 1.5
 
 
 def parse_forced_type(value: str) -> CaptchaType | None:
@@ -100,6 +152,33 @@ def parse_forced_type(value: str) -> CaptchaType | None:
         return CaptchaType(value)
     except ValueError:
         return None
+
+
+def format_coord_trace(snapshot: CaptchaSnapshot, plan: SolvePlan) -> str:
+    """Format full coordinate chain: [WIN] -> [MODAL] -> [SOLVER] -> [CLICK_ABS / DRAG_ABS]."""
+    win_x, win_y = snapshot.window_origin if snapshot.window_origin is not None else snapshot.origin
+    if snapshot.modal_box is not None:
+        m = snapshot.modal_box
+        modal_part = f"[MODAL: ({m.x},{m.y},{m.w},{m.h})]"
+    else:
+        fh, fw = snapshot.frame.shape[:2]
+        modal_part = f"[MODAL: (0,0,{fw},{fh})]"
+
+    abs_parts: list[str] = []
+    if plan.drag is not None:
+        sx, sy = snapshot.to_capture_point(plan.drag.start)
+        ex = sx + plan.drag.distance
+        abs_parts.append(f"DRAG_ABS: ({round(sx)},{round(sy)})->({round(ex)},{round(sy)})")
+    if plan.clicks:
+        pts = ", ".join(
+            f"({round(p[0])},{round(p[1])})" for p in (snapshot.to_capture_point(c) for c in plan.clicks)
+        )
+        abs_parts.append(f"CLICK_ABS: [{pts}]")
+    if plan.confirm is not None:
+        cx, cy = snapshot.to_capture_point(plan.confirm)
+        abs_parts.append(f"CONFIRM_ABS: ({round(cx)},{round(cy)})")
+    actions_part = f"[{' | '.join(abs_parts)}]" if abs_parts else "[NO_ACTION]"
+    return f"[WIN: ({round(win_x)},{round(win_y)})] -> {modal_part} -> [SOLVER: {plan.source.value} {plan.detail}] -> {actions_part}"
 
 
 def execute_plan(plan: SolvePlan, snapshot: CaptchaSnapshot, mouse: HumanMouse) -> None:
@@ -194,13 +273,14 @@ class CaptchaPipeline:
                         screen = self._driver.capture_screen()
                         if screen is not None:
                             keyword_matched, is_baseline_seeded = self._scan_keywords(
-                                screen, alert, keyword_tracker, now, is_baseline_seeded
+                                screen, alert, keyword_tracker, now, is_baseline_seeded, stop_event
                             )
                 if is_single_pass:
                     if not has_captcha and not keyword_matched:
                         self._info("Không thấy captcha trên màn hình")
                     return
-                stop_event.wait(self._config.general.scan_interval_s)
+                wait_s = POST_SOLVE_RECHECK_S if (has_captcha or keyword_matched) else self._config.general.scan_interval_s
+                stop_event.wait(wait_s)
         except StopRequested:
             return  # Stop pressed mid-episode: the UI already logged it
         finally:
@@ -271,11 +351,12 @@ class CaptchaPipeline:
         tracker: KeywordAlertTracker,
         now: float,
         is_baseline_seeded: bool,
+        stop_event: threading.Event | None = None,
     ) -> tuple[bool, bool]:
         if not is_baseline_seeded:
             tracker.seed_baseline(self._ocr.read_text(screen))
             return False, True
-        return self._check_keyword_alert(screen, alert, tracker, now), True
+        return self._check_keyword_alert(screen, alert, tracker, now, stop_event), True
 
     def _check_keyword_alert(
         self,
@@ -283,6 +364,7 @@ class CaptchaPipeline:
         alert: Any,
         tracker: KeywordAlertTracker,
         now: float,
+        stop_event: threading.Event | None = None,
     ) -> bool:
         ocr_text = self._ocr.read_text(screen)
         match = match_alert_keyword(ocr_text)
@@ -307,7 +389,33 @@ class CaptchaPipeline:
         send_webhook(alert, message)
         if self._config.general.sound_alert:
             beep(alert.beep_count)
+        if (
+            stop_event is not None
+            and not self._config.general.alert_only
+            and panel is not None
+            and match.category in (AlertCategory.IDLE_WARNING, AlertCategory.VERIFICATION_PROMPT)
+        ):
+            snapshot = self._snapshot_from_modal(screen, panel, ocr_text)
+            self._solve_snapshot_episode(snapshot, stop_event)
         return True
+
+    def _snapshot_from_modal(self, screen: np.ndarray, modal_box: Box, ocr_text: str = "") -> CaptchaSnapshot:
+        """Build a CaptchaSnapshot from a detected modal box, falling back to 362x553 proportions."""
+        modal_frame = modal_box.crop(screen).copy()
+        layout = analyze_layout(modal_frame)
+        if not layout.is_complete:
+            family = match_prompt_family(ocr_text)
+            is_click_type = family in (PromptFamily.OBJECT_3D, PromptFamily.ICON)
+            layout = build_live_modal_layout(modal_box.w, modal_box.h, is_click_type=is_click_type)
+        win_x, win_y = self._driver.last_capture_origin
+        return CaptchaSnapshot(
+            frame=modal_frame,
+            origin=(win_x + modal_box.x, win_y + modal_box.y),
+            layout=layout,
+            prompt_text=ocr_text,
+            window_origin=(win_x, win_y),
+            modal_box=modal_box,
+        )
 
     def _find_verification(self, screen: np.ndarray | None = None) -> CaptchaSnapshot | None:
         """LIVE Studio's dark inactivity dialog, else a captcha whose prompt was read."""
@@ -365,10 +473,22 @@ class CaptchaPipeline:
         if general.sound_alert:
             play_alert()
 
+    def _send_episode_alert(self, snapshot: CaptchaSnapshot) -> None:
+        if not is_telegram_configured(self._config.alert):
+            return
+        fx, fy = int(round(snapshot.origin[0])), int(round(snapshot.origin[1]))
+        fh, fw = snapshot.frame.shape[:2]
+        tg_msg = f"{EVENT_SOLVE_ALERT_PREFIX}\n{format_box_coords(fx, fy, fw, fh)}"
+        send_telegram_alert(self._config.alert, tg_msg, snapshot.frame)
+
     def _handle_episode(self, stop_event: threading.Event) -> bool:
         snapshot = self._find_captcha()
         if snapshot is None:
             return False
+        self._send_episode_alert(snapshot)
+        return self._solve_snapshot_episode(snapshot, stop_event)
+
+    def _solve_snapshot_episode(self, snapshot: CaptchaSnapshot, stop_event: threading.Event) -> bool:
         general = self._config.general
         last_type = CaptchaType.UNKNOWN
         has_acted = False
@@ -394,6 +514,12 @@ class CaptchaPipeline:
             if next_snapshot is None:
                 self._record_result(last_type, is_solved=True)
                 return True
+            next_type = self._classifier.classify(next_snapshot, self._forced_type).captcha_type
+            if last_type != CaptchaType.UNKNOWN and next_type != last_type:
+                # A different captcha type appeared right away: the previous one passed and a new episode began.
+                self._record_result(last_type, is_solved=True)
+                self._send_episode_alert(next_snapshot)
+                return self._solve_snapshot_episode(next_snapshot, stop_event)
             self._info(f"Lần {attempt} chưa qua, thử lại...", EventKind.RETRY, last_type)
             snapshot = next_snapshot
         self._record_result(last_type, is_solved=False)
@@ -412,9 +538,15 @@ class CaptchaPipeline:
                 stats.failed += 1
         self._publish_stats()
         if is_solved:
-            self._info(f"✅ Đã giải xong {captcha_type.label}", EventKind.SOLVED, captcha_type)
+            msg = f"✅ Đã giải xong {captcha_type.label}"
+            self._info(msg, EventKind.SOLVED, captcha_type)
+            if is_telegram_configured(self._config.alert):
+                send_telegram_alert(self._config.alert, msg)
             return
-        self._info(f"❌ Bỏ cuộc {captcha_type.label} — cần xử lý tay", EventKind.FAILED, captcha_type)
+        msg = f"❌ Bỏ cuộc {captcha_type.label} — cần xử lý tay"
+        self._info(msg, EventKind.FAILED, captcha_type)
+        if is_telegram_configured(self._config.alert):
+            send_telegram_alert(self._config.alert, msg)
         if self._config.general.sound_alert:
             play_alert()
 
@@ -423,6 +555,7 @@ class CaptchaPipeline:
             save_debug_snapshot(snapshot, tag, plan)
 
     def _attempt(self, snapshot: CaptchaSnapshot, attempt: int) -> tuple[AttemptOutcome, CaptchaType]:
+        save_live_crop(snapshot)
         classification = self._classifier.classify(snapshot, self._forced_type)
         captcha_type = classification.captcha_type
         highlight_box: tuple[int, int, int, int] | None = None
@@ -475,9 +608,14 @@ class CaptchaPipeline:
             return AttemptOutcome.DRY_RUN, captcha_type
 
         raise_if_stopped(self._is_stopping)  # the API answer may arrive after Stop: never move the mouse then
+        coord_trace = format_coord_trace(snapshot, plan)
+        solve_log = f"[SOLVE_START] -> [TYPE: {captcha_type.value}] -> [RESULT: {plan.detail}] -> {coord_trace}"
+        LOGGER.info(solve_log)
+        self._info(solve_log, captcha_type=captcha_type)
         self._driver.prepare_for_action()
         mouse = HumanMouse(self._driver.mouse_backend(), self._config.mouse, sleep=interruptible_sleep(self._stop_event))
         execute_plan(plan, snapshot, mouse)
+        self._info(f"[EXEC_DONE] {captcha_type.label}", captcha_type=captcha_type)
         return AttemptOutcome.EXECUTED, captcha_type
 
 

@@ -37,8 +37,8 @@ KEY_COOLDOWN_S: dict[KeyFailure, float] = {
     KeyFailure.RATE_LIMITED: 60.0,
     KeyFailure.NO_CREDIT: 3600.0,
     KeyFailure.UNAUTHORIZED: 6 * 3600.0,
-    KeyFailure.TIMEOUT: 15.0,
-    KeyFailure.SERVER_ERROR: 30.0,
+    KeyFailure.TIMEOUT: 0.0,
+    KeyFailure.SERVER_ERROR: 0.0,
 }
 
 KEY_FAILURE_LABELS: dict[KeyFailure, str] = {
@@ -50,6 +50,7 @@ KEY_FAILURE_LABELS: dict[KeyFailure, str] = {
 }
 
 NOTICE_KEY_COOLDOWN = "🔑 {provider} key {key}: {reason} → nghỉ {seconds:.0f}s, đổi key/provider"
+NOTICE_KEY_SWITCH = "🔑 {provider} key {key}: {reason} → đổi liền key khác"
 NOTICE_PROVIDER_FAILED = "🔀 {provider} lỗi: {error} → chuyển provider kế tiếp"
 EXHAUSTED_NO_PROVIDER = "Không có provider nào bật + có key cho loại captcha này"
 EXHAUSTED_ALL_FAILED = "Hết provider/key khả dụng: {details}"
@@ -160,10 +161,15 @@ class ProviderPool:
 
     def _cool_down(self, provider: ProviderConfig, key: str, error: ProviderKeyError) -> None:
         seconds = max(KEY_COOLDOWN_S[error.failure], error.retry_after_s or 0.0)
-        with self._lock:
-            self._cooldowns[(provider.id, key)] = CooldownEntry(self._clock() + seconds, error.failure)
-        self._notify(
-            NOTICE_KEY_COOLDOWN.format(
-                provider=provider.display_name, key=mask_key(key), reason=error.failure.label, seconds=seconds
+        if seconds > 0:
+            with self._lock:
+                self._cooldowns[(provider.id, key)] = CooldownEntry(self._clock() + seconds, error.failure)
+            self._notify(
+                NOTICE_KEY_COOLDOWN.format(
+                    provider=provider.display_name, key=mask_key(key), reason=error.failure.label, seconds=seconds
+                )
             )
+            return
+        self._notify(
+            NOTICE_KEY_SWITCH.format(provider=provider.display_name, key=mask_key(key), reason=error.failure.label)
         )
