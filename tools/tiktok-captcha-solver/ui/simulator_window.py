@@ -52,7 +52,7 @@ FAIL_NEXT_DELAY_MS = 1200
 MIN_PASS_NEXT_DELAY_S = 2.0
 MS_PER_S = 1000
 # Like TikTok, lock after this many wrong answers in a row. One more than the default max_retries, so a healthy
-# pipeline gives up (and halts on its failure budget) before the simulator ever locks.
+# pipeline gives up (and pauses auto-solving on its failure budget) before the simulator ever locks.
 SIM_LOCKOUT_FAILS = 4
 DARK_PRESENCE_CHOICE = "dark_presence"
 TYPE_CHOICES: dict[str, CaptchaType | str | None] = {

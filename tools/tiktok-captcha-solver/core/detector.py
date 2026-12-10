@@ -24,6 +24,9 @@ PANEL_FILL_RANGE = (0.12, 0.92)
 BORDER_SAMPLE_PX = 4
 STRONG_DIFF_THRESHOLD = 30
 WEAK_DIFF_THRESHOLD = 10
+# LIVE Studio's dark dialog (#262626) can hold a dark navy picture (the "select the icons in order" canvas sits
+# only ~17 levels off the dialog): when nothing clears the strong threshold the picture is looked for again here.
+DARK_IMAGE_DIFF_THRESHOLD = WEAK_DIFF_THRESHOLD
 IMAGE_OPEN_KERNEL_PX = 5
 MIN_BOX_AREA_FRACTION = 0.0015
 MIN_IMAGE_AREA_FRACTION = 0.10
@@ -132,13 +135,21 @@ def color_distance(image_bgr: np.ndarray, color: np.ndarray) -> np.ndarray:
 
 
 def _pick_image_box(distance: np.ndarray, dialog_gray: np.ndarray) -> Box | None:
-    strong = np.where(distance >= STRONG_DIFF_THRESHOLD, 255, 0).astype(np.uint8)
+    for threshold in (STRONG_DIFF_THRESHOLD, DARK_IMAGE_DIFF_THRESHOLD):
+        image = _largest_textured_box(distance, dialog_gray, threshold)
+        if image is not None:
+            return image
+    return None
+
+
+def _largest_textured_box(distance: np.ndarray, dialog_gray: np.ndarray, threshold: int) -> Box | None:
+    mask = np.where(distance >= threshold, 255, 0).astype(np.uint8)
     kernel = np.ones((IMAGE_OPEN_KERNEL_PX, IMAGE_OPEN_KERNEL_PX), np.uint8)
-    strong = cv2.morphologyEx(strong, cv2.MORPH_OPEN, kernel)
+    mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, kernel)
     dialog_area = dialog_gray.shape[0] * dialog_gray.shape[1]
     textured = [
         box
-        for box in _boxes_from_mask(strong, dialog_area * MIN_IMAGE_AREA_FRACTION)
+        for box in _boxes_from_mask(mask, dialog_area * MIN_IMAGE_AREA_FRACTION)
         if float(box.crop(dialog_gray).std()) >= MIN_IMAGE_TEXTURE_STD
     ]
     if not textured:

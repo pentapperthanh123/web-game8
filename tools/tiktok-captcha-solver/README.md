@@ -138,7 +138,7 @@ Cách nhận diện: tìm panel nền tối, phẳng màu, có ảnh và thanh t
 ## An toàn tài khoản
 Mỗi lần trả lời sai đều bị TikTok tính vào tài khoản. Sai nhiều lần có thể dẫn tới khoá LIVE Studio ("Repeated failure of our verification"). Vì vậy tool có hai lớp chặn:
 - **Chỉ giải khi đọc được đề** (chỉnh trong config: `general.require_prompt_text`, mặc định bật): tool chỉ di chuột khi đọc được câu hỏi của captcha (từ DOM ở chế độ web, hoặc bằng OCR ở chế độ desktop). Trước đây, khung preview game trong LIVE Studio từng bị nhận nhầm là captcha và tool đã kéo chuột lên đó. Nếu máy chưa có OCR, chế độ desktop sẽ không thao tác gì và Nhật ký sẽ báo rõ. Gói `rapidocr-onnxruntime` chỉ hỗ trợ Python < 3.13.
-- **Dừng hẳn sau N lượt sai** (chỉnh trong config: `general.max_failed_episodes`, mặc định 1, tính trong `failure_window_s` = 3600s): khi số lượt đã di chuột mà vẫn thất bại đạt mốc này, vòng lặp dừng, kêu bíp và chờ bạn giải tay. Lượt mà tool bỏ cuộc trước khi di chuột không bị tính.
+- **Tạm ngừng tự giải sau N lượt sai** (chỉnh trong config: `general.max_failed_episodes`, mặc định 1, tính trong `failure_window_s` = 3600s): khi số lượt đã di chuột mà vẫn thất bại đạt mốc này, tool **không tắt** mà thôi di chuột, gửi cảnh báo (Telegram, webhook, bíp) và tiếp tục canh: hễ hộp xác minh còn hiện thì cứ `alert.repeat_s` giây lại báo một lần để bạn vào giải tay. Khi các lượt sai cũ đã quá `failure_window_s`, tool tự giải lại và báo qua Telegram. Lượt mà tool bỏ cuộc trước khi di chuột không bị tính.
 - Detector bỏ qua những thanh ngang nằm sát mép trái, phải hoặc dưới của panel. Đó là viền hoặc toolbar của khung preview, không phải thanh trượt captcha. Ảnh mẫu dùng cho test nằm trong `tests/fixtures/not_captcha/`.
 
 ## Tinh chỉnh

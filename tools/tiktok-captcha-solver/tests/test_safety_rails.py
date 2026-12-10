@@ -2,7 +2,7 @@
 
 - detector: real LIVE Studio frames (game preview, no captcha) are not captchas
 - pipeline: a look-alike panel whose prompt is not a captcha prompt never moves the mouse
-- pipeline: once the failure budget is spent the loop halts instead of retrying forever
+- pipeline: once the failure budget is spent auto-solving pauses (the app keeps watching) instead of retrying forever
 """
 
 from __future__ import annotations
@@ -17,8 +17,8 @@ import pytest
 from core.classifier import CaptchaClassifier
 from core.detector import CaptchaDetector
 from core.pipeline import CaptchaPipeline, EventKind
-from core.types import CaptchaSnapshot
-from tests.test_slider_recovery import make_pipeline, rotate_snapshot
+from core.types import CaptchaSnapshot, CaptchaType
+from tests.test_slider_recovery import FixedClassifier, make_pipeline, rotate_snapshot
 
 FIXTURE_DIR = Path(__file__).parent / "fixtures" / "not_captcha"
 SCREEN_PAD_PX = 60
@@ -72,18 +72,54 @@ def test_unconfirmed_panel_never_moves_the_mouse() -> None:
     assert not any(event.kind in (EventKind.PLAN, EventKind.DETECTED) for event in events)
 
 
-def test_failure_budget_halts_the_loop() -> None:
+def test_failure_budget_pauses_solving_but_keeps_running() -> None:
     snapshot = rotate_snapshot()
     pipeline, events = make_pipeline([snapshot] * 20)  # the captcha never goes away: every drag fails
     pipeline._config.general.max_failed_episodes = 1
-    pipeline.run(threading.Event())  # returns by itself once halted
-    assert pipeline.is_halted
+    pipeline._config.alert.keyword_ocr_enabled = False
+    pipeline._classifier = FixedClassifier(CaptchaType.SLIDE)  # type: ignore[assignment]  # same type every scan
+    stop_event = threading.Event()
+    watch_calls: list[bool] = []
+
+    def fake_watch(stop: threading.Event, is_single_pass: bool, should_return=None) -> None:
+        watch_calls.append(True)
+        stop_event.set()  # the app is still running and watching: end the test here
+
+    pipeline._watch = fake_watch  # type: ignore[method-assign]
+    pipeline.run(stop_event)
+    assert pipeline.is_solving_paused
+    assert watch_calls, "a spent budget must switch to watch-and-alarm, not end the loop"
     plans = [event for event in events if event.kind == EventKind.PLAN]
     assert len(plans) == pipeline._config.general.max_retries
-    assert any(event.kind == EventKind.FAILED and "dừng hẳn" in event.message for event in events)
+    assert any(event.kind == EventKind.FAILED and "tạm ngừng tự giải" in event.message for event in events)
+
+
+def test_solving_resumes_once_failures_age_out() -> None:
+    pipeline, _ = make_pipeline([])
+    pipeline._config.general.max_failed_episodes = 1
+    now = [0.0]
+    pipeline._clock = lambda: now[0]
+    pipeline._count_failure()
+    assert pipeline.is_solving_paused
+    assert not pipeline._try_resume_solving()
+    now[0] = pipeline._config.general.failure_window_s + 1.0
+    assert pipeline._try_resume_solving()
+    assert not pipeline.is_solving_paused
 
 
 def test_aborted_episode_without_a_drag_does_not_spend_the_budget() -> None:
     pipeline, _ = make_pipeline([rotate_snapshot()], slide_distance=0.0)  # nothing solvable -> no mouse move
     assert pipeline._handle_episode(threading.Event())
-    assert not pipeline.is_halted
+    assert not pipeline.is_solving_paused
+
+
+def test_rotate_guess_that_falls_back_to_slide_still_spends_the_budget() -> None:
+    # FixedClassifier says rotate, FailingSolver makes it fall back to slide: the next scan reads rotate again.
+    # That type flip used to count as "solved" and skip the failure budget entirely.
+    pipeline, events = make_pipeline([rotate_snapshot()] * 20)
+    pipeline._config.general.max_failed_episodes = 1
+    assert pipeline._handle_episode(threading.Event())
+    assert pipeline.is_solving_paused
+    assert not any(event.kind == EventKind.SOLVED for event in events)
+    plans = [event for event in events if event.kind == EventKind.PLAN]
+    assert len(plans) == pipeline._config.general.max_retries

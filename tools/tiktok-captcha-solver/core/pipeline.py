@@ -6,7 +6,8 @@ cannot plan (abort), or after max_retries failed attempts (alert + cooldown).
 
 Safety rails, because every wrong answer counts against the account at TikTok:
 - a detected panel is only a captcha if its prompt was read (require_prompt_text);
-- after max_failed_episodes failed episodes within failure_window_s the loop stops for good;
+- after max_failed_episodes failed episodes within failure_window_s auto-solving pauses (the app keeps
+  running, watching and alarming) until enough failures age out of the window;
 - alert_only (default) never moves the mouse: it watches for LIVE Studio's inactivity check (and confirmed
   captchas) and raises an alarm so the streamer answers it in person.
 """
@@ -142,6 +143,11 @@ UNCONFIRMED_REPORT_INTERVAL_S = 60.0
 ALERT_MESSAGE = "🚨 TikTok LIVE đang yêu cầu xác minh — vào giải tay ngay (LIVE sẽ tắt khi hết giờ đếm ngược)"
 ALERT_CLOSED_MESSAGE = "✅ Hộp xác minh TikTok LIVE đã đóng"
 MIN_FAILED_EPISODES = 1
+SOLVING_PAUSED_MESSAGE = (
+    "⛔ Đã sai {count} lượt trong {window_min:.0f} phút — tạm ngừng tự giải để tránh TikTok khoá. "
+    "Tool vẫn chạy, canh và cảnh báo: vào giải tay ngay!"
+)
+SOLVING_RESUMED_MESSAGE = "▶️ Lượt sai cũ đã quá hạn — tiếp tục tự giải captcha"
 POST_SOLVE_RECHECK_S = 1.5
 
 
@@ -223,13 +229,13 @@ class CaptchaPipeline:
         self._forced_type = parse_forced_type(config.general.force_type)
         self._stats = {captcha_type: TypeStats() for captcha_type in SOLVABLE_CAPTCHA_TYPES}
         self._failure_times: deque[float] = deque()
-        self._is_halted = False
+        self._is_solving_paused = False
         self._last_unconfirmed_report = -UNCONFIRMED_REPORT_INTERVAL_S
         self._clock = time.monotonic
 
     @property
-    def is_halted(self) -> bool:
-        return self._is_halted
+    def is_solving_paused(self) -> bool:
+        return self._is_solving_paused
 
     def _info(
         self, message: str, kind: EventKind = EventKind.INFO, captcha_type: CaptchaType | None = None, preview: np.ndarray | None = None
@@ -262,9 +268,13 @@ class CaptchaPipeline:
             last_keyword_scan = -alert.keyword_scan_interval_s
             is_baseline_seeded = is_single_pass
             while not stop_event.is_set():
+                if self._is_solving_paused:
+                    # Hands off the mouse, but keep watching and alarming until the failure window clears
+                    self._watch(stop_event, is_single_pass, should_return=self._try_resume_solving)
+                    if is_single_pass:
+                        return
+                    continue
                 has_captcha = self._handle_episode(stop_event)
-                if self._is_halted:
-                    return
                 keyword_matched = False
                 if not has_captcha and alert.keyword_ocr_enabled:
                     now = self._clock()
@@ -286,8 +296,13 @@ class CaptchaPipeline:
         finally:
             self._driver.close()
 
-    def _watch(self, stop_event: threading.Event, is_single_pass: bool) -> None:
-        """Alarm loop: dark verification + OCR keyword alerts -> beep & Telegram, with per-category cooldown."""
+    def _watch(
+        self, stop_event: threading.Event, is_single_pass: bool, should_return: Callable[[], bool] | None = None
+    ) -> None:
+        """Alarm loop: dark verification + OCR keyword alerts -> beep & Telegram, with per-category cooldown.
+
+        should_return ends the loop early (checked once per scan): the solving loop uses it to resume.
+        """
         alert = self._config.alert
         is_visible = False
         last_alarm = -alert.repeat_s
@@ -295,6 +310,8 @@ class CaptchaPipeline:
         keyword_tracker = KeywordAlertTracker(alert.keyword_cooldown_s)
         is_baseline_seeded = is_single_pass
         while not stop_event.is_set():
+            if should_return is not None and should_return():
+                return
             screen = self._driver.capture_screen()
             found = self._find_verification(screen)
             now = self._clock()
@@ -454,32 +471,57 @@ class CaptchaPipeline:
         self._info("Bỏ qua vùng trông giống captcha nhưng không đọc được đề bài — không di chuột")
         self._save_debug(snapshot, "unconfirmed")
 
+    def _prune_failures(self, now: float) -> int:
+        window_s = self._config.general.failure_window_s
+        while self._failure_times and now - self._failure_times[0] > window_s:
+            self._failure_times.popleft()
+        return len(self._failure_times)
+
+    def _failure_budget(self) -> int:
+        return max(MIN_FAILED_EPISODES, self._config.general.max_failed_episodes)
+
     def _count_failure(self) -> None:
-        """Remember a failed episode; halt the loop once the failure budget for the window is spent."""
+        """Remember a failed episode; pause auto-solving (never the app) once the window's budget is spent."""
         general = self._config.general
         now = self._clock()
         self._failure_times.append(now)
-        while self._failure_times and now - self._failure_times[0] > general.failure_window_s:
-            self._failure_times.popleft()
-        budget = max(MIN_FAILED_EPISODES, general.max_failed_episodes)
-        if len(self._failure_times) < budget:
+        count = self._prune_failures(now)
+        if count < self._failure_budget():
             return
-        self._is_halted = True
-        self._info(
-            f"⛔ Đã sai {len(self._failure_times)} lượt trong {general.failure_window_s / 60:.0f} phút — "
-            "dừng hẳn tự giải để tránh TikTok khoá. Giải tay rồi bấm Bắt đầu lại nếu cần.",
-            EventKind.FAILED,
-        )
+        self._is_solving_paused = True
+        message = SOLVING_PAUSED_MESSAGE.format(count=count, window_min=general.failure_window_s / 60)
+        self._info(message, EventKind.FAILED)
+        send_telegram_alert(self._config.alert, message)
+        send_webhook(self._config.alert, message)
         if general.sound_alert:
-            play_alert()
+            beep(self._config.alert.beep_count)
+
+    def _try_resume_solving(self) -> bool:
+        """True (and auto-solving back on) once enough failed episodes have aged out of failure_window_s."""
+        if self._prune_failures(self._clock()) >= self._failure_budget():
+            return False
+        self._is_solving_paused = False
+        self._info(SOLVING_RESUMED_MESSAGE)
+        send_telegram_alert(self._config.alert, SOLVING_RESUMED_MESSAGE)
+        return True
 
     def _send_episode_alert(self, snapshot: CaptchaSnapshot) -> None:
         if not is_telegram_configured(self._config.alert):
             return
         fx, fy = int(round(snapshot.origin[0])), int(round(snapshot.origin[1]))
         fh, fw = snapshot.frame.shape[:2]
-        tg_msg = f"{EVENT_SOLVE_ALERT_PREFIX}\n{format_box_coords(fx, fy, fw, fh)}"
-        send_telegram_alert(self._config.alert, tg_msg, snapshot.frame)
+        screen = self._driver.capture_screen()
+        if screen is not None:
+            win_x, win_y = self._driver.last_capture_origin
+            rel_x = int(round(snapshot.origin[0] - win_x))
+            rel_y = int(round(snapshot.origin[1] - win_y))
+            tg_image = annotate_alert_box(screen, rel_x, rel_y, fw, fh)
+            capture_size: tuple[int, int] | None = (screen.shape[1], screen.shape[0])
+        else:
+            tg_image = snapshot.frame
+            capture_size = None
+        tg_msg = f"{EVENT_SOLVE_ALERT_PREFIX}\n{format_box_coords(fx, fy, fw, fh, capture_size)}"
+        send_telegram_alert(self._config.alert, tg_msg, tg_image)
 
     def _handle_episode(self, stop_event: threading.Event) -> bool:
         snapshot = self._find_captcha()
@@ -514,18 +556,15 @@ class CaptchaPipeline:
             if next_snapshot is None:
                 self._record_result(last_type, is_solved=True)
                 return True
-            next_type = self._classifier.classify(next_snapshot, self._forced_type).captcha_type
-            if last_type != CaptchaType.UNKNOWN and next_type != last_type:
-                # A different captcha type appeared right away: the previous one passed and a new episode began.
-                self._record_result(last_type, is_solved=True)
-                self._send_episode_alert(next_snapshot)
-                return self._solve_snapshot_episode(next_snapshot, stop_event)
+            # A captcha still on screen after an answer is never counted as solved, even if its type looks
+            # different: a rotate guess that fell back to slide reads as rotate again, and TikTok also swaps the
+            # puzzle after a wrong answer. Each such try spends this episode's retries and the failure budget.
             self._info(f"Lần {attempt} chưa qua, thử lại...", EventKind.RETRY, last_type)
             snapshot = next_snapshot
         self._record_result(last_type, is_solved=False)
         if has_acted:
             self._count_failure()
-        if not self._is_halted:
+        if not self._is_solving_paused:
             stop_event.wait(general.cooldown_after_fail_s)
         return True
 

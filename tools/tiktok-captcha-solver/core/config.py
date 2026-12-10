@@ -47,8 +47,9 @@ class GeneralConfig:
     # Never touch the mouse unless the captcha's prompt was read (DOM text on web, OCR on desktop). Without it a
     # bright panel with a picture and a bar under it (e.g. the game preview in LIVE Studio) passed for a captcha.
     require_prompt_text: bool = True
-    # Stop solving for good after this many failed captcha episodes (ones where the mouse was moved) inside
-    # failure_window_s: every wrong answer counts against the account at TikTok, so a human takes over.
+    # Pause auto-solving after this many failed captcha episodes (ones where the mouse was moved) inside
+    # failure_window_s: every wrong answer counts against the account at TikTok, so a human takes over. The app
+    # keeps running, watching and alarming, and solves again once old failures age out of the window.
     max_failed_episodes: int = 1
     failure_window_s: float = 3600.0
 

@@ -407,10 +407,6 @@ class AppWindow(ctk.CTk):
         if event.kind == EventKind.STATS and event.stats is not None:
             self._stats.update_stats(event.stats)
             return
-        if event.highlight_box is not None:
-            self._highlight.show(event.highlight_box)
-        elif event.clear_highlight or event.kind in (EventKind.SOLVED, EventKind.FAILED, EventKind.ERROR):
-            self._highlight.hide()
         if event.preview is not None:
             self._log.show_preview(event.preview)
         if event.message:

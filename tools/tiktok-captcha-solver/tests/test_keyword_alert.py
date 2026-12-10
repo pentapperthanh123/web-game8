@@ -110,7 +110,13 @@ def test_pipeline_watch_sends_telegram_photo_on_ocr_keyword() -> None:
 
     driver.capture_screen = capture_then_stop  # type: ignore[method-assign]
     pipeline = CaptchaPipeline(config, driver, lambda _: None, solvers={})
-    with patch.object(pipeline._ocr, "read_text", return_value="Your LIVE is not eligible for recommendation"):
+    warning_text = "Your LIVE is not eligible for recommendation"
+
+    def read_text(_image: np.ndarray) -> str:
+        # Clean first frame (the startup baseline), warning on the second: only a new warning alerts
+        return warning_text if not driver._screens else ""
+
+    with patch.object(pipeline._ocr, "read_text", side_effect=read_text):
         with patch("core.pipeline.send_telegram_alert") as tg_mock:
             pipeline.run(stop)
 

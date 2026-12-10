@@ -206,11 +206,12 @@ class KeywordAlertTracker:
         if key == self._active_key:
             return False
 
-        self._active_key = key
         last = self._last_alert_time.get(match.category)
         if last is not None and (now - last) < self._cooldown_s:
+            # Not marked active yet: if it is still on screen once the cooldown ends, it alerts then
             return False
 
+        self._active_key = key
         self._last_alert_time[match.category] = now
         return True
 

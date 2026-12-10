@@ -13,6 +13,7 @@ from unittest.mock import MagicMock, patch
 
 from core.config import AlertConfig, AppConfig
 from core.pipeline import ALERT_CLOSED_MESSAGE, ALERT_MESSAGE, CaptchaPipeline, EventKind, PipelineEvent
+from core.detector import analyze_layout
 from core.presence_check import find_presence_check
 from core.telegram_alert import deliver, is_telegram_configured, resolve_credentials
 from drivers.base import CaptchaDriver
@@ -24,6 +25,7 @@ APP_GRAY = 24
 DIALOG = (560, 170, 380, 470)  # x, y, w, h
 DIALOG_GRAY = 52
 FIXTURE_DIR = Path(__file__).parent / "fixtures" / "not_captcha"
+LIVE_DIALOG_DIR = Path(__file__).parent / "fixtures" / "live_dialog"
 
 
 def live_studio_screen(with_dialog: bool) -> np.ndarray:
@@ -56,6 +58,17 @@ def test_dark_inactivity_dialog_is_found() -> None:
     assert panel is not None
     x, y, w, h = DIALOG
     assert abs(panel.x - x) <= 4 and abs(panel.y - y) <= 4 and abs(panel.w - w) <= 8
+
+
+def test_dark_icon_order_dialog_with_navy_picture_is_found() -> None:
+    # Real LIVE Studio capture: the navy icon canvas sits only ~17 grey levels off the #262626 dialog
+    screen = cv2.imread(str(LIVE_DIALOG_DIR / "icon_order_dark.png"))
+    assert screen is not None
+    panel = find_presence_check(screen)
+    assert panel is not None
+    layout = analyze_layout(panel.crop(screen))
+    assert layout.image is not None and layout.confirm_button is not None
+    assert layout.image.w > 300 and layout.image.h > 180  # the whole canvas, not one icon in it
 
 
 def test_plain_live_studio_raises_no_alarm() -> None:
