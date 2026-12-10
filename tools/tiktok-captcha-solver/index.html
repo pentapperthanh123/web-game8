@@ -111,6 +111,11 @@
       background: #374151;
     }
 
+    .dev-btn.secondary.active {
+      background: #fe2c55;
+      border-color: #fe2c55;
+    }
+
     .dev-divider {
       width: 1px;
       height: 20px;
@@ -683,7 +688,9 @@
       const CANVAS_H = 195;
 
       let currentLang = 'en';
-      let currentType = 'slider'; // 'slider' | 'rotate' | 'shape3d' | 'iconorder'
+      const CAPTCHA_TYPES = ['slider', 'rotate', 'shape3d', 'iconorder'];
+      let currentType = 'slider'; // one of CAPTCHA_TYPES
+      let isRandomMode = false; // Random: every pass moves on to a different type
       let isLocked = false;
       let countdownSeconds = 299; // 04:59
       let delayedTimer = null;
@@ -784,7 +791,7 @@
         statusSubEl.textContent = detailText || '';
         clearTimeout(resetTimer);
         resetTimer = setTimeout(() => {
-          initCaptcha(currentType);
+          initCaptcha(isRandomMode ? pickRandomType(currentType) : currentType);
         }, 1500);
       }
 
@@ -1514,6 +1521,16 @@
         }
       }
 
+      function pickRandomType(excludedType) {
+        const choices = CAPTCHA_TYPES.filter((type) => type !== excludedType);
+        return choices[randInt(0, choices.length - 1)];
+      }
+
+      function setRandomMode(isOn) {
+        isRandomMode = isOn;
+        btnRandom.classList.toggle('active', isOn);
+      }
+
       function initCaptcha(type) {
         currentType = type;
         isLocked = false;
@@ -1732,14 +1749,14 @@
       // =========================================================
       typeButtons.forEach((btn) => {
         btn.addEventListener('click', () => {
+          setRandomMode(false);
           initCaptcha(btn.dataset.type);
         });
       });
 
       btnRandom.addEventListener('click', () => {
-        const types = ['slider', 'rotate', 'shape3d', 'iconorder'];
-        const next = types[randInt(0, types.length - 1)];
-        initCaptcha(next);
+        setRandomMode(true);
+        initCaptcha(pickRandomType(currentType));
       });
 
       btnLang.addEventListener('click', () => {
