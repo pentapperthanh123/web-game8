@@ -88,6 +88,7 @@
   "solver": {
     "slide_ratio": 1.0,
     "slide_min_confidence": 0.5,
+    "slide_retry_nudge_px": 5.0,
     "rotate_local_enabled": true,
     "rotate_local_min_confidence": 0.25,
     "rotate_local_trust_confidence": 0.6,

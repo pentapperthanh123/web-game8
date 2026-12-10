@@ -239,17 +239,18 @@ def match_piece_on_background(background: np.ndarray, piece: np.ndarray) -> Slid
 class SlideSolver(CaptchaSolver):
     captcha_type = CaptchaType.SLIDE
 
-    def _solve_locally(self, snapshot: CaptchaSnapshot, image_box: Box) -> tuple[SlideMatch, float] | None:
-        """Return the match and its scale (on-screen px per analysed px)."""
+    def _solve_locally(self, snapshot: CaptchaSnapshot, image_box: Box) -> tuple[SlideMatch, float, Box | None] | None:
+        """Return the match, its scale (on-screen px per analysed px) and the piece in frame coordinates."""
         dom = snapshot.dom_images
         if dom.main is not None and dom.piece is not None:
             match = match_piece_on_background(dom.main, dom.piece)
             if match is not None:
-                return match, image_box.w / dom.main.shape[1]
+                return match, image_box.w / dom.main.shape[1], None
         match = find_slide_distance_in_screenshot(image_box.crop(snapshot.frame))
         if match is None:
             return None
-        return match, 1.0
+        piece = match.piece_box.shifted(image_box.x, image_box.y) if match.piece_box is not None else None
+        return match, 1.0, piece
 
     def _solve_with_api(self, snapshot: CaptchaSnapshot, image_box: Box, local: SlideMatch | None) -> float:
         api = self._require_api()
@@ -264,30 +265,34 @@ class SlideSolver(CaptchaSolver):
         proportion = api.solve_slide(encode_png_b64(puzzle), encode_png_b64(piece))
         return proportion * image_box.w - local.piece_box.x
 
-    def _plan(self, snapshot: CaptchaSnapshot, distance: float, source: PlanSource, detail: str) -> SolvePlan:
+    def _plan(
+        self, snapshot: CaptchaSnapshot, distance: float, source: PlanSource, detail: str, piece: Box | None = None
+    ) -> SolvePlan:
         _, handle = require_slider(snapshot)
         scaled = distance * self._config.slide_ratio
         return SolvePlan(
             captcha_type=self.captcha_type,
             source=source,
             detail=f"{detail}, kéo {scaled:.1f}px",
-            drag=DragPlan(start=handle.center, distance=scaled),
+            drag=DragPlan(start=handle.center, distance=scaled, piece_box=piece, piece_distance=distance),
         )
 
     def solve(self, snapshot: CaptchaSnapshot) -> SolvePlan:
         image_box = require_image_box(snapshot)
         require_slider(snapshot)
         local = self._solve_locally(snapshot, image_box)
+        piece = local[2] if local is not None else None
         if local is not None and local[0].confidence >= self._config.slide_min_confidence:
-            match, scale = local
+            match, scale, _ = local
             detail = f"OpenCV {match.method} conf={match.confidence:.2f}"
-            return self._plan(snapshot, match.distance_px * scale, PlanSource.LOCAL, detail)
+            return self._plan(snapshot, match.distance_px * scale, PlanSource.LOCAL, detail, piece)
 
         local_match = local[0] if local is not None else None
         if self._usable_api is not None:
-            return self._plan(snapshot, self._solve_with_api(snapshot, image_box, local_match), PlanSource.API, "API puzzle")
+            distance = self._solve_with_api(snapshot, image_box, local_match)
+            return self._plan(snapshot, distance, PlanSource.API, "API puzzle", piece)
         if local is None:
             raise SolverError("OpenCV không tìm được khe ghép và chưa cấu hình API")
-        match, scale = local
+        match, scale, _ = local
         detail = f"OpenCV {match.method} conf thấp={match.confidence:.2f} (không có API, vẫn thử)"
-        return self._plan(snapshot, match.distance_px * scale, PlanSource.LOCAL, detail)
+        return self._plan(snapshot, match.distance_px * scale, PlanSource.LOCAL, detail, piece)

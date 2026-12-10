@@ -66,6 +66,7 @@ SETTINGS_FIELDS: tuple[FieldSpec, ...] = (
     FieldSpec("general", "max_retries", strings.FIELD_MAX_RETRIES, FieldKind.INT),
     FieldSpec("general", "cooldown_after_fail_s", strings.FIELD_COOLDOWN, FieldKind.FLOAT),
     FieldSpec("solver", "slide_ratio", strings.FIELD_SLIDE_RATIO, FieldKind.FLOAT),
+    FieldSpec("solver", "slide_retry_nudge_px", strings.FIELD_SLIDE_RETRY_NUDGE, FieldKind.FLOAT),
     FieldSpec("mouse", "speed_factor", strings.FIELD_SPEED, FieldKind.FLOAT),
     FieldSpec("general", "alert_only", strings.FIELD_ALERT_ONLY, FieldKind.BOOL),
     FieldSpec("general", "dry_run", strings.FIELD_DRY_RUN, FieldKind.BOOL),

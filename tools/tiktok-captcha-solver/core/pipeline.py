@@ -18,7 +18,7 @@ import logging
 import threading
 import time
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import Enum
 from pathlib import Path
 from typing import Callable, Any
@@ -36,6 +36,7 @@ from core.detector import CaptchaDetector, analyze_layout
 from core.human_mouse import HumanMouse
 from core.ocr import OptionalOcr
 from core.presence_check import beep, find_presence_check, send_webhook
+from core.slide_calibration import find_piece_shift, max_search_shift, piece_per_handle_ratio
 from core.telegram_alert import (
     annotate_alert_box,
     format_box_coords,
@@ -187,15 +188,36 @@ def format_coord_trace(snapshot: CaptchaSnapshot, plan: SolvePlan) -> str:
     return f"[WIN: ({round(win_x)},{round(win_y)})] -> {modal_part} -> [SOLVER: {plan.source.value} {plan.detail}] -> {actions_part}"
 
 
-def execute_plan(plan: SolvePlan, snapshot: CaptchaSnapshot, mouse: HumanMouse) -> None:
+def execute_plan(
+    plan: SolvePlan, snapshot: CaptchaSnapshot, mouse: HumanMouse, retarget: Callable[[float], float | None] | None = None
+) -> None:
     mouse.think()
     if plan.drag is not None:
         start = snapshot.to_capture_point(plan.drag.start)
-        mouse.drag(start, (start[0] + plan.drag.distance, start[1]))
+        mouse.drag(start, (start[0] + plan.drag.distance, start[1]), retarget)
     if plan.clicks:
         mouse.click_sequence([snapshot.to_capture_point(point) for point in plan.clicks])
     if plan.confirm is not None:
         mouse.click(snapshot.to_capture_point(plan.confirm))
+
+
+def slide_retry_offset(attempt: int, step_px: float) -> float:
+    """Extra drag for a slide retry: 0 on attempt 1, then -step, +step, -2*step, +2*step..."""
+    retry = attempt - 1
+    if retry <= 0 or step_px <= 0:
+        return 0.0
+    magnitude = step_px * ((retry + 1) // 2)
+    return -magnitude if retry % 2 == 1 else magnitude
+
+
+def nudge_slide_plan(plan: SolvePlan, attempt: int, step_px: float) -> SolvePlan:
+    """The plan with its drag shifted by slide_retry_offset (unchanged for non-slide plans and attempt 1)."""
+    offset = slide_retry_offset(attempt, step_px)
+    if plan.captcha_type != CaptchaType.SLIDE or plan.drag is None or offset == 0:
+        return plan
+    piece_distance = plan.drag.piece_distance + offset if plan.drag.piece_distance is not None else None
+    drag = replace(plan.drag, distance=plan.drag.distance + offset, piece_distance=piece_distance)
+    return replace(plan, drag=drag, detail=f"{plan.detail} (thử lại: nhích {offset:+.0f}px → {drag.distance:.1f}px)")
 
 
 def play_alert() -> None:
@@ -230,6 +252,9 @@ class CaptchaPipeline:
         self._stats = {captcha_type: TypeStats() for captcha_type in SOLVABLE_CAPTCHA_TYPES}
         self._failure_times: deque[float] = deque()
         self._is_solving_paused = False
+        # The classifier's verdict on the last picture acted on (before any slider fallback), see _attempt
+        self._last_classified_type = CaptchaType.UNKNOWN
+        self._slide_ratio_measured: float | None = None  # piece px per handle px, last measured mid-drag
         self._last_unconfirmed_report = -UNCONFIRMED_REPORT_INTERVAL_S
         self._clock = time.monotonic
 
@@ -556,9 +581,15 @@ class CaptchaPipeline:
             if next_snapshot is None:
                 self._record_result(last_type, is_solved=True)
                 return True
-            # A captcha still on screen after an answer is never counted as solved, even if its type looks
-            # different: a rotate guess that fell back to slide reads as rotate again, and TikTok also swaps the
-            # puzzle after a wrong answer. Each such try spends this episode's retries and the failure budget.
+            # Compare the classifier's verdicts, not the type that was executed: a rotate guess that fell back to
+            # slide reads as rotate again on the same picture, and counting that flip as a pass hid every failure.
+            classified_type = self._last_classified_type
+            next_type = self._classifier.classify(next_snapshot, self._forced_type).captcha_type
+            if CaptchaType.UNKNOWN not in (classified_type, next_type) and next_type != classified_type:
+                # A captcha of another kind appeared right away: the previous one passed and a new one began
+                self._record_result(last_type, is_solved=True)
+                self._send_episode_alert(next_snapshot)
+                return self._solve_snapshot_episode(next_snapshot, stop_event)
             self._info(f"Lần {attempt} chưa qua, thử lại...", EventKind.RETRY, last_type)
             snapshot = next_snapshot
         self._record_result(last_type, is_solved=False)
@@ -597,6 +628,7 @@ class CaptchaPipeline:
         save_live_crop(snapshot)
         classification = self._classifier.classify(snapshot, self._forced_type)
         captcha_type = classification.captcha_type
+        self._last_classified_type = captcha_type
         highlight_box: tuple[int, int, int, int] | None = None
         if self._config.general.mode == RunMode.DESKTOP.value:
             highlight_box = (
@@ -640,6 +672,7 @@ class CaptchaPipeline:
                 self._save_debug(snapshot, f"{captcha_type.value}-error")
                 return AttemptOutcome.ABORTED, captcha_type
 
+        plan = nudge_slide_plan(plan, attempt, self._config.solver.slide_retry_nudge_px)
         self._emit(PipelineEvent(EventKind.PLAN, f"[{plan.source.value}] {plan.detail}", captcha_type, draw_plan(snapshot, plan)))
         self._save_debug(snapshot, f"{captcha_type.value}-plan", plan)
         if self._config.general.dry_run:
@@ -653,10 +686,48 @@ class CaptchaPipeline:
         self._info(solve_log, captcha_type=captcha_type)
         self._driver.prepare_for_action()
         mouse = HumanMouse(self._driver.mouse_backend(), self._config.mouse, sleep=interruptible_sleep(self._stop_event))
-        execute_plan(plan, snapshot, mouse)
+        execute_plan(plan, snapshot, mouse, self._slide_retarget(snapshot, plan))
         self._info(f"[EXEC_DONE] {captcha_type.label}", captcha_type=captcha_type)
         return AttemptOutcome.EXECUTED, captcha_type
 
+
+    def _slide_retarget(self, snapshot: CaptchaSnapshot, plan: SolvePlan) -> Callable[[float], float | None] | None:
+        """Mid-drag re-aim for a puzzle slide: measure how far the piece moved per handle px, aim the rest."""
+        drag = plan.drag
+        if drag is None or drag.piece_box is None or drag.piece_distance is None:
+            return None
+        piece_box, piece_distance = drag.piece_box, drag.piece_distance
+
+        def retarget(handle_moved: float) -> float | None:
+            ratio = self._measure_slide_ratio(snapshot, piece_box, handle_moved)
+            if ratio is None:
+                ratio = self._slide_ratio_measured  # a page keeps its ratio: reuse the last good measurement
+                if ratio is None:
+                    LOGGER.info("[SLIDE_CALIB] không đo được, giữ khoảng kéo %.1fpx", drag.distance)
+                    return None
+            else:
+                self._slide_ratio_measured = ratio
+            total = piece_distance / ratio
+            self._info(f"[SLIDE_CALIB] mảnh ghép đi {ratio:.3f}px / 1px nút kéo → kéo tổng {total:.1f}px (dự kiến {drag.distance:.1f}px)")
+            return total
+
+        return retarget
+
+    def _measure_slide_ratio(self, snapshot: CaptchaSnapshot, piece_box: Box, handle_moved: float) -> float | None:
+        screen = self._driver.capture_screen()
+        if screen is None:
+            return None
+        cap_x, cap_y = self._driver.last_capture_origin
+        dx = int(round(snapshot.origin[0] - cap_x))
+        dy = int(round(snapshot.origin[1] - cap_y))
+        frame_h, frame_w = snapshot.frame.shape[:2]
+        if dx < 0 or dy < 0 or dy + frame_h > screen.shape[0] or dx + frame_w > screen.shape[1]:
+            return None
+        after = screen[dy : dy + frame_h, dx : dx + frame_w]
+        shift = find_piece_shift(snapshot.frame, piece_box, after, max_search_shift(handle_moved))
+        ratio = piece_per_handle_ratio(shift, handle_moved)
+        LOGGER.info("[SLIDE_CALIB] handle=%.1fpx shift=%s ratio=%s", handle_moved, shift, ratio)
+        return ratio
 
     @staticmethod
     def _solve(solver: CaptchaSolver, snapshot: CaptchaSnapshot) -> SolvePlan:

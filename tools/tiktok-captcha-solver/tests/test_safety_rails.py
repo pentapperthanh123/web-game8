@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import threading
+from unittest.mock import patch
 from pathlib import Path
 
 import cv2
@@ -17,7 +18,7 @@ import pytest
 from core.classifier import CaptchaClassifier
 from core.detector import CaptchaDetector
 from core.pipeline import CaptchaPipeline, EventKind
-from core.types import CaptchaSnapshot, CaptchaType
+from core.types import CaptchaSnapshot, CaptchaType, Classification
 from tests.test_slider_recovery import FixedClassifier, make_pipeline, rotate_snapshot
 
 FIXTURE_DIR = Path(__file__).parent / "fixtures" / "not_captcha"
@@ -123,3 +124,32 @@ def test_rotate_guess_that_falls_back_to_slide_still_spends_the_budget() -> None
     assert not any(event.kind == EventKind.SOLVED for event in events)
     plans = [event for event in events if event.kind == EventKind.PLAN]
     assert len(plans) == pipeline._config.general.max_retries
+
+
+class ScriptedTypeClassifier(FixedClassifier):
+    """Says a different captcha type for each picture it is shown, in script order."""
+
+    def __init__(self, types: list[CaptchaType]) -> None:
+        super().__init__(types[0])
+        self._types = types
+        self._seen: list[int] = []
+
+    def classify(self, snapshot, forced=None):  # type: ignore[no-untyped-def]
+        if id(snapshot) not in self._seen:
+            self._seen.append(id(snapshot))
+        index = min(self._seen.index(id(snapshot)), len(self._types) - 1)
+        return Classification(self._types[index], 0.9, "scripted")
+
+
+def test_a_different_captcha_right_after_an_answer_counts_as_solved() -> None:
+    # TikTok (and the Random test page) can show a new kind of captcha right after a pass
+    first, second = rotate_snapshot(), rotate_snapshot()
+    pipeline, events = make_pipeline([second, None, None])
+    pipeline._classifier = ScriptedTypeClassifier([CaptchaType.SLIDE, CaptchaType.ICON_CLICK])  # type: ignore[assignment]
+    pipeline._solvers[CaptchaType.ICON_CLICK] = pipeline._solvers[CaptchaType.SLIDE]
+    with patch("core.pipeline.send_telegram_alert") as tg_mock, patch("core.pipeline.is_telegram_configured", return_value=True):
+        assert pipeline._solve_snapshot_episode(first, threading.Event())
+    solved = [event for event in events if event.kind == EventKind.SOLVED]
+    assert len(solved) == 2  # the slide, then the icon captcha that followed it
+    assert not pipeline.is_solving_paused
+    assert any("Đã giải xong" in call.args[1] for call in tg_mock.call_args_list)

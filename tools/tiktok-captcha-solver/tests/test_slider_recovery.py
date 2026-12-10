@@ -17,7 +17,7 @@ import pytest
 from core.classifier import CONFIDENCE_VISUAL_STRONG
 from core.config import AppConfig, SolverConfig
 from core.detector import detect_inner_circle
-from core.pipeline import AttemptOutcome, CaptchaPipeline, EventKind, PipelineEvent
+from core.pipeline import AttemptOutcome, CaptchaPipeline, EventKind, PipelineEvent, slide_retry_offset
 from core.types import Box, CaptchaLayout, CaptchaSnapshot, CaptchaType, Circle, Classification, DragPlan, PlanSource, SolvePlan
 from drivers.base import CaptchaDriver
 from solvers.base import CaptchaSolver, SolverError
@@ -189,3 +189,20 @@ def test_wide_input_box_beside_a_picture_is_not_a_slider() -> None:
     screen = np.full((700, 900, 3), 30, np.uint8)
     screen[100:570, 200:720] = panel
     assert CaptchaDetector().detect(screen) is None
+
+
+@pytest.mark.parametrize(("attempt", "expected"), [(1, 0.0), (2, -5.0), (3, 5.0), (4, -10.0), (5, 10.0)])
+def test_slide_retry_nudges_left_then_right(attempt: int, expected: float) -> None:
+    assert slide_retry_offset(attempt, 5.0) == expected
+
+
+def test_slide_retries_drag_a_little_shorter_then_longer() -> None:
+    snapshot = rotate_snapshot()
+    pipeline, events = make_pipeline([snapshot] * 10)  # every drag misses
+    pipeline._classifier = FixedClassifier(CaptchaType.SLIDE)  # type: ignore[assignment]
+    pipeline._solve_snapshot_episode(snapshot, threading.Event())
+    plans = [event.message for event in events if event.kind == EventKind.PLAN]
+    assert len(plans) == pipeline._config.general.max_retries
+    assert "nhích" not in plans[0]
+    assert "nhích -5px" in plans[1]
+    assert "nhích +5px" in plans[2]

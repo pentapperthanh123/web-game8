@@ -145,7 +145,9 @@ Mỗi lần trả lời sai đều bị TikTok tính vào tài khoản. Sai nhi�
 - **Dry-run**: tool chỉ nhận diện và vẽ kế hoạch, không di chuột. Nên bật khi mới thử.
 - **Lưu ảnh debug**: mỗi lần giải, tool lưu `debug/*-raw.png` và `*-annotated.png` (khung ảnh, thanh trượt, nút xác nhận, mũi tên kéo, thứ tự click).
 - **Thử trên ảnh...**: chạy nhận diện + giải trên một ảnh chụp đã lưu để chỉnh thông số mà không cần đợi captcha thật.
-- **Hệ số kéo slide** (`solver.slide_ratio`): nếu lần nào cũng kéo hụt hoặc kéo lố theo cùng một tỉ lệ thì chỉnh số này (ví dụ 0.97 hoặc 1.03).
+- **Tự đo tỉ lệ khi kéo slide**: TikTok không phải lúc nào cũng cho mảnh ghép chạy 1:1 với nút kéo (trang test: 0,957px mảnh ghép cho mỗi 1px nút kéo). Vì vậy tool kéo khoảng 35–50% quãng đường, dừng một nhịp ngắn khi vẫn giữ chuột, chụp lại màn hình để xem mảnh ghép đã đi bao xa, rồi kéo nốt đúng tới khe. Nhật ký ghi dòng `[SLIDE_CALIB]`. Nếu không đo được (mảnh ghép bị che, chế độ web), tool dùng tỉ lệ đo được lần trước, chưa có thì dùng `slide_ratio`.
+- **Hệ số kéo slide** (`solver.slide_ratio`, chỉ dùng khi không tự đo được): nếu lần nào cũng kéo hụt hoặc kéo lố theo cùng một tỉ lệ thì chỉnh số này (ví dụ 0.97 hoặc 1.03).
+- **Nhích khi thử lại** (`solver.slide_retry_nudge_px`, mặc định 5): nếu lần kéo đầu chưa khớp, lần thử lại thứ nhất kéo ngắn hơn chừng này px, lần thứ hai kéo dài hơn chừng này px, rồi gấp đôi bước (trái, phải)... thay vì kéo lại đúng khoảng cũ. Đặt 0 để tắt.
 - **Selector web**: TikTok hay đổi tên class. Bạn có thể ghi đè trong `config.local.json`:
   ```json
   "web": { "selectors": { "container": ["#captcha-verify-container-main-page"], "slider_handle": [".my-new-handle"] } }

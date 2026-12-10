@@ -218,6 +218,9 @@ class WebConfig:
 class SolverConfig:
     slide_ratio: float = 1.0
     slide_min_confidence: float = 0.5
+    # A slide retry drags the same estimate again and misses by the same amount: retry 1 nudges this many px
+    # left, retry 2 the same right, then 2x left, 2x right... (0 = always the same distance)
+    slide_retry_nudge_px: float = 5.0
     rotate_local_enabled: bool = True
     rotate_local_min_confidence: float = 0.25
     rotate_local_trust_confidence: float = 0.6  # at/above this the local angle skips the API call

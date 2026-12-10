@@ -85,8 +85,12 @@ def find_dark_panels(screen_bgr: np.ndarray) -> list[Box]:
 
 
 def find_presence_check(screen_bgr: np.ndarray) -> Box | None:
-    """The dark verification dialog (picture + slider or Confirm button inside a dark panel), or None."""
-    for panel in find_dark_panels(screen_bgr):
+    """The dark verification dialog (picture + slider or Confirm button inside a dark panel), or None.
+
+    Smallest first: the page around the dialog (its drop shadow, a dark backdrop) can form a bigger flat panel
+    holding the whole dialog, where the slider then touches the panel edge and passes for a Confirm button.
+    """
+    for panel in reversed(find_dark_panels(screen_bgr)):
         if analyze_layout(panel.crop(screen_bgr)).is_complete:
             return panel
     return None

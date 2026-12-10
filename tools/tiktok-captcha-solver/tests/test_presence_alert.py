@@ -71,6 +71,18 @@ def test_dark_icon_order_dialog_with_navy_picture_is_found() -> None:
     assert layout.image.w > 300 and layout.image.h > 180  # the whole canvas, not one icon in it
 
 
+def test_dialog_inside_a_dark_backdrop_keeps_its_slider() -> None:
+    # The page round the dialog (backdrop + drop shadow) forms a bigger flat panel holding the dialog: picking
+    # it made the slider touch the panel edge, pass for a Confirm button, and the slide solver found no slider.
+    screen = cv2.imread(str(LIVE_DIALOG_DIR / "slide_with_backdrop.png"))
+    assert screen is not None
+    panel = find_presence_check(screen)
+    assert panel is not None
+    assert panel.w < 400 and panel.h < 600
+    layout = analyze_layout(panel.crop(screen))
+    assert layout.slider_track is not None and layout.slider_handle is not None
+
+
 def test_plain_live_studio_raises_no_alarm() -> None:
     assert find_presence_check(live_studio_screen(with_dialog=False)) is None
 

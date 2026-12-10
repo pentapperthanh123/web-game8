@@ -174,6 +174,10 @@ class PlanSource(str, Enum):
 class DragPlan:
     start: Point  # frame coordinates of the slider handle
     distance: float  # horizontal pixels to move to the right
+    # Puzzle slides only: where the piece is (frame coordinates) and how far it must travel, so the drag can
+    # measure the piece/handle ratio on the way and aim the rest of it (see core.slide_calibration).
+    piece_box: Box | None = None
+    piece_distance: float | None = None
 
 
 @dataclass

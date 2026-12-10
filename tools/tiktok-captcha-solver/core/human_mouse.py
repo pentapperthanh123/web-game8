@@ -45,6 +45,10 @@ CORRECTION_CURVE_SCALE = 0.05
 PRE_PRESS_PAUSE_RANGE_S = (0.08, 0.2)
 POST_PRESS_PAUSE_RANGE_S = (0.1, 0.25)
 RELEASE_HOLD_RANGE_S = (0.1, 0.3)
+# A measured drag stops part of the way (a short human-like hesitation) so the page can be grabbed and re-aimed
+PROBE_FRACTION_RANGE = (0.35, 0.5)
+PROBE_MIN_PX = 25.0
+PROBE_SETTLE_RANGE_S = (0.12, 0.22)
 CLICK_SPREAD_SIGMA_PX = 1.2
 FULL_TURN_RAD = 2 * math.pi
 
@@ -208,14 +212,36 @@ class HumanMouse:
             self.click(target)
             self._pause(self._config.between_clicks_s)
 
-    def drag(self, start: Point, end: Point) -> None:
+    def drag(self, start: Point, end: Point, retarget: Callable[[float], float | None] | None = None) -> None:
+        """Press at start, drag to end, release.
+
+        retarget: given how far the handle has moved so far (px, while still held), returns the total horizontal
+        drag distance to aim for instead, or None to keep `end`. The drag then stops part of the way to call it.
+        """
         self.move(start)
         self._pause(PRE_PRESS_PAUSE_RANGE_S)
         self._backend.press()
         try:
             self._pause(POST_PRESS_PAUSE_RANGE_S)
             low, high = self._config.overshoot_px
-            self._follow(generate_drag_path(start, end, self._rng, (low, high), self._config.speed_factor))
+            leg_start = start
+            probe_distance = self._probe_distance(end[0] - start[0]) if retarget is not None else None
+            if retarget is not None and probe_distance is not None:
+                probe = (start[0] + probe_distance, start[1])
+                self._follow(generate_move_path(start, probe, self._rng, self._config.speed_factor, DRAG_CURVE_SCALE, DRAG_WOBBLE_PX))
+                self._pause(PROBE_SETTLE_RANGE_S)
+                leg_start = self._backend.position()
+                total = retarget(leg_start[0] - start[0])
+                if total is not None:
+                    end = (start[0] + total, end[1])
+            self._follow(generate_drag_path(leg_start, end, self._rng, (low, high), self._config.speed_factor))
             self._pause(RELEASE_HOLD_RANGE_S)
         finally:  # a stop (sleep raising) must never leave the button held down
             self._backend.release()
+
+    def _probe_distance(self, distance: float) -> float | None:
+        """Where a measured drag pauses, or None when the drag is too short to pause in it."""
+        probe = distance * self._rng.uniform(*PROBE_FRACTION_RANGE)
+        if probe < PROBE_MIN_PX or distance - probe < PROBE_MIN_PX:
+            return None
+        return probe
