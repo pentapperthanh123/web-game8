@@ -18,6 +18,7 @@ import cv2
 import numpy as np
 
 from core.constants import DEBUG_DIR
+from core.detector import max_travel_px
 from core.types import Box, CaptchaSnapshot, CaptchaType, DragPlan, PlanSource, SolvePlan
 from solvers.base import (
     BGRA_CHANNELS,
@@ -268,8 +269,12 @@ class SlideSolver(CaptchaSolver):
     def _plan(
         self, snapshot: CaptchaSnapshot, distance: float, source: PlanSource, detail: str, piece: Box | None = None
     ) -> SolvePlan:
-        _, handle = require_slider(snapshot)
+        track, handle = require_slider(snapshot)
         scaled = distance * self._config.slide_ratio
+        travel = max_travel_px(track, handle)
+        if 0 < travel < scaled:
+            detail = f"{detail}, {scaled:.1f}px vượt hành trình -> giữ {travel:.0f}px"
+            scaled = travel  # the handle stops at the bar's end anyway
         return SolvePlan(
             captcha_type=self.captcha_type,
             source=source,

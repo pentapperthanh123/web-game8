@@ -144,8 +144,8 @@ def test_rotate_ring_match_recovers_angle() -> None:
 
 
 def test_rotate_distance_formula() -> None:
-    assert compute_rotate_drag_distance(90, track_width=300, handle_width=60) == pytest.approx(60)
-    assert compute_rotate_drag_distance(450, track_width=300, handle_width=60) == pytest.approx(60)
+    assert compute_rotate_drag_distance(90, travel_px=240) == pytest.approx(60)
+    assert compute_rotate_drag_distance(450, travel_px=240) == pytest.approx(60)
 
 
 def test_rotate_solver_uses_api_angle() -> None:
