@@ -52,6 +52,7 @@ export type RecipeId =
   | 'cacao'
   | 'coconut_coffee'
   | 'thai_tea'
+  | 'thai_red_tea'
   | 'matcha'
   | 'thai_green_tea'
   | 'taro_milk_tea'
@@ -517,6 +518,25 @@ export type GiftSpectacleKind = 'GOLDEN_HOUR' | 'SHOP_PARTY' | 'HONORARY_OWNER' 
 /** Audio sting of a gift reward rung (files in shared/audio/stinger-<id>.mp3). */
 export type GiftStingerId = 'sparkle' | 'golden' | 'party' | 'crown' | 'galaxy' | 'legend';
 
+/** Room-wide free topping treat unlocked by a gift (active while now < until). */
+export interface FreeToppingTreat {
+  userId: string;
+  nickname: string;
+  avatarUrl?: string;
+  startedAt: number;
+  until: number;
+}
+
+/** Timed café theme override unlocked by a gift (active while now < until). */
+export interface ThemeTreat {
+  themeId: DrinkBarThemeId;
+  userId: string;
+  nickname: string;
+  avatarUrl?: string;
+  startedAt: number;
+  until: number;
+}
+
 /** The big-gift show running on stage (active while now < until). */
 export interface GiftSpectacle {
   kind: GiftSpectacleKind;
@@ -565,11 +585,14 @@ export interface SocialThanksLogEntry {
 }
 
 /** Donor whose name is on the shop sign ("QUÁN CỦA Lan") until `until`, granting shop-wide owner perks. */
+export type HonoraryOwnerTier = 'HONORARY' | 'OWNER';
+
 export interface HonoraryOwner {
   userId?: string;
   nickname: string;
   avatarUrl?: string;
   coins?: number;
+  tier?: HonoraryOwnerTier;
   startedAt?: number;
   until: number;
 }
@@ -591,6 +614,22 @@ export interface LiveTickerItem {
 }
 
 export type WeatherKind = 'clear' | 'sunset' | 'rain' | 'cozy_night';
+
+export const WEATHER_MODES = ['auto', 'clear', 'sunset', 'rain', 'cozy_night'] as const;
+export type WeatherMode = (typeof WEATHER_MODES)[number];
+
+export function isWeatherMode(value: unknown): value is WeatherMode {
+  return typeof value === 'string' && (WEATHER_MODES as readonly string[]).includes(value);
+}
+
+export const WINDOW_NATURE_TRIGGERS = ['birds', 'wind', 'shower'] as const;
+export type WindowNatureTriggerKind = (typeof WINDOW_NATURE_TRIGGERS)[number];
+
+export function isWindowNatureTriggerKind(value: unknown): value is WindowNatureTriggerKind {
+  return (
+    typeof value === 'string' && (WINDOW_NATURE_TRIGGERS as readonly string[]).includes(value)
+  );
+}
 
 export interface CustomerHistoryEntry {
   orderCount: number;
@@ -642,6 +681,8 @@ export interface DrinkBarLiveState {
   giftBursts?: GiftBurst[];
   giftSpectacle?: GiftSpectacle | null;
   honoraryOwner?: HonoraryOwner | null;
+  freeToppingTreat?: FreeToppingTreat | null;
+  themeTreat?: ThemeTreat | null;
   lastGiftEvent?: GiftFlashEvent | null;
   socialThanks?: SocialThanksBatch | null;
   socialThanksLog?: SocialThanksLogEntry[];
@@ -702,7 +743,9 @@ export type DrinkBarAdminActionName =
   | 'SET_TTS_SETTINGS'
   | 'SET_FROG_MASCOT'
   | 'TEST_FROG_MASCOT'
-  | 'SET_WINDOW_TIME_MODE';
+  | 'SET_WINDOW_TIME_MODE'
+  | 'SET_WEATHER_MODE'
+  | 'TRIGGER_WINDOW_NATURE';
 
 export interface DrinkBarAdminActionPayload {
   language?: Language;
@@ -749,6 +792,10 @@ export interface DrinkBarAdminActionPayload {
   frogMascotTestMode?: 'SHAKING' | 'FRANTIC' | 'CHEER';
   /** Window sky: follow the clock (`auto`) or force a phase to test it (SET_WINDOW_TIME_MODE). */
   windowTimeMode?: WindowTimeMode;
+  /** Ambient weather: cycle automatically (`auto`) or lock a weather mood (SET_WEATHER_MODE). */
+  weatherMode?: WeatherMode;
+  /** Instant outdoor window effect trigger (TRIGGER_WINDOW_NATURE). */
+  windowNatureTrigger?: WindowNatureTriggerKind;
   userId?: string;
   nickname?: string;
   unlocked?: boolean;
@@ -786,6 +833,8 @@ export type DrinkBarSyncMessage =
       pitchScale?: number;
       /** dance_jingle: planned dance length (whole routines). */
       danceDurationMs?: number;
+      /** dance_jingle: the dance's start time (picks its music variant). */
+      danceStartedAt?: number;
       timestamp: number;
     }
   | {

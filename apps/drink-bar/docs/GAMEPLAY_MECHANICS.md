@@ -80,7 +80,7 @@ Hệ thống tính toán số lượng đơn đang chờ của những người 
 | **SUPER** | 20+ | Như LARGE |
 
 Mỗi quà trên bảng DANCE có điệu nhảy riêng (`shared/danceCatalog.ts`); quà khác chọn một điệu cùng nhóm giá.
-Hạng được tính theo **tổng xu của cả combo** (xem 3.2), không theo từng nhịp.
+Hạng được tính theo **tổng xu của cả combo** (xem 3.2), không theo từng nhịp. Riêng combo quà rẻ hơn `GIFT_COMBO_REWARD_MIN_UNIT_COINS` (10 xu/quà) chỉ tính bằng giá 1 quà: spam Rose không lên Giờ Vàng / Chủ Quán.
 
 ### 3.2. Combo Quà (`GIFT_COMBO_RULES`)
 - Server gửi `game:gift` cho **từng nhịp** combo (`coins` = số xu tăng thêm, kèm `streakCount`, `isComboFinal`).
@@ -88,7 +88,7 @@ Hạng được tính theo **tổng xu của cả combo** (xem 3.2), không theo
   nhịp đầu kích nhảy / cảm ơn / bù kho như một quà; các nhịp sau chỉ cộng số lượng, tổng xu, bảng VIP và nâng hạng ly nếu tổng xu lên hạng.
 - Đợt kết thúc khi nhận `isComboFinal` hoặc 3s không có nhịp mới; combo từ `SUMMARY_MIN_COUNT` (5) quà được đọc tổng kết ("Cảm ơn Lan đã tặng 30 Rose!").
 - Bộ đếm combo hiển thị trên thẻ thông báo quà của lớp phủ quà (xem 3.2.1).
-- **Trần hàng nhảy chờ**: tối đa `MAX_PENDING_DANCES` (3) điệu chờ; quà vượt trần chỉ được ếch cổ vũ + lời cảm ơn (`gift_thanks`), không dừng thêm việc pha.
+- **Trần hàng nhảy chờ**: tối đa `MAX_PENDING_DANCES` (1) điệu chờ; quà vượt trần chỉ được ếch cổ vũ + lời cảm ơn (`gift_thanks`), không dừng thêm việc pha.
 
 #### 3.2.1. Lớp phủ quà (`GiftOverlayLayer`, `GIFT_OVERLAY_RULES`)
 - **Thẻ thông báo**: avatar thật, tên người tặng, icon + tên quà, số lượng. Nằm giữa bảng MENU và DANCE, ngay dưới thanh pha chế (y = 92); bong bóng lời thoại phía trên tạm ẩn khi có thẻ.
@@ -118,7 +118,18 @@ Kích một lần cho mỗi mốc mà tổng xu của một đợt quà đạt t
 
 ### 3.5. Tạm Dừng Pha Chế Khi Nhảy (Dance Pausing)
 - Trong lúc nhảy, tiến trình pha dừng lại. Mỗi điệu dài đúng một bài (`getDanceRoutineMs`, trần `DANCE_MAX_DURATION_MS` = 12s).
-- Quà đến khi đang nhảy được xếp vào `pendingDances` (tối đa 3, xem 3.2) và nhảy sau khi lời cảm ơn trước đọc xong.
+- Quà đến khi đang nhảy được xếp vào `pendingDances` (tối đa 1, xem 3.2) và nhảy sau khi lời cảm ơn trước đọc xong.
+
+### 3.5.1. Biến Thể Điệu Nhảy (`shared/danceVariant.ts`)
+- Mỗi lần nhảy có một biến thể riêng, nên cùng một món quà không lặp lại y hệt màn trước.
+- Biến thể được chọn từ `danceStartedAt` + điệu (`resolveDanceVariant`). Vì vậy OBS và bản preview của admin luôn ra cùng biến thể, không cần đồng bộ thêm trạng thái.
+- Một biến thể gồm:
+  - Lật gương trái/phải toàn bộ vũ đạo (tỉ lệ 50%). Bắn Tim không lật, vì cung đã tự quay về phía mục tiêu.
+  - Bảng màu đèn/hạt/vòng sàn: 4 kiểu đổi sắc độ × thứ tự màu của `accentColors`.
+  - Tốc độ đèn quét: ×0.8, ×1 hoặc ×1.25.
+  - Nhạc synth đổi tông: 0, ±2 hoặc ±3 nửa cung.
+  - Trống fill (snare roll / tom run / clap stutter) ở phách cuối mỗi 2 hoặc 4 ô nhịp. Có thể thêm lớp shaker 1/16.
+- Không đổi: BPM, số đếm và mốc cue (`DANCE_CUES`). Vì vậy vũ đạo, SFX và nhạc vẫn khớp nhịp.
 
 ### 3.6. Cảm Ơn Follow & Share (`SOCIAL_THANKS_RULES`)
 - Follow/Share mở topping miễn phí cho người đó, đồng thời hiện ngay câu cảm ơn trên bong bóng lời thoại (trừ khi đang nhảy) + ếch cổ vũ + chùm tim.

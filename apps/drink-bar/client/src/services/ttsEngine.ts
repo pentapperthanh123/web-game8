@@ -32,7 +32,6 @@ import {
   formatTtsSleepyMessage,
   formatTtsStartBrewMessage,
   formatTtsSwitchFlavorMessage,
-  formatTtsTop1ThroneChangedMessage,
   formatTtsTurboMessage,
   formatTtsWakeUpMessage,
   getMessages,
@@ -946,28 +945,6 @@ class DrinkBarTtsEngine {
       slotKind: 'donate',
       text: formatTtsGiftThanksMessage(nickname, language, giftName, count),
       language,
-      preemptCurrent: false,
-    });
-  }
-
-  public enqueueTop1ThroneChanged(
-    nickname: string,
-    language: Language = this.language,
-    onSpeechDone?: () => void
-  ): void {
-    if (!this.enabled) {
-      onSpeechDone?.();
-      return;
-    }
-    this.isBaristaDozing = false;
-    this.interruptIdle();
-    const text = formatTtsTop1ThroneChangedMessage(nickname, language);
-    this.enqueue({
-      priority: PRIORITY_DONATE,
-      slotKind: 'donate',
-      text,
-      language,
-      onDone: onSpeechDone,
       preemptCurrent: false,
     });
   }

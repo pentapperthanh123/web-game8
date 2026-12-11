@@ -24,7 +24,7 @@ Attribution line for the stream description:
 
 > Music: "Jingle Bells", "Up on a Housetop", "Deck the Halls B", "Dance of the Sugar Plum Fairy",
 > "Angels We Have Heard", "Bossa Antigua", "Carefree", "Easy Lemon", "Lobby Time", "Local Forecast - Elevator",
-> "Hep Cats", "Wallpaper", "Fluffing a Duck", "Monkeys Spinning Monkeys" — Kevin MacLeod
+> "Hep Cats", "Wallpaper", "Fluffing a Duck", "Monkeys Spinning Monkeys", "Kick Shock", "Pinball Spring 160" — Kevin MacLeod
 > (incompetech.com), licensed under CC BY 4.0
 
 # Cute K-pop background music (Pixabay)
@@ -46,20 +46,19 @@ Each file was loudness-normalized to about -17 LUFS to match the other tracks.
 
 # Dance music
 
-Every barista dance has its own built-in synth track (original melodies in `shared/soundEngine.ts`), so nothing
-here needs a license. To use a different song for a dance, save it as `dance-<style>.mp3` in this folder and
-reload the stage; it then plays instead of the synth track (looped or cut to the dance length). Remove the file
-to go back to the synth track. Only add songs you have the rights to stream: well-known TikTok hits are
-copyrighted and can get the live muted.
+All 6 active dances bundle royalty-free, non-Content-ID cuts in `apps/drink-bar/shared/audio/dance-<style>.mp3`
+(loudness-normalized to ~-15.7 LUFS and cut to start on a strong downbeat). The built-in synth tracks in
+`shared/soundEngine.ts` remain as fallback if a file is missing; highlight SFX in `shared/danceSfxSynth.ts`
+still layer lightly on top of the music.
 
-| File name | Dance (gift) | TikTok trend the moves follow |
-|---|---|---|
-| dance-heart_sway.mp3 | Bắn Tim (Rose) | "Cupid" challenge: heart, broken heart, bow and arrow, finger hearts |
-| dance-hay_hay.mp3 | Hây Hây (TikTok) | "Pikki Pikki" baseball cheer: thumbs pumping, wiper, clap |
-| dance-lang_la.mp3 | Làng Lá (GG) | Naruto "Silhouette" hand-sign challenge: signs, ninja run, clone seal |
-| dance-apt.mp3 | Chồng Tay APT (Ice Cream Cone) | "APT." hand-stack game: hands stacking floor by floor, head shake, cross |
-| dance-cuoi_ngua.mp3 | Cưỡi Ngựa (Finger Heart) | "Gangnam Style" horse dance: reins gallop, lasso, sunglasses |
-| dance-super_spin.mp3 | Vũ Đạo Idol (Drip Brewing) | YOASOBI "Idol": star wink V-sign, wotagei light sticks, spin; Act 2 aegyo set |
+| File | Dance (gift) | Track | Artist | License | Source |
+|---|---|---|---|---|---|
+| `shared/audio/dance-heart_sway.mp3` | Bắn Tim (Rose) | Synesthesia (140 BPM) | Bobjt | CC0 (Public Domain) | <https://opengameart.org/content/synesthesia> |
+| `shared/audio/dance-hay_hay.mp3` | Cổ Động Vui (TikTok) | Cheerleader's Manual (128 BPM) | statusq | CC0 (Public Domain) | <https://archive.org/details/freepd> |
+| `shared/audio/dance-lang_la.mp3` | Ảo Thuật Ninja (GG) | Kick Shock (138 BPM) | Kevin MacLeod | CC BY 4.0 | <https://incompetech.com/music/royalty-free/music.html> |
+| `shared/audio/dance-apt.mp3` | Tháp Tay Funky (Ice Cream Cone) | Wednesday Night [Funk Fusion] (140 BPM) | Pro Sensory | CC0 (Public Domain) | <https://opengameart.org/content/wednesday-night-funk-fusion> |
+| `shared/audio/dance-cuoi_ngua.mp3` | Vũ Điệu Cao Bồi (Finger Heart) | Espelhar - LOUD Melodic EDM (140 BPM) | fupi | CC0 (Public Domain) | <https://opengameart.org/content/espelhar-loud-melodic-edm> |
+| `shared/audio/dance-super_spin.mp3` | Ngôi Sao Sân Khấu (Drip Brewing) | Pinball Spring 160 (160 BPM) | Kevin MacLeod | CC BY 4.0 | <https://incompetech.com/music/royalty-free/music.html> |
 
 Parked dances (code kept, not on the board): `dance-meo_meo.mp3`, `dance-rua_tay.mp3`, `dance-groove_wave.mp3`,
 `dance-chat_thit.mp3`, `dance-tinh_tang.mp3`, `dance-party_hype.mp3`.
@@ -67,10 +66,11 @@ Parked dances (code kept, not on the board): `dance-meo_meo.mp3`, `dance-rua_tay
 The original songs of these trends are copyrighted and Content ID registered; so are "soundalike" covers
 (for example the many "Blue Bird" / "Idol" instrumentals). Do not use them on the live.
 
-## Suggested replacements (Pixabay, not downloaded)
+## Optional alternative replacements (Pixabay, not downloaded)
 
 Free under the Pixabay Content License and not "Content ID Registered" (checked 2026-12-02). Download the mp3
-by hand, cut it to the dance length if you want, save it under the file name above, and add a row to this file.
+by hand if you ever want to swap a track, cut it to the dance length, save it under `shared/audio/dance-<style>.mp3`,
+re-measure `bpm` / `musicStartSec` / `loopEndSec` with `scripts/analyze-audio.py`, and update this file.
 Recheck the Content ID label on the page before using a track: authors can change it.
 
 | File name | Title | Artist | Pixabay page |
@@ -81,9 +81,6 @@ Recheck the Content ID label on the page before using a track: authors can chang
 | dance-apt.mp3 | Energetic Pop Punk Grunge Instrumental | NickPanek | <https://pixabay.com/music/punk-energetic-pop-punk-grunge-instrumental-306563/> |
 | dance-cuoi_ngua.mp3 | Bingle Bingle – Korean Club Music | kontraa | <https://pixabay.com/music/pop-bingle-bingle-korean-club-music-423884/> |
 | dance-super_spin.mp3 | Anime intro – Lets get started | TheBoysBeats | <https://pixabay.com/music/pop-anime-intro-lets-get-started-happy-290534/> |
-
-A replacement song does not follow the dance's synth cues (squeaks, "APT!" chimes, gallop hits), so the
-built-in synth tracks keep the moves and sounds best in sync.
 
 # Character sound effects
 
@@ -99,7 +96,7 @@ name (mp3); if you do, add its source and license here.
 `node apps/drink-bar/scripts/render-stingers.mjs`, then re-measure `hitMs` / `durationMs` with
 `PYTHONUTF8=1 python -I apps/drink-bar/scripts/analyze-audio.py --stingers` and update `shared/giftStingers.ts`.
 
-`shared/audio/dance-super_spin.mp3` ships the original Pixabay track above (more energy on stream).
-`scripts/render-dance-idol.mjs` keeps an in-house alternative (160 BPM, 48 beats = 18 s, section A for the idol act,
-kawaii section B for the aegyo act). Running it OVERWRITES the shipped track; if you switch, also set the
-`super_spin` catalog entry back to `loopEndSec: 18`, `musicGain: 1` and drop `musicStartSec`.
+`scripts/render-dance-idol.mjs` keeps an in-house synth alternative for `super_spin` (160 BPM, 48 beats = 18 s,
+section A for the idol act, kawaii section B for the aegyo act). Running it OVERWRITES `shared/audio/dance-super_spin.mp3`;
+if you switch back to it, set `super_spin` in `shared/danceCatalog.ts` to `routineBeats: 48`, `musicStartSec: 0`,
+`loopStartSec: 0`, `loopEndSec: 18`, and `musicGain: 1`.

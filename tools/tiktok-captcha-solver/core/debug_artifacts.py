@@ -15,6 +15,8 @@ from core.types import CaptchaSnapshot, SolvePlan
 PLAN_COLOR = (0, 0, 255)
 CONFIRM_COLOR = (255, 0, 255)
 MARKER_RADIUS_PX = 7
+DRAG_START_COLOR = (0, 0, 255)  # red cross where the mouse presses the slider thumb
+DRAG_START_MARKER_PX = 18
 LINE_THICKNESS = 2
 ARROW_TIP_LENGTH = 0.15
 LABEL_FONT_SCALE = 0.5
@@ -36,6 +38,7 @@ def draw_plan(snapshot: CaptchaSnapshot, plan: SolvePlan | None) -> np.ndarray:
         start = _to_int_point(plan.drag.start)
         end = _to_int_point((plan.drag.start[0] + plan.drag.distance, plan.drag.start[1]))
         cv2.arrowedLine(annotated, start, end, PLAN_COLOR, LINE_THICKNESS, tipLength=ARROW_TIP_LENGTH)
+        cv2.drawMarker(annotated, start, DRAG_START_COLOR, cv2.MARKER_CROSS, DRAG_START_MARKER_PX, LINE_THICKNESS)
     for order, click in enumerate(plan.clicks, start=1):
         center = _to_int_point(click)
         cv2.circle(annotated, center, MARKER_RADIUS_PX, PLAN_COLOR, LINE_THICKNESS)

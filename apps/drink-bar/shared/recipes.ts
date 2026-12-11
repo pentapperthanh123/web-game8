@@ -180,6 +180,8 @@ export interface DrinkRecipe {
    * poured on top, whisked into one even colour, and the ice goes in last (MILK_FIRST_WHISK_BREW_PHASES).
    */
   milkFirstWhisk?: boolean;
+  /** True for secret/specialty chat-ordered drinks that keep the 6-slot visual MENU board unchanged. */
+  hiddenFromMenu?: boolean;
   keywords: readonly string[];
 }
 
@@ -548,12 +550,6 @@ export const RECIPE_LIST: readonly DrinkRecipe[] = [
       'tra sua tran chau',
       'trà sữa truyền thống',
       'tra sua truyen thong',
-      'trà sữa thái đỏ',
-      'tra sua thai do',
-      'trà thái đỏ',
-      'tra thai do',
-      'ts thái đỏ',
-      'ts thai do',
       'trà sữa latte',
       'tra sua latte',
       'hồng trà sữa',
@@ -659,6 +655,50 @@ export const RECIPE_LIST: readonly DrinkRecipe[] = [
       'thaixanh',
       'tstx',
       'thai green',
+    ],
+  },
+  {
+    id: 'thai_red_tea',
+    category: 'milktea',
+    recipeType: 'milktea_boba',
+    hiddenFromMenu: true,
+    icon: '🧡',
+    nameEn: 'Thai Red Tea',
+    nameVi: 'Trà Sữa Thái Đỏ',
+    shortNameEn: 'Thai Red',
+    shortNameVi: 'Trà sữa thái đỏ',
+    menuCommand: 'thái đỏ',
+    botKeyword: 'thái đỏ',
+    baseColor: '#E56D3B',
+    secondaryColor: '#FFF4EA',
+    accentColor: '#C44D1E',
+    layers: {
+      bottomColor: '#E56D3B',
+      foamColor: '#FFF6ED',
+      prepLiquidColor: '#E56D3B',
+      prepFoamColor: '#FFF6ED',
+    },
+    toolType: 'shaker',
+    fruitType: 'peach',
+    hasBoba: true,
+    hasCreamCap: true,
+    usesShaker: true,
+    keywords: [
+      'trà sữa thái đỏ',
+      'tra sua thai do',
+      'trà sữa đỏ',
+      'tra sua do',
+      'trà thái đỏ',
+      'tra thai do',
+      'ts thái đỏ',
+      'ts thai do',
+      'ts đỏ',
+      'ts do',
+      'thái đỏ',
+      'thai do',
+      'thaido',
+      'tstd',
+      'thai red',
     ],
   },
   {
@@ -1901,7 +1941,9 @@ export const RECIPE_MAP: Record<RecipeId, DrinkRecipe> = RECIPE_LIST.reduce(
 );
 
 /** Active customer-facing menu (36 drinks: 6 categories × 6) */
-export const MENU_RECIPE_LIST: readonly DrinkRecipe[] = RECIPE_LIST;
+export const MENU_RECIPE_LIST: readonly DrinkRecipe[] = RECIPE_LIST.filter(
+  (recipe) => !recipe.hiddenFromMenu
+);
 
 export function getRecipesByCategory(category: DrinkCategoryId): readonly DrinkRecipe[] {
   return MENU_RECIPE_LIST.filter((recipe) => recipe.category === category);

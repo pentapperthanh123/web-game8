@@ -4,7 +4,8 @@ import { FROG_MASCOT, GAMEPLAY_LIMITS, STAGE_METRICS } from '@shared/config';
 import { DEFAULT_DRINK_BAR_THEME_ID, getDrinkBarTheme } from '@shared/themes';
 import { sharedTtsPlayer } from '@shared/ttsPlayer';
 import { sharedSoundEngine } from '@shared/soundEngine';
-import { getUserBatchCupsCount, normalizeUserId } from '@shared/queue';
+import { getUserBatchCupsCount, normalizeUserId, resolveEffectiveThemeId } from '@shared/queue';
+import { consumePendingBirdChirp, getWindowNatureAudioState } from './drawThemeDecor';
 import {
   DRINK_CATEGORIES,
   drinkUsesShaker,
@@ -377,6 +378,7 @@ export class DrinkBarCanvasLoop {
     danceStyle: null,
     danceBeatPulse: 0,
     danceBeatPhase: 0,
+    danceAccentColor: '',
     areMascotShadesOn: false,
     manekiExcitedProgress: 0,
     hasQueuedGuests: false,
@@ -738,6 +740,7 @@ export class DrinkBarCanvasLoop {
     this.equipmentState.danceStyle = isDancing ? state.danceStyle : null;
     this.equipmentState.danceBeatPulse = isDancing ? danceMotion.beatPulse : 0;
     this.equipmentState.danceBeatPhase = isDancing ? danceMotion.beatPhase : 0;
+    this.equipmentState.danceAccentColor = danceMotion.accentColors[0] ?? '';
     this.equipmentState.areMascotShadesOn = isDancing && danceMotion.face === 'shades';
     const excitedRemainingMs = Math.max(0, state.manekiExcitedUntil - nowEpoch);
     const isPettingNeko = currentIdlePhase === 'PET_NEKO';
@@ -763,7 +766,8 @@ export class DrinkBarCanvasLoop {
     this.equipmentState.frogCupidHit = resolveFrogCupidHit(nowEpoch);
     this.equipmentState.catCupidHitT = resolveCatCupidHitT(nowEpoch);
     this.equipmentState.isMishapActive = this.baristaFx.mishapKind !== null;
-    this.equipmentState.themeId = state.config.themeId ?? DEFAULT_DRINK_BAR_THEME_ID;
+    const effectiveThemeId = resolveEffectiveThemeId(state, nowEpoch);
+    this.equipmentState.themeId = effectiveThemeId;
     this.equipmentState.activeMenuCategory = state.activeMenuCategory ?? DRINK_CATEGORIES[0].id;
     this.equipmentState.activeBulletinPair =
       state.activeBulletinAlert && state.activeBulletinAlert.expiresAt > nowEpoch
@@ -983,9 +987,6 @@ export class DrinkBarCanvasLoop {
   ): void {
     // Guard transform matrix every frame so no sub-renderer can leak a translation across frames
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    // Sync Rain ASMR with current window weather cycle
-    sharedSoundEngine.setRainAsmrActive(resolveCurrentWeatherKind(this.elapsedSec) === 'rain');
-
     // Layer 1: Airy café wall, 2-tier pastel shelves, pendant lamps (drawn on backdrop canvas behind wall boards when split)
     const backdropCtx = this.backdropCanvas?.getContext('2d') ?? null;
     if (backdropCtx) {
@@ -994,6 +995,15 @@ export class DrinkBarCanvasLoop {
       ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     } else {
       drawBarBackdrop(ctx, this.elapsedSec, this.equipmentState, this.lastStepDtSec, true);
+    }
+    // Sync Rain ASMR, window wind breeze, and bird chirps with current window weather/nature state
+    const natureAudio = getWindowNatureAudioState();
+    sharedSoundEngine.setRainAsmrActive(
+      resolveCurrentWeatherKind(this.elapsedSec) === 'rain' || natureAudio.isShowerActive
+    );
+    sharedSoundEngine.setWindowWindActive(natureAudio.isWindActive);
+    if (consumePendingBirdChirp()) {
+      sharedSoundEngine.playWindowBirdChirp();
     }
     const shake = resolveGiftShakeOffset(state.lastGiftEvent, nowEpoch);
     if (shake.dx !== 0 || shake.dy !== 0) {
@@ -1054,7 +1064,7 @@ export class DrinkBarCanvasLoop {
       state.config.language,
       this.elapsedSec,
       isDancing,
-      getDrinkBarTheme(state.config.themeId ?? DEFAULT_DRINK_BAR_THEME_ID).slots.cupDecor
+      getDrinkBarTheme(resolveEffectiveThemeId(state, nowEpoch)).slots.cupDecor
     );
 
     // The top speech banner shares its slot with the gift alert cards: it steps aside while a card shows
@@ -1289,7 +1299,7 @@ export class DrinkBarCanvasLoop {
     if (dance.style === 'hay_hay') {
       // Confetti pops out of the raised fist(s) on every punch beat
       if (!isNewBeat) return;
-      const colors = DANCE_CATALOG_MAP.hay_hay.accentColors;
+      const colors = dance.accentColors;
       const isLeftHigher = dance.leftHandY < dance.rightHandY;
       const fistX = isLeftHigher ? dance.leftHandX : dance.rightHandX;
       const fistY = Math.min(dance.leftHandY, dance.rightHandY);
@@ -1312,7 +1322,7 @@ export class DrinkBarCanvasLoop {
     if (dance.style !== 'party_hype') {
       // Newer dances: a small beat burst from both hands in the dance's own colors
       if (!isNewBeat) return;
-      const colors = DANCE_CATALOG_MAP[dance.style].accentColors;
+      const colors = dance.accentColors;
       const kind = dance.style === 'meo_meo' || dance.style === 'tinh_tang' ? 'heart' : dance.style === 'rua_tay' ? 'sparkle' : 'star';
       for (let i = 0; i < 3; i += 1) {
         const fromLeft = i % 2 === 0;
@@ -1365,7 +1375,7 @@ export class DrinkBarCanvasLoop {
 
   private emitUniversalBeatNotesAndFinale(dance: DanceMotion, cx: number): void {
     const entry = DANCE_CATALOG_MAP[dance.style];
-    const colors = entry.accentColors;
+    const colors = dance.accentColors;
 
     if (dance.beatIndex % DANCE_BEATS_PER_COUNT === 0) {
       const side = (Math.floor(dance.beatIndex / DANCE_BEATS_PER_COUNT) % 2 === 0 ? -1 : 1);

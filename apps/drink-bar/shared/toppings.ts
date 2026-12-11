@@ -553,6 +553,7 @@ const RECIPE_PIPELINE_MAP: Record<RecipeId, RecipePipelineType> = {
   cacao: 'cacao',
   coconut_coffee: 'coffee',
   thai_tea: 'milktea_boba',
+  thai_red_tea: 'milktea_boba',
   matcha: 'matcha',
   thai_green_tea: 'milktea_boba',
   taro_milk_tea: 'milktea_boba',

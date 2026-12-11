@@ -14,7 +14,7 @@ import { getDrinkBarTheme } from '@shared/themes';
 import type { DrinkOrder, FinishedDrink, Language, RecipeId } from '@shared/types';
 import { MiniDrinkSvg } from './MiniDrinkSvg';
 import type { CelebratingGuestState, GuestLaneIndex } from '../store/drinkBarStore';
-import { useDrinkBarStore } from '../store/drinkBarStore';
+import { selectActiveThemeId, useDrinkBarStore } from '../store/drinkBarStore';
 import { useAvatarSrc } from './useAvatarSrc';
 import {
   CUPID_TARGET_RULES,
@@ -1211,7 +1211,7 @@ const EmptyLobbyCard: React.FC<{ language: Language; ordersPaused: boolean }> = 
   language,
   ordersPaused,
 }) => {
-  const themeId = useDrinkBarStore((s) => s.config.themeId);
+  const themeId = useDrinkBarStore(selectActiveThemeId);
   const activeMenuCategory = useDrinkBarStore((s) => s.activeMenuCategory);
   const theme = getDrinkBarTheme(themeId);
   const msg = getMessages(language);
@@ -1402,7 +1402,7 @@ const EmptyLobbyCard: React.FC<{ language: Language; ordersPaused: boolean }> = 
 
 /** Compact 1-line order syntax reminder docked cleanly at the bottom edge when customers are queuing. */
 const CompactQueuedSyntaxReminder: React.FC<{ language: Language }> = React.memo(({ language }) => {
-  const themeId = useDrinkBarStore((s) => s.config.themeId);
+  const themeId = useDrinkBarStore(selectActiveThemeId);
   const theme = getDrinkBarTheme(themeId);
   const msg = getMessages(language);
 

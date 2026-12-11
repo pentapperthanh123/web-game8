@@ -53,14 +53,6 @@ const STATIC_DEFAULT_SLIDES: readonly BulletinPair[] = [
     vi: '🧋 Khách quen của quán luôn được mở khóa full topping miễn phí cho từng ly!',
     en: 'Regular guests unlock full free toppings on every cup they order!',
   },
-  {
-    vi: '👑 Chủ Quán Danh Dự: Đổi tên quán, khao topping & pha nhanh +25%!',
-    en: 'Honorary Owner: Your name on the sign, free toppings & +25% speed!',
-  },
-  {
-    vi: '✨ Giờ Vàng & Tiệc Quán: Pháo hoa rực rỡ, nâng cấp ly phát sáng cho cả nhà!',
-    en: 'Golden Hour & Shop Party: Fireworks & glowing cup upgrades for everyone!',
-  },
 ];
 
 export const COUNTER_BULLETIN_PAUSED_PAIR: BulletinPair = {
@@ -103,8 +95,6 @@ export function getDefaultBulletinSlides(activeMenuCategory: DrinkCategoryId): r
   return [
     STATIC_DEFAULT_SLIDES[0],
     STATIC_DEFAULT_SLIDES[1],
-    STATIC_DEFAULT_SLIDES[2],
-    STATIC_DEFAULT_SLIDES[3],
     buildMenuCategoryBulletinPair(activeMenuCategory),
   ];
 }

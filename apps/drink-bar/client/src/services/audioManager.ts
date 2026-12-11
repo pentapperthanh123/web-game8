@@ -89,9 +89,10 @@ class DrinkBarAudioManager {
     tier?: GiftTier,
     danceStyle?: DanceStyle,
     pitchScale = 1,
-    danceDurationMs?: number
+    danceDurationMs?: number,
+    danceStartedAt?: number
   ): void {
-    const playedLocally = soundEngine.play(kind, tier, danceStyle, pitchScale, danceDurationMs);
+    const playedLocally = soundEngine.play(kind, tier, danceStyle, pitchScale, danceDurationMs, danceStartedAt);
     if (playedLocally) return;
 
     // If running inside Live Preview iframe (?mirror=1) while browser blocks iframe AudioContext,
@@ -103,6 +104,7 @@ class DrinkBarAudioManager {
       danceStyle,
       pitchScale,
       danceDurationMs,
+      danceStartedAt,
       timestamp: Date.now(),
     });
   }

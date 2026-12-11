@@ -89,6 +89,7 @@ const RECIPE_CREAM_SPECS: Partial<Readonly<Record<RecipeId, RecipeCreamSpec>>> =
   bac_xiu: { ingredient: 'fresh_milk', style: 'pour' },
   cacao: { ingredient: 'whipped_cream', style: 'swirl' },
   thai_tea: { ingredient: 'cheese_foam', style: 'pour' },
+  thai_red_tea: { ingredient: 'cheese_foam', style: 'pour' },
   thai_green_tea: { ingredient: 'cheese_foam', style: 'pour' },
   taro_milk_tea: { ingredient: 'cheese_foam', style: 'pour' },
   brown_sugar_milk: { ingredient: 'cheese_foam', style: 'pour' },

@@ -2,6 +2,7 @@ import { LANG_LA_DANCE } from '@shared/config';
 import { resolveCachedAvatarImage } from './avatarImageCache';
 import { drinkParticles } from './particlePool';
 import { DANCE_CATALOG, DANCE_CUES, getDanceRoutineMs } from '@shared/danceCatalog';
+import { resolveDanceVariant } from '@shared/danceVariant';
 import { sharedSoundEngine } from '@shared/soundEngine';
 import type { TtsSubtitleFrame } from '@shared/tts/baristaTtsPlayer';
 import { DREAM_BUBBLE_TIMING, DRINK_BAR_PALETTE, GAMEPLAY_LIMITS, STAGE_METRICS } from '@shared/config';
@@ -870,10 +871,11 @@ export function resolveTargetBaristaX(
       );
       return t < 0.4 ? 408 : 290;
     }
-    if (recipe.id === 'thai_tea') return 196;
-    if (recipe.id === 'thai_green_tea') return 252;
+    if (recipe.id === 'thai_tea') return BAR_STATION_COORDS.TEA_URN_1_SPIGOT_X + 8;
+    if (recipe.id === 'thai_green_tea') return BAR_STATION_COORDS.TEA_URN_2_SPIGOT_X + 8;
+    if (recipe.id === 'thai_red_tea') return BAR_STATION_COORDS.TEA_URN_3_SPIGOT_X + 8;
     if (recipe.id === 'strawberry_milk_tea') {
-      return drink.progress < 13.76 ? 196 : 346;
+      return drink.progress < 13.76 ? BAR_STATION_COORDS.TEA_URN_1_SPIGOT_X + 8 : 346;
     }
     if (recipe.id === 'taro_milk_tea') {
       return drink.progress < TEA_URN_DISPENSE_END_PROGRESS ? 408 : 418;
@@ -886,7 +888,7 @@ export function resolveTargetBaristaX(
       return 148;
     }
     if (pipeline === 'fruit_tea') {
-      if (drink.progress < TEA_URN_DISPENSE_END_PROGRESS) return 302;
+      if (drink.progress < TEA_URN_DISPENSE_END_PROGRESS) return BAR_STATION_COORDS.TEA_URN_4_SPIGOT_X;
       return SYRUP_BOTTLE_POSITIONS[recipe.syrupSlot ?? 2].standX;
     }
     // Cà phê sữa: the machine extracts on its own while the barista pours condensed milk into the cup
@@ -1107,6 +1109,9 @@ const DANCE_NOTE_COLORS: readonly string[] = ['#F0788C', '#F7C95B', '#7FC8D9', '
 
 // Reusable mutable dance & joint-clamp buffers (zero per-frame allocations at 30 FPS)
 const reusableDanceMotion: DanceMotion = {
+  isMirrored: false,
+  accentColors: DANCE_CATALOG[0].accentColors,
+  fxSpeedScale: 1,
   isDancing: false,
   style: 'heart_sway',
   blend: 0,
@@ -1729,6 +1734,39 @@ const HEART_ARCH = {
   CP2_DY: -80,
 } as const;
 
+/**
+ * Mirrors this frame's dance targets around the barista's center (dance variant): hands, elbows, hand shapes,
+ * pops, sway, tilts, kicks and peeks swap sides. Done on the targets, so the joint smoothing stays continuous.
+ */
+function mirrorDanceTargets(motion: DanceMotion): void {
+  const t = reusableTargetMotion;
+  const leftX = t.leftHandX;
+  const leftY = t.leftHandY;
+  t.leftHandX = 2 * BARISTA_CENTER_X - t.rightHandX;
+  t.leftHandY = t.rightHandY;
+  t.rightHandX = 2 * BARISTA_CENTER_X - leftX;
+  t.rightHandY = leftY;
+  const leftBiasX = t.leftElbowBiasX;
+  const leftBiasY = t.leftElbowBiasY;
+  t.leftElbowBiasX = -t.rightElbowBiasX;
+  t.leftElbowBiasY = t.rightElbowBiasY;
+  t.rightElbowBiasX = -leftBiasX;
+  t.rightElbowBiasY = leftBiasY;
+  t.swayX = -t.swayX;
+  t.headTiltRad = -t.headTiltRad;
+  t.hipShakeX = -t.hipShakeX;
+  t.hipTiltRad = -t.hipTiltRad;
+  t.legBeatOffset = -t.legBeatOffset;
+  t.peekDir = -t.peekDir;
+  t.bodyLeanRad = -t.bodyLeanRad;
+  const leftShape = motion.leftHandShape;
+  motion.leftHandShape = motion.rightHandShape;
+  motion.rightHandShape = leftShape;
+  const leftPop = motion.leftHandPop;
+  motion.leftHandPop = motion.rightHandPop;
+  motion.rightHandPop = leftPop;
+}
+
 export function stepDanceKinematics(
   isDancing: boolean,
   danceStyle: DanceStyle,
@@ -1752,6 +1790,10 @@ export function stepDanceKinematics(
   motion.ninjaCloneSeal = 0;
   motion.ninjaPoof = 0;
   motion.ninjaPhase3Sec = 0;
+  const variant = resolveDanceVariant(danceStyle, isDancing ? danceStartedAt : 0);
+  motion.isMirrored = variant.isMirrored;
+  motion.accentColors = variant.accentColors;
+  motion.fxSpeedScale = variant.fxSpeedScale;
 
   if (!isDancing) {
     motion.isDancing = false;
@@ -1827,6 +1869,7 @@ export function stepDanceKinematics(
   } else {
     populatePatternDanceTargets(danceStyle, clock, amp);
   }
+  if (variant.isMirrored) mirrorDanceTargets(motion);
 
   // Clamp wrist targets strictly within anatomical shoulder reach & counter boundary
   const isTurnScaled =
@@ -6266,6 +6309,12 @@ function drawOatsideMilkPourPrep(
   drawHandCircle(ctx, milkHand.x, milkHand.y);
 }
 
+const MILK_TEA_URN_SPIGOT_X: Readonly<Partial<Record<RecipeId, number>>> = {
+  thai_tea: BAR_STATION_COORDS.TEA_URN_1_SPIGOT_X,
+  thai_green_tea: BAR_STATION_COORDS.TEA_URN_2_SPIGOT_X,
+  thai_red_tea: BAR_STATION_COORDS.TEA_URN_3_SPIGOT_X,
+};
+
 function drawStep1DispenseAction(
   ctx: CanvasRenderingContext2D,
   drink: ActiveDrink,
@@ -6408,7 +6457,7 @@ function drawStep1DispenseAction(
         const armEndSmL = drawCartoonArm(ctx, leftShoulderX, leftShoulderY, jugX - 18, jugBottomY - 16, -1);
         drawHandCircle(ctx, armEndSmL.x, armEndSmL.y);
 
-        const armEndSmR = drawCartoonArm(ctx, rightShoulderX, rightShoulderY, jugX + 6, 368, 1);
+        const armEndSmR = drawCartoonArm(ctx, rightShoulderX, rightShoulderY, jugX + 6, 370, 1);
         drawHandCircle(ctx, armEndSmR.x, armEndSmR.y);
         return;
       }
@@ -6425,18 +6474,15 @@ function drawStep1DispenseAction(
       return;
     }
 
-    // 4. Traditional Milk Tea (Urn 1: TRÀ SỮA) & Thai Green Tea (Urn 2: THÁI XANH)
-    const isThaiGreen = recipe.id === 'thai_green_tea';
-    const jugX = isThaiGreen
-      ? BAR_STATION_COORDS.TEA_URN_2_SPIGOT_X
-      : BAR_STATION_COORDS.TEA_URN_1_SPIGOT_X;
+    // 4. Traditional Milk Tea (Urn 1: TRÀ SỮA), Thai Green (Urn 2: THÁI XANH), Thai Red (Urn 3: THÁI ĐỎ)
+    const jugX = MILK_TEA_URN_SPIGOT_X[recipe.id] ?? BAR_STATION_COORDS.TEA_URN_1_SPIGOT_X;
     const jugBottomY = 444;
     drawGraduatedMeasuringCup(ctx, jugX, jugBottomY, recipe.baseColor, fillLevel);
     const armEnd34 = drawCartoonArm(ctx, leftShoulderX, leftShoulderY, jugX - 18, jugBottomY - 16, -1);
     drawHandCircle(ctx, armEnd34.x, armEnd34.y);
 
-    const leverX = jugX + 6;
-    const leverY = 368;
+    const leverX = jugX + 5;
+    const leverY = 370;
     const armEnd35 = drawCartoonArm(ctx, rightShoulderX, rightShoulderY, leverX, leverY, 1);
     drawHandCircle(ctx, armEnd35.x, armEnd35.y);
     return;
@@ -6444,14 +6490,14 @@ function drawStep1DispenseAction(
 
   if (pipeline === 'fruit_tea') {
     if (drink.progress < TEA_URN_DISPENSE_END_PROGRESS) {
-      const jugX = BAR_STATION_COORDS.TEA_URN_3_SPIGOT_X;
+      const jugX = BAR_STATION_COORDS.TEA_URN_4_SPIGOT_X;
       const jugBottomY = 444;
       drawGraduatedMeasuringCup(ctx, jugX, jugBottomY, '#C98A4B', fillLevel);
       const armEnd36 = drawCartoonArm(ctx, leftShoulderX, leftShoulderY, jugX - 18, jugBottomY - 16, -1);
       drawHandCircle(ctx, armEnd36.x, armEnd36.y);
 
-      const leverX = BAR_STATION_COORDS.TEA_URN_3_SPIGOT_X + 6;
-      const leverY = 368;
+      const leverX = BAR_STATION_COORDS.TEA_URN_4_SPIGOT_X + 5;
+      const leverY = 370;
       const armEnd37 = drawCartoonArm(ctx, rightShoulderX, rightShoulderY, leverX, leverY, 1);
       drawHandCircle(ctx, armEnd37.x, armEnd37.y);
       return;
@@ -8002,7 +8048,7 @@ function drawTikTokDanceMusicNotesAndSparkles(
 }
 
 /** Shout words of the dance bubbles (set from the stage language by the render loop). */
-const danceOverlayText = { hayShout: 'HÂY!', aptShout: 'APT!' };
+const danceOverlayText = { hayShout: 'YEAH!', aptShout: 'FUNK!' };
 
 export function setDanceShoutTexts(hayShout: string, aptShout: string): void {
   danceOverlayText.hayShout = hayShout;

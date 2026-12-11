@@ -521,4 +521,10 @@ export interface DanceMotion {
   ninjaPoof: number;
   /** Seconds since phase 3 started (smoke linger / clone fade-in). */
   ninjaPhase3Sec: number;
+  /** This dance's variant plays the routine left/right mirrored (see shared/danceVariant.ts). */
+  isMirrored: boolean;
+  /** This dance's stage accent colors (variant palette of the catalog colors). */
+  accentColors: readonly string[];
+  /** Speed of the sweeping stage beams for this dance's variant (1 = default). */
+  fxSpeedScale: number;
 }

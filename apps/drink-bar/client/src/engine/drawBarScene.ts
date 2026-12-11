@@ -81,12 +81,28 @@ import {
   stepThemeAmbientParticles,
 } from './themeDecorRegistry';
 import { drawJuicerSplashFx, drawShakerSpeedLines } from './toolFx';
-import { getWindowTimeScene } from './windowTimeState';
+import { getWindowTimeScene, getWindowWeatherMode } from './windowTimeState';
 
 const { WIDTH, HEIGHT, COUNTER_TOP_Y, COUNTER_END_Y } = STAGE_METRICS;
 const COUNTER_SURFACE_HEIGHT = 48;
 const OUTLINE_THICK = 3.0;
 const OUTLINE_MEDIUM = 2.5;
+
+const TEA_URN_LAYOUT = {
+  START_X: 162,
+  Y: 326,
+  WIDTH: 39,
+  HEIGHT: 72,
+  GAP: 3,
+} as const;
+
+function teaUrnX(index: number): number {
+  return TEA_URN_LAYOUT.START_X + index * (TEA_URN_LAYOUT.WIDTH + TEA_URN_LAYOUT.GAP);
+}
+
+function teaUrnSpigotX(index: number): number {
+  return Math.round(teaUrnX(index) + TEA_URN_LAYOUT.WIDTH * 0.5);
+}
 
 // Exported exact station coordinates shared with drawBartender.ts so hands align 1:1 with props
 export const BAR_STATION_COORDS = {
@@ -112,9 +128,10 @@ export const BAR_STATION_COORDS = {
   ESPRESSO_X: 595,
   FROTHER_STAND_X: 666,
   SHELF_Y: 398,
-  TEA_URN_1_SPIGOT_X: 188,
-  TEA_URN_2_SPIGOT_X: 245,
-  TEA_URN_3_SPIGOT_X: 302,
+  TEA_URN_1_SPIGOT_X: teaUrnSpigotX(0),
+  TEA_URN_2_SPIGOT_X: teaUrnSpigotX(1),
+  TEA_URN_3_SPIGOT_X: teaUrnSpigotX(2),
+  TEA_URN_4_SPIGOT_X: teaUrnSpigotX(3),
   SYRUP_1_X: 346,
   SYRUP_2_X: 370,
   SYRUP_3_X: 394,
@@ -126,7 +143,7 @@ export const BAR_STATION_COORDS = {
   CACAO_TIN_Y: 266,
   BROWN_SUGAR_BOTTLE_X: 156,
   FRIDGE_X: 602,
-  FRIDGE_TOP_Y: 376,
+  FRIDGE_TOP_Y: 446,
 } as const;
 
 const FRIDGE_WIDTH = 106;
@@ -233,6 +250,8 @@ export interface BarEquipmentState {
   danceStyle: DanceStyle | null;
   danceBeatPulse: number;
   danceBeatPhase: number;
+  /** First accent color of the running dance's variant palette (arch rim of the newer dances). */
+  danceAccentColor: string;
   /** True while the barista has sunglasses on so frog & maneki-neko match the cool vibe. */
   areMascotShadesOn: boolean;
   manekiExcitedProgress: number;
@@ -296,6 +315,7 @@ const IDLE_EQUIPMENT_STATE: BarEquipmentState = {
   danceStyle: null,
   danceBeatPulse: 0,
   danceBeatPhase: 0,
+  danceAccentColor: '',
   areMascotShadesOn: false,
   manekiExcitedProgress: 0,
   hasQueuedGuests: false,
@@ -408,7 +428,7 @@ function renderBackdropInternal(
     archRimStroke = `rgba(244, 166, 190, ${(0.4 + archBeat * 0.35).toFixed(2)})`;
   } else if (equip.danceStyle) {
     // Newer dances: the arch rim takes the dance's accent color and pulses on the beat
-    archRimStroke = DANCE_CATALOG_MAP[equip.danceStyle].accentColors[0];
+    archRimStroke = equip.danceAccentColor || DANCE_CATALOG_MAP[equip.danceStyle].accentColors[0];
     ctx.globalAlpha = 0.45 + archBeat * 0.4;
   }
   ctx.strokeStyle = archRimStroke;
@@ -470,7 +490,7 @@ function renderBackdropInternal(
   drawThemeWallTop(ctx, slots.wallTop, 222, 282, 276);
 
   // 4. Lower Reachable Bar Equipment Shelf (y: 398, x: 158 -> 562):
-  //    3 Tea Urns (TRÀ SỮA, THÁI XANH, TRÀ NỀN) + 5 Syrup Pump Bottles + Matcha Tin + Oatside Carton + Soda
+  //    4 Tea Urns (TRÀ SỮA, THÁI XANH, THÁI ĐỎ, TRÀ NỀN) + 5 Syrup Pump Bottles + Matcha Tin + Oatside Carton + Soda
   drawBackEquipmentShelf(ctx, 158, BAR_STATION_COORDS.SHELF_Y, 404, theme);
 
   const activeRecipe = equip.activeRecipeId ? RECIPE_MAP[equip.activeRecipeId] : null;
@@ -484,6 +504,7 @@ function renderBackdropInternal(
     (activeRecipe?.id === 'thai_tea' ||
       (activeRecipe?.id === 'strawberry_milk_tea' && equip.stepProgress < 0.52));
   const isDispensingThaiGreenTea = activeRecipe?.id === 'thai_green_tea' && isDispensingReady;
+  const isDispensingThaiRedTea = activeRecipe?.id === 'thai_red_tea' && isDispensingReady;
   const isTeaBaseRecipe = activePipeline === 'fruit_tea';
   const isDispensingTeaBase =
     isTeaBaseRecipe && isDispensingReady && equip.stepProgress < 0.575;
@@ -495,9 +516,26 @@ function renderBackdropInternal(
       (activeRecipe?.id === 'strawberry_milk_tea' && equip.stepProgress >= 0.52));
   const activeSyrupSlot = isSyrupStepReady ? activeRecipe?.syrupSlot ?? null : null;
 
-  drawStainlessTeaUrn(ctx, 162, 320, 'TRÀ SỮA', isDispensingThaiMilkTea, '#D89E68');
-  drawStainlessTeaUrn(ctx, 219, 320, 'THÁI XANH', isDispensingThaiGreenTea, '#6DC698');
-  drawStainlessTeaUrn(ctx, 276, 320, 'TRÀ NỀN', isDispensingTeaBase, '#C98A4B');
+  const teaUrnConfigs: readonly {
+    lines: readonly [string, string];
+    isDispensing: boolean;
+    streamColor: string;
+  }[] = [
+    { lines: ['TRÀ', 'SỮA'], isDispensing: isDispensingThaiMilkTea, streamColor: '#D89E68' },
+    { lines: ['THÁI', 'XANH'], isDispensing: isDispensingThaiGreenTea, streamColor: '#6DC698' },
+    { lines: ['THÁI', 'ĐỎ'], isDispensing: isDispensingThaiRedTea, streamColor: '#E56D3B' },
+    { lines: ['TRÀ', 'NỀN'], isDispensing: isDispensingTeaBase, streamColor: '#C98A4B' },
+  ];
+  teaUrnConfigs.forEach((urn, idx) => {
+    drawStainlessTeaUrn(
+      ctx,
+      teaUrnX(idx),
+      TEA_URN_LAYOUT.Y,
+      urn.lines,
+      urn.isDispensing,
+      urn.streamColor
+    );
+  });
 
   // 5 labelled syrup pump bottles beside the tea urns; bottle centers sit on BAR_STATION_COORDS.SYRUP_n_X
   // so the barista's pump hand lands on the right bottle. The bottle in use glows and lifts.
@@ -594,6 +632,10 @@ const weatherCycleState: {
 };
 
 export function resolveCurrentWeatherKind(elapsedSec: number): WeatherKind {
+  const override = getWindowWeatherMode();
+  if (override !== 'auto') {
+    return override;
+  }
   if (elapsedSec - weatherCycleState.phaseStartSec >= weatherCycleState.phaseDurationSec) {
     weatherCycleState.index = (weatherCycleState.index + 1) % WEATHER_ORDER.length;
     weatherCycleState.phaseStartSec = elapsedSec;
@@ -655,7 +697,8 @@ function resolveCurrentHourCached(): number {
 function drawNonLoopingAmbientVariation(
   ctx: CanvasRenderingContext2D,
   elapsedSec: number,
-  dtSec = 1 / 30
+  dtSec = 1 / 30,
+  hasFramedWindow = false
 ): void {
   const hour = resolveCurrentHourCached();
   const weather = resolveCurrentWeatherKind(elapsedSec);
@@ -695,8 +738,8 @@ function drawNonLoopingAmbientVariation(
     ctx.fillRect(88, 196, 544, COUNTER_TOP_Y - 196);
   }
 
-  // 1b. Rain streaks & slow glass droplets clipped inside the window arch
-  if (weather === 'rain') {
+  // 1b. Rain streaks & slow glass droplets clipped inside the open café arch when there is no framed window
+  if (weather === 'rain' && !hasFramedWindow) {
     ctx.strokeStyle = 'rgba(224, 240, 255, 0.38)';
     ctx.lineWidth = 1.25;
     ctx.beginPath();
@@ -772,6 +815,22 @@ function drawNonLoopingAmbientVariation(
   ctx.restore();
 }
 
+function renderLiveBackdropOverlays(
+  ctx: CanvasRenderingContext2D,
+  theme: ReturnType<typeof getDrinkBarTheme>,
+  windowScene: ReturnType<typeof getWindowTimeScene>,
+  ambientParticle: ReturnType<typeof getDrinkBarTheme>['slots']['ambientParticle'],
+  elapsedSec: number,
+  dtSec: number
+): void {
+  const hasFramedWindow = theme.slots.windowScene !== 'none';
+  const isWeatherRaining = resolveCurrentWeatherKind(elapsedSec) === 'rain';
+  drawNonLoopingAmbientVariation(ctx, elapsedSec, dtSec, hasFramedWindow);
+  drawThemeForegroundLights(ctx, theme.slots.foregroundLights, elapsedSec, windowScene.lampWarmth);
+  drawThemeWindowSkyLife(ctx, theme.slots.windowScene, windowScene, elapsedSec, dtSec, isWeatherRaining);
+  stepThemeAmbientParticles(ctx, ambientParticle, dtSec, elapsedSec);
+}
+
 export function drawBarBackdrop(
   ctx: CanvasRenderingContext2D,
   elapsedSec: number,
@@ -799,6 +858,7 @@ export function drawBarBackdrop(
     isDispensingReady &&
     (activeRecipe?.id === 'thai_tea' ||
       activeRecipe?.id === 'thai_green_tea' ||
+      activeRecipe?.id === 'thai_red_tea' ||
       activePipeline === 'fruit_tea' ||
       activePipeline === 'soda' ||
       (activeRecipe?.id === 'taro_milk_tea' && equip.stepProgress >= 0.52) ||
@@ -845,19 +905,13 @@ export function drawBarBackdrop(
       if (equip.isLikePartyLights) {
         drawLikePartyWallLights(ctx, elapsedSec);
       }
-      drawNonLoopingAmbientVariation(ctx, elapsedSec, dtSec);
-      drawThemeForegroundLights(ctx, theme.slots.foregroundLights, elapsedSec, windowScene.lampWarmth);
-      drawThemeWindowSkyLife(ctx, theme.slots.windowScene, windowScene, elapsedSec);
-      stepThemeAmbientParticles(ctx, ambientParticle, dtSec, elapsedSec);
+      renderLiveBackdropOverlays(ctx, theme, windowScene, ambientParticle, elapsedSec, dtSec);
       return;
     }
   }
 
   renderBackdropInternal(ctx, elapsedSec, equip, true, skipVipLeaderboard);
-  drawNonLoopingAmbientVariation(ctx, elapsedSec, dtSec);
-  drawThemeForegroundLights(ctx, theme.slots.foregroundLights, elapsedSec, windowScene.lampWarmth);
-  drawThemeWindowSkyLife(ctx, theme.slots.windowScene, windowScene, elapsedSec);
-  stepThemeAmbientParticles(ctx, ambientParticle, dtSec, elapsedSec);
+  renderLiveBackdropOverlays(ctx, theme, windowScene, ambientParticle, elapsedSec, dtSec);
 }
 
 // Café-menu styled VIP podium board (rank 2 | rank 1 | rank 3), tuned to the pastel bar palette
@@ -1515,12 +1569,12 @@ function drawStainlessTeaUrn(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
-  label: string,
+  labelLines: readonly [string, string],
   isDispensing: boolean,
   streamColor: string
 ): void {
-  const w = 52;
-  const h = 78;
+  const w = TEA_URN_LAYOUT.WIDTH;
+  const h = TEA_URN_LAYOUT.HEIGHT;
   const cx = x + w * 0.5;
 
   ctx.save();
@@ -1528,7 +1582,7 @@ function drawStainlessTeaUrn(
   ctx.strokeStyle = DRINK_BAR_PALETTE.OUTLINE;
 
   // Black insulated base stand
-  roundedRectPath(ctx, x + 5, y + h - 8, w - 10, 10, 3);
+  roundedRectPath(ctx, x + 4, y + h - 7, w - 8, 9, 3);
   ctx.fillStyle = '#4B3630';
   ctx.fill();
   ctx.stroke();
@@ -1539,58 +1593,59 @@ function drawStainlessTeaUrn(
   bodyGrad.addColorStop(0.28, '#F6F8FA');
   bodyGrad.addColorStop(0.65, '#DCE3EA');
   bodyGrad.addColorStop(1, '#B8C2CC');
-  roundedRectPath(ctx, x, y + 11, w, h - 18, 8);
+  roundedRectPath(ctx, x, y + 10, w, h - 16, 7);
   ctx.fillStyle = bodyGrad;
   ctx.fill();
   ctx.stroke();
 
   // Black domed top insulated lid
-  roundedRectPath(ctx, x + 3, y + 3, w - 6, 12, 6);
+  roundedRectPath(ctx, x + 2.5, y + 3, w - 5, 10, 5);
   ctx.fillStyle = '#4B3630';
   ctx.fill();
   ctx.stroke();
-  roundedRectPath(ctx, cx - 8, y, 16, 5, 2.5);
+  roundedRectPath(ctx, cx - 6, y, 12, 4.5, 2.2);
   ctx.fillStyle = '#6A5149';
   ctx.fill();
   ctx.stroke();
 
-  // Crisp white tape label strip ("TRÀ SỮA" / "THÁI XANH" / "TRÀ NỀN") with color-coded accent bar
-  roundedRectPath(ctx, x + 4, y + 21, w - 8, 14, 3);
+  // Crisp 2-line white tape label strip with color-coded accent bar
+  roundedRectPath(ctx, x + 3, y + 18, w - 6, 19, 3);
   ctx.fillStyle = '#FFFDF9';
   ctx.fill();
-  ctx.lineWidth = 1.6;
+  ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  roundedRectPath(ctx, x + 6, y + 23, w - 12, 2.5, 1.2);
+  roundedRectPath(ctx, x + 5, y + 19.8, w - 10, 2.3, 1.1);
   ctx.fillStyle = streamColor;
   ctx.fill();
 
-  ctx.font = '900 7px "Fredoka", "Nunito", sans-serif';
+  ctx.font = '900 6.5px "Fredoka", "Nunito", sans-serif';
   ctx.fillStyle = DRINK_BAR_PALETTE.TEXT_PRIMARY;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(label, cx, y + 30);
+  ctx.fillText(labelLines[0], cx, y + 26.2);
+  ctx.fillText(labelLines[1], cx, y + 33);
 
   // Subtle vertical specular streak along left barrel edge
   ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
-  ctx.fillRect(x + 4, y + 15, 2.2, 4);
+  ctx.fillRect(x + 3.5, y + 13, 2, 4);
 
   // Prominent black spigot housing & lever
-  ctx.lineWidth = 2.2;
-  roundedRectPath(ctx, cx - 6, y + 46, 12, 13, 3);
+  ctx.lineWidth = 2.0;
+  roundedRectPath(ctx, cx - 5, y + 42, 10, 11, 2.8);
   ctx.fillStyle = '#3B2820';
   ctx.fill();
   ctx.stroke();
 
-  roundedRectPath(ctx, cx - 3.5, y + 57, 7, 9, 2);
+  roundedRectPath(ctx, cx - 3, y + 51, 6, 8, 2);
   ctx.fillStyle = '#2B1B14';
   ctx.fill();
   ctx.stroke();
 
   ctx.save();
-  ctx.translate(cx, y + 48);
+  ctx.translate(cx, y + 44);
   ctx.rotate(isDispensing ? -0.35 : 0);
-  roundedRectPath(ctx, -12, -3.5, 16, 5.5, 2.5);
+  roundedRectPath(ctx, -10, -3, 13.5, 5, 2.2);
   ctx.fillStyle = '#3B2820';
   ctx.fill();
   ctx.stroke();
@@ -1598,14 +1653,14 @@ function drawStainlessTeaUrn(
 
   if (isDispensing) {
     ctx.strokeStyle = DRINK_BAR_PALETTE.OUTLINE;
-    ctx.lineWidth = 6.2;
+    ctx.lineWidth = 5.4;
     ctx.beginPath();
-    ctx.moveTo(cx, y + 66);
-    ctx.lineTo(cx, y + 90);
+    ctx.moveTo(cx, y + 59);
+    ctx.lineTo(cx, y + 84);
     ctx.stroke();
 
     ctx.strokeStyle = streamColor;
-    ctx.lineWidth = 3.8;
+    ctx.lineWidth = 3.2;
     ctx.stroke();
   }
 
@@ -5069,13 +5124,6 @@ function drawBackCornerFridge(
     ctx.arc(winX + 14, winY + 98, 8, 0, Math.PI * 2);
     ctx.fill();
   }
-
-  // Lower insulated freezer drawer below glass bay
-  roundedRectPath(ctx, x + 6, winY + winH + 6, w - 12, Math.max(18, h - (winY + winH + 12 - topY)), 6);
-  ctx.fillStyle = '#F1F5F8';
-  ctx.fill();
-  ctx.lineWidth = 2.0;
-  ctx.stroke();
 
   ctx.restore();
 }

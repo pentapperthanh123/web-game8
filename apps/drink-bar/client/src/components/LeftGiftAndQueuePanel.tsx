@@ -4,7 +4,7 @@ import { getMessages } from '@shared/i18n';
 import { formatCategoryTopBarHint, getRecipeLabel, RECIPE_MAP } from '@shared/recipes';
 import { getDrinkBarTheme } from '@shared/themes';
 import type { DrinkOrder, Language, RecipeId } from '@shared/types';
-import { useDrinkBarStore } from '../store/drinkBarStore';
+import { selectActiveThemeId, useDrinkBarStore } from '../store/drinkBarStore';
 
 const CompactActiveBrewBar: React.FC<{
   nickname: string;
@@ -122,7 +122,7 @@ const NextQueueStrip: React.FC<{
 
 export const LeftGiftAndQueuePanel: React.FC = () => {
   const language = useDrinkBarStore((s) => s.config.language);
-  const themeId = useDrinkBarStore((s) => s.config.themeId);
+  const themeId = useDrinkBarStore(selectActiveThemeId);
   const activeMenuCategory = useDrinkBarStore((s) => s.activeMenuCategory);
   const ordersPaused = useDrinkBarStore((s) => Boolean(s.config.ordersPaused));
   const hasActiveDrink = useDrinkBarStore((s) => s.activeDrink !== null);

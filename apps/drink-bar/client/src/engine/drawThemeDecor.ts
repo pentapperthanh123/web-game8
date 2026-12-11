@@ -1,4 +1,5 @@
 import { DRINK_BAR_PALETTE, STAGE_METRICS } from '@shared/config';
+import type { WindowNatureTriggerKind } from '@shared/types';
 import type { WindowTimeScene } from '@shared/windowTimePhase';
 
 const OUTLINE = DRINK_BAR_PALETTE.OUTLINE;
@@ -758,8 +759,430 @@ const NOEL_WINDOW_BOUNDS = {
   MID_Y_OFFSET: 96,
 } as const;
 
-/** Wooden crossbars, frost ledge & inner opening rim drawn on top of outside snowfall. */
-function drawNoelWindowMullions(ctx: CanvasRenderingContext2D): void {
+interface ArchedWindowStyle {
+  frameColor: string;
+  ledgeColor: string;
+  hasSnowFrost: boolean;
+  landscape: 'winter_snow' | 'pastel_cafe';
+}
+
+const WINDOW_NATURE_CONFIG = {
+  MAX_DT_SEC: 0.1,
+  BIRDS: {
+    POOL_SIZE: 4,
+    FIRST_DELAY_MIN_SEC: 8,
+    FIRST_DELAY_MAX_SEC: 18,
+    COOLDOWN_MIN_SEC: 18,
+    COOLDOWN_MAX_SEC: 38,
+    MIN_SPEED_PX: 32,
+    MAX_SPEED_PX: 52,
+    Y_MIN_PX: 20,
+    Y_MAX_PX: 88,
+    SPAWN_MARGIN_PX: 22,
+    FLAP_FREQ_MIN: 8.0,
+    FLAP_FREQ_MAX: 11.5,
+    WAVE_AMP_MIN: 2.4,
+    WAVE_AMP_MAX: 5.2,
+    NIGHT_STAR_THRESHOLD: 0.45,
+    RAIN_ALPHA_THRESHOLD: 0.15,
+    COLORS: ['#7A5448', '#5E7C94', '#8B6254', '#6E5B7A'] as readonly string[],
+    BEAK_COLOR: '#F2A65A',
+    BELLY_COLOR: '#FFF5E6',
+  },
+  WIND: {
+    FIRST_DELAY_MIN_SEC: 6,
+    FIRST_DELAY_MAX_SEC: 14,
+    COOLDOWN_MIN_SEC: 14,
+    COOLDOWN_MAX_SEC: 28,
+    DURATION_MIN_SEC: 6.5,
+    DURATION_MAX_SEC: 11.5,
+    RIBBON_COUNT: 4,
+    LEAF_COUNT: 16,
+    RIBBON_COLOR: 'rgba(255, 255, 255, 0.72)',
+    RIBBON_SHADOW_COLOR: 'rgba(195, 224, 240, 0.45)',
+    SPRING_LEAF_COLORS: ['#F4A2B8', '#FAD2DC', '#9BD3A8', '#BEE8C5'] as readonly string[],
+    WINTER_FLURRY_COLORS: ['#FFFFFF', '#DCEFF9', '#E9F4FA'] as readonly string[],
+    NIGHT_DIM_FACTOR: 0.62,
+  },
+  SHOWER: {
+    FIRST_DELAY_MIN_SEC: 38,
+    FIRST_DELAY_MAX_SEC: 68,
+    COOLDOWN_MIN_SEC: 72,
+    COOLDOWN_MAX_SEC: 132,
+    DURATION_MIN_SEC: 16,
+    DURATION_MAX_SEC: 28,
+    FADE_RATE_PER_SEC: 0.7,
+    ACTIVE_THRESHOLD: 0.015,
+    OVERCAST_TINT: 'rgba(132, 160, 194, 0.24)',
+    CLOUD_TINT: '#D8E3EE',
+    STREAK_COUNT: 26,
+    STREAK_COLOR: 'rgba(232, 245, 255, 0.65)',
+    STREAK_MIN_SPEED: 215,
+    STREAK_MAX_SPEED: 305,
+    STREAK_MIN_LEN: 11,
+    STREAK_MAX_LEN: 20,
+    STREAK_SLANT_RATIO: 0.2,
+    DROPLET_COUNT: 12,
+    DROPLET_COLOR: 'rgba(245, 251, 255, 0.72)',
+    DROPLET_MIN_SPEED: 11,
+    DROPLET_MAX_SPEED: 22,
+  },
+} as const;
+
+interface WindowBirdSlot {
+  active: boolean;
+  x: number;
+  baseY: number;
+  vx: number;
+  scale: number;
+  flapPhase: number;
+  flapFreq: number;
+  waveAmp: number;
+  wavePhase: number;
+  colorIndex: number;
+}
+
+interface WindowWindLeafSlot {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  spinPhase: number;
+  spinSpeed: number;
+  colorIndex: number;
+}
+
+interface WindowRainStreakSlot {
+  x: number;
+  y: number;
+  speed: number;
+  length: number;
+}
+
+interface WindowGlassDropletSlot {
+  x: number;
+  y: number;
+  speed: number;
+  radius: number;
+  wobblePhase: number;
+}
+
+interface WindowNatureState {
+  initialized: boolean;
+  lastElapsedSec: number;
+  cloudOffsets: number[];
+  nextBirdBurstSec: number;
+  pendingBirdChirp: boolean;
+  birds: WindowBirdSlot[];
+  windActive: boolean;
+  windStartSec: number;
+  windDurationSec: number;
+  windDirection: 1 | -1;
+  windRibbonY: number[];
+  windRibbonPhase: number[];
+  nextWindSec: number;
+  windLeaves: WindowWindLeafSlot[];
+  showerActive: boolean;
+  showerEndSec: number;
+  nextShowerSec: number;
+  rainAlpha: number;
+  rainStreaks: WindowRainStreakSlot[];
+  glassDroplets: WindowGlassDropletSlot[];
+}
+
+function randomInRange(minVal: number, maxVal: number): number {
+  return minVal + Math.random() * (maxVal - minVal);
+}
+
+function createWindowNatureState(): WindowNatureState {
+  const { W: winW, H: winH } = NOEL_WINDOW_BOUNDS;
+  const birds: WindowBirdSlot[] = [];
+  for (let i = 0; i < WINDOW_NATURE_CONFIG.BIRDS.POOL_SIZE; i += 1) {
+    birds.push({
+      active: false,
+      x: 0,
+      baseY: 40,
+      vx: 36,
+      scale: 1,
+      flapPhase: 0,
+      flapFreq: 8.5,
+      waveAmp: 3,
+      wavePhase: 0,
+      colorIndex: 0,
+    });
+  }
+
+  const windLeaves: WindowWindLeafSlot[] = [];
+  for (let i = 0; i < WINDOW_NATURE_CONFIG.WIND.LEAF_COUNT; i += 1) {
+    windLeaves.push({
+      x: (i / WINDOW_NATURE_CONFIG.WIND.LEAF_COUNT) * winW,
+      y: 24 + ((i * 37) % (winH - 42)),
+      vx: 44 + (i % 4) * 11,
+      vy: 14 + (i % 3) * 6,
+      size: 2.2 + (i % 3) * 0.65,
+      spinPhase: i * 1.1,
+      spinSpeed: 3.0 + (i % 4) * 0.8,
+      colorIndex: i,
+    });
+  }
+
+  const rainStreaks: WindowRainStreakSlot[] = [];
+  for (let i = 0; i < WINDOW_NATURE_CONFIG.SHOWER.STREAK_COUNT; i += 1) {
+    rainStreaks.push({
+      x: ((i * 41) % (winW + 40)) - 20,
+      y: (i * 29) % winH,
+      speed: randomInRange(WINDOW_NATURE_CONFIG.SHOWER.STREAK_MIN_SPEED, WINDOW_NATURE_CONFIG.SHOWER.STREAK_MAX_SPEED),
+      length: randomInRange(WINDOW_NATURE_CONFIG.SHOWER.STREAK_MIN_LEN, WINDOW_NATURE_CONFIG.SHOWER.STREAK_MAX_LEN),
+    });
+  }
+
+  const glassDroplets: WindowGlassDropletSlot[] = [];
+  for (let i = 0; i < WINDOW_NATURE_CONFIG.SHOWER.DROPLET_COUNT; i += 1) {
+    glassDroplets.push({
+      x: 16 + ((i * 53) % (winW - 32)),
+      y: 12 + ((i * 37) % (winH - 36)),
+      speed: randomInRange(WINDOW_NATURE_CONFIG.SHOWER.DROPLET_MIN_SPEED, WINDOW_NATURE_CONFIG.SHOWER.DROPLET_MAX_SPEED),
+      radius: 1.4 + (i % 2) * 0.55,
+      wobblePhase: i * 1.3,
+    });
+  }
+
+  return {
+    initialized: false,
+    lastElapsedSec: 0,
+    cloudOffsets: [],
+    nextBirdBurstSec: 0,
+    pendingBirdChirp: false,
+    birds,
+    windActive: false,
+    windStartSec: 0,
+    windDurationSec: 8,
+    windDirection: 1,
+    windRibbonY: [38, 72, 114],
+    windRibbonPhase: [0, 1.8, 3.4],
+    nextWindSec: 0,
+    windLeaves,
+    showerActive: false,
+    showerEndSec: 0,
+    nextShowerSec: 0,
+    rainAlpha: 0,
+    rainStreaks,
+    glassDroplets,
+  };
+}
+
+const windowNatureState = createWindowNatureState();
+
+function resetWindowNatureTimers(state: WindowNatureState, elapsedSec: number): void {
+  state.initialized = true;
+  state.lastElapsedSec = elapsedSec;
+  for (let i = 0; i < NOEL_SKY.CLOUDS.length; i += 1) {
+    state.cloudOffsets[i] = NOEL_SKY.CLOUDS[i][3];
+  }
+  state.nextBirdBurstSec =
+    elapsedSec + randomInRange(WINDOW_NATURE_CONFIG.BIRDS.FIRST_DELAY_MIN_SEC, WINDOW_NATURE_CONFIG.BIRDS.FIRST_DELAY_MAX_SEC);
+  state.nextWindSec =
+    elapsedSec + randomInRange(WINDOW_NATURE_CONFIG.WIND.FIRST_DELAY_MIN_SEC, WINDOW_NATURE_CONFIG.WIND.FIRST_DELAY_MAX_SEC);
+  state.nextShowerSec =
+    elapsedSec + randomInRange(WINDOW_NATURE_CONFIG.SHOWER.FIRST_DELAY_MIN_SEC, WINDOW_NATURE_CONFIG.SHOWER.FIRST_DELAY_MAX_SEC);
+  state.windActive = false;
+  state.showerActive = false;
+  state.rainAlpha = 0;
+  for (let i = 0; i < state.birds.length; i += 1) {
+    state.birds[i].active = false;
+  }
+}
+
+function spawnBirdFlock(state: WindowNatureState): void {
+  const cfg = WINDOW_NATURE_CONFIG.BIRDS;
+  const count = 2 + Math.floor(Math.random() * (cfg.POOL_SIZE - 1));
+  const direction = Math.random() < 0.5 ? 1 : -1;
+  const startX = direction > 0 ? -cfg.SPAWN_MARGIN_PX : NOEL_WINDOW_BOUNDS.W + cfg.SPAWN_MARGIN_PX;
+  const leadY = randomInRange(cfg.Y_MIN_PX, cfg.Y_MAX_PX);
+  const baseSpeed = randomInRange(cfg.MIN_SPEED_PX, cfg.MAX_SPEED_PX);
+
+  for (let i = 0; i < count; i += 1) {
+    const bird = state.birds[i];
+    const xLag = i * (14 + Math.random() * 8) * direction;
+    const spreadSign = i % 2 === 1 ? -1 : 1;
+    const ySpread = i === 0 ? 0 : spreadSign * (8 + Math.random() * 6);
+    bird.active = true;
+    bird.x = startX - xLag;
+    bird.baseY = Math.max(cfg.Y_MIN_PX, Math.min(cfg.Y_MAX_PX + 10, leadY + ySpread));
+    bird.vx = direction * (baseSpeed + randomInRange(-3, 4));
+    bird.scale = randomInRange(0.78, 1.08);
+    bird.flapPhase = Math.random() * TAU;
+    bird.flapFreq = randomInRange(cfg.FLAP_FREQ_MIN, cfg.FLAP_FREQ_MAX);
+    bird.waveAmp = randomInRange(cfg.WAVE_AMP_MIN, cfg.WAVE_AMP_MAX);
+    bird.wavePhase = Math.random() * TAU;
+    bird.colorIndex = i % cfg.COLORS.length;
+  }
+  state.pendingBirdChirp = true;
+}
+
+function startWindGust(state: WindowNatureState, elapsedSec: number): void {
+  const cfg = WINDOW_NATURE_CONFIG.WIND;
+  const { W: winW, H: winH } = NOEL_WINDOW_BOUNDS;
+  const direction: 1 | -1 = Math.random() < 0.5 ? 1 : -1;
+  state.windActive = true;
+  state.windStartSec = elapsedSec;
+  state.windDurationSec = randomInRange(cfg.DURATION_MIN_SEC, cfg.DURATION_MAX_SEC);
+  state.windDirection = direction;
+
+  for (let i = 0; i < cfg.RIBBON_COUNT; i += 1) {
+    state.windRibbonY[i] = 28 + i * 38 + randomInRange(-8, 10);
+    state.windRibbonPhase[i] = Math.random() * TAU;
+  }
+
+  for (let i = 0; i < state.windLeaves.length; i += 1) {
+    const leaf = state.windLeaves[i];
+    leaf.x = randomInRange(0, winW);
+    leaf.y = randomInRange(14, winH - 26);
+    leaf.vx = direction * randomInRange(62, 108);
+    leaf.vy = randomInRange(6, 18);
+    leaf.spinPhase = Math.random() * TAU;
+  }
+}
+
+function stepWindowNatureState(
+  elapsedSec: number,
+  dtSec: number,
+  isWeatherRaining: boolean,
+  scene: Readonly<WindowTimeScene>
+): number {
+  const state = windowNatureState;
+  if (!state.initialized || elapsedSec < state.lastElapsedSec - 0.5) {
+    resetWindowNatureTimers(state, elapsedSec);
+  }
+  const dt = Math.min(Math.max(dtSec, 0), WINDOW_NATURE_CONFIG.MAX_DT_SEC);
+  state.lastElapsedSec = elapsedSec;
+
+  // 0. Smooth, constant-rate cloud drift integration (never multiplies elapsedSec by varying boost)
+  const cloudLane = NOEL_WINDOW_BOUNDS.W + NOEL_SKY.CLOUD_HALF_W * 4;
+  for (let i = 0; i < NOEL_SKY.CLOUDS.length; i += 1) {
+    const speed = NOEL_SKY.CLOUDS[i][2];
+    state.cloudOffsets[i] = (state.cloudOffsets[i] + speed * dt) % cloudLane;
+  }
+
+  // 1. Passing rain shower scheduler + smooth rain alpha envelope
+  const showerCfg = WINDOW_NATURE_CONFIG.SHOWER;
+  if (!state.showerActive && elapsedSec >= state.nextShowerSec) {
+    state.showerActive = true;
+    state.showerEndSec = elapsedSec + randomInRange(showerCfg.DURATION_MIN_SEC, showerCfg.DURATION_MAX_SEC);
+  } else if (state.showerActive && elapsedSec >= state.showerEndSec) {
+    state.showerActive = false;
+    state.nextShowerSec = elapsedSec + randomInRange(showerCfg.COOLDOWN_MIN_SEC, showerCfg.COOLDOWN_MAX_SEC);
+  }
+
+  const targetRainAlpha = isWeatherRaining || state.showerActive ? 1 : 0;
+  const alphaDelta = dt * showerCfg.FADE_RATE_PER_SEC;
+  if (state.rainAlpha < targetRainAlpha) {
+    state.rainAlpha = Math.min(1, state.rainAlpha + alphaDelta);
+  } else if (state.rainAlpha > targetRainAlpha) {
+    state.rainAlpha = Math.max(0, state.rainAlpha - alphaDelta);
+  }
+
+  // 2. Step rain streaks & glass droplets while visible
+  const { W: winW, H: winH } = NOEL_WINDOW_BOUNDS;
+  if (state.rainAlpha > showerCfg.ACTIVE_THRESHOLD) {
+    for (let i = 0; i < state.rainStreaks.length; i += 1) {
+      const s = state.rainStreaks[i];
+      s.x -= s.speed * showerCfg.STREAK_SLANT_RATIO * dt;
+      s.y += s.speed * dt;
+      if (s.y > winH + 12) {
+        s.y = -s.length;
+        s.x = randomInRange(-10, winW + 44);
+      }
+    }
+    for (let i = 0; i < state.glassDroplets.length; i += 1) {
+      const d = state.glassDroplets[i];
+      d.y += d.speed * dt;
+      d.wobblePhase += dt * 3.1;
+      if (d.y > winH - 6) {
+        d.y = randomInRange(6, 36);
+        d.x = randomInRange(14, winW - 14);
+      }
+    }
+  }
+
+  // 3. Step active birds & schedule next non-rain daytime flock
+  let anyBirdActive = false;
+  const margin = WINDOW_NATURE_CONFIG.BIRDS.SPAWN_MARGIN_X + 12;
+  for (let i = 0; i < state.birds.length; i += 1) {
+    const bird = state.birds[i];
+    if (!bird.active) continue;
+    bird.x += bird.vx * dt;
+    bird.flapPhase += bird.flapFreq * dt;
+    bird.wavePhase += 2.2 * dt;
+    if (bird.x < -margin || bird.x > winW + margin) {
+      bird.active = false;
+      continue;
+    }
+    anyBirdActive = true;
+  }
+
+  const canSpawnBirds =
+    !anyBirdActive &&
+    elapsedSec >= state.nextBirdBurstSec &&
+    state.rainAlpha < WINDOW_NATURE_CONFIG.BIRDS.RAIN_ALPHA_THRESHOLD &&
+    scene.starAlpha < WINDOW_NATURE_CONFIG.BIRDS.NIGHT_STAR_THRESHOLD;
+  if (canSpawnBirds) {
+    spawnBirdFlock(state);
+    state.nextBirdBurstSec =
+      elapsedSec + randomInRange(WINDOW_NATURE_CONFIG.BIRDS.COOLDOWN_MIN_SEC, WINDOW_NATURE_CONFIG.BIRDS.COOLDOWN_MAX_SEC);
+  }
+
+  // 4. Step wind gusts & schedule next breeze
+  if (!state.windActive && elapsedSec >= state.nextWindSec) {
+    startWindGust(state, elapsedSec);
+  }
+  if (!state.windActive) return 0;
+
+  const gustProgress = (elapsedSec - state.windStartSec) / Math.max(state.windDurationSec, 0.1);
+  if (gustProgress >= 1) {
+    state.windActive = false;
+    state.nextWindSec =
+      elapsedSec + randomInRange(WINDOW_NATURE_CONFIG.WIND.COOLDOWN_MIN_SEC, WINDOW_NATURE_CONFIG.WIND.COOLDOWN_MAX_SEC);
+    return 0;
+  }
+
+  for (let i = 0; i < state.windLeaves.length; i += 1) {
+    const leaf = state.windLeaves[i];
+    leaf.x += leaf.vx * dt;
+    leaf.y += leaf.vy * dt + Math.sin(elapsedSec * 3.1 + i) * 7 * dt;
+    leaf.spinPhase += leaf.spinSpeed * dt;
+    if (leaf.x > winW + 10) leaf.x = -10;
+    if (leaf.x < -10) leaf.x = winW + 10;
+    if (leaf.y > winH - 8) {
+      leaf.y = randomInRange(8, 52);
+      leaf.x = state.windDirection > 0 ? randomInRange(-10, winW * 0.75) : randomInRange(winW * 0.25, winW + 10);
+    }
+  }
+
+  return Math.sin(gustProgress * Math.PI);
+}
+
+const NOEL_WINDOW_STYLE: ArchedWindowStyle = {
+  frameColor: NOEL_DECOR_COLORS.WINDOW_FRAME,
+  ledgeColor: NOEL_DECOR_COLORS.WINDOW_FRAME_LIGHT,
+  hasSnowFrost: true,
+  landscape: 'winter_snow',
+};
+
+const PASTEL_CAFE_WINDOW_STYLE: ArchedWindowStyle = {
+  frameColor: '#E8C6B6',
+  ledgeColor: '#F6E2D7',
+  hasSnowFrost: false,
+  landscape: 'pastel_cafe',
+};
+
+/** Wooden crossbars, optional frost ledge & inner opening rim drawn on top of sky life. */
+function drawWindowMullions(
+  ctx: CanvasRenderingContext2D,
+  frameColor: string,
+  hasSnowFrost: boolean
+): void {
   const { X: winX, Y: winY, W: winW, H: winH, R: winR, MID_Y_OFFSET } = NOEL_WINDOW_BOUNDS;
   const midX = winX + winW * 0.5;
   const midY = winY + MID_Y_OFFSET;
@@ -769,7 +1192,7 @@ function drawNoelWindowMullions(ctx: CanvasRenderingContext2D): void {
   ctx.roundRect(winX, winY, winW, winH, winR);
   ctx.clip();
 
-  ctx.fillStyle = NOEL_DECOR_COLORS.WINDOW_FRAME;
+  ctx.fillStyle = frameColor;
   ctx.strokeStyle = OUTLINE;
   ctx.lineWidth = 2.0;
   ctx.fillRect(midX - 4.5, winY, 9, winH);
@@ -777,12 +1200,14 @@ function drawNoelWindowMullions(ctx: CanvasRenderingContext2D): void {
   ctx.fillRect(winX, midY - 4, winW, 8);
   ctx.strokeRect(winX, midY - 4, winW, 8);
 
-  // Soft snow frost resting atop the horizontal muntin
-  ctx.fillStyle = NOEL_DECOR_COLORS.SNOW_FILL;
-  ctx.beginPath();
-  ctx.roundRect(winX + 8, midY - 7.5, midX - winX - 18, 5, 2.5);
-  ctx.roundRect(midX + 10, midY - 7.5, winX + winW - midX - 18, 5, 2.5);
-  ctx.fill();
+  if (hasSnowFrost) {
+    // Soft snow frost resting atop the horizontal muntin
+    ctx.fillStyle = NOEL_DECOR_COLORS.SNOW_FILL;
+    ctx.beginPath();
+    ctx.roundRect(winX + 8, midY - 7.5, midX - winX - 18, 5, 2.5);
+    ctx.roundRect(midX + 10, midY - 7.5, winX + winW - midX - 18, 5, 2.5);
+    ctx.fill();
+  }
   ctx.restore();
 
   // Crisp inner window opening border
@@ -804,12 +1229,16 @@ const NOEL_SKY = {
   MOON_Y: 34,
   /** [x, y, radius] in window px; the first two are the ones that peek out at sunset. */
   STARS: [
-    [168, 26, 4.2],
-    [46, 72, 2.6],
-    [86, 28, 3.6],
-    [214, 46, 3.4],
-    [236, 24, 2.8],
-    [196, 74, 3.0],
+    [168, 26, 4.4],
+    [46, 72, 2.8],
+    [86, 28, 3.8],
+    [214, 46, 3.6],
+    [236, 24, 3.0],
+    [196, 74, 3.2],
+    [24, 52, 2.4],
+    [104, 62, 2.6],
+    [182, 50, 2.5],
+    [246, 68, 3.3],
   ] as readonly (readonly [number, number, number])[],
   STAR_TWINKLE_RAD_PER_SEC: 2.4,
   /** [lane y, scale, speed px/s, start offset px]: slow clouds above the hills, drifting left to right. */
@@ -843,91 +1272,15 @@ function traceCloud(ctx: CanvasRenderingContext2D, cx: number, cy: number, scale
   ctx.closePath();
 }
 
-/**
- * Cozy arched winter window behind the Barista (y: 434..630, x: 228..492), lit by the time of day:
- * dawn / day / sunset / night sky, the sun on its path or the crescent moon, snowy hills tinted to match.
- * Baked into the resting backdrop cache (re-baked when the scene changes, at most once a minute); the clouds,
- * twinkling stars and snow move on top every frame (`drawNoelWindowSkyLife`, the snow pool).
- */
-export function drawNoelWinterWindow(ctx: CanvasRenderingContext2D, scene: Readonly<WindowTimeScene>): void {
+function drawWinterWindowLandscape(
+  ctx: CanvasRenderingContext2D,
+  scene: Readonly<WindowTimeScene>,
+  winX: number,
+  winY: number,
+  winW: number,
+  winH: number
+): void {
   const { palette } = scene;
-  const { X: winX, Y: winY, W: winW, H: winH, R: winR } = NOEL_WINDOW_BOUNDS;
-  const midX = winX + winW * 0.5;
-
-  ctx.save();
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-
-  // Soft outer wall shadow
-  ctx.beginPath();
-  ctx.roundRect(winX - 5, winY - 3, winW + 10, winH + 10, winR + 4);
-  ctx.fillStyle = 'rgba(110, 74, 58, 0.14)';
-  ctx.fill();
-
-  // Outer warm wooden frame
-  ctx.beginPath();
-  ctx.roundRect(winX - 7, winY - 7, winW + 14, winH + 14, winR + 5);
-  ctx.fillStyle = NOEL_DECOR_COLORS.WINDOW_FRAME;
-  ctx.fill();
-  ctx.lineWidth = OUTLINE_CHIBI;
-  ctx.strokeStyle = OUTLINE;
-  ctx.stroke();
-
-  // Clipped interior night-sky winter vista
-  ctx.save();
-  ctx.beginPath();
-  ctx.roundRect(winX, winY, winW, winH, winR);
-  ctx.clip();
-
-  // 1. Sky gradient for the time of day (every phase stays light enough to keep Barista's dark hair crisp)
-  const skyGrad = ctx.createLinearGradient(0, winY, 0, winY + winH);
-  skyGrad.addColorStop(0, palette.skyTop);
-  skyGrad.addColorStop(0.55, palette.skyMid);
-  skyGrad.addColorStop(1, palette.skyBottom);
-  ctx.fillStyle = skyGrad;
-  ctx.fillRect(winX, winY, winW, winH);
-
-  // 2. Sun on its path (right pane, clear of Barista's head); the hills drawn next hide it as it rises / sets
-  if (scene.sunAlpha > 0.01) {
-    const sunX = winX + winW * scene.sunX;
-    const sunY = winY + winH * scene.sunY;
-    ctx.globalAlpha = scene.sunAlpha * NOEL_SKY.SUN_GLOW_ALPHA;
-    const glow = ctx.createRadialGradient(sunX, sunY, NOEL_SKY.SUN_R * 0.6, sunX, sunY, NOEL_SKY.SUN_GLOW_R);
-    glow.addColorStop(0, palette.sunGlow);
-    glow.addColorStop(1, 'rgba(255, 255, 255, 0)');
-    ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.arc(sunX, sunY, NOEL_SKY.SUN_GLOW_R, 0, TAU);
-    ctx.fill();
-    ctx.globalAlpha = scene.sunAlpha;
-    ctx.fillStyle = palette.sunCore;
-    ctx.beginPath();
-    ctx.arc(sunX, sunY, NOEL_SKY.SUN_R, 0, TAU);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
-    ctx.beginPath();
-    ctx.arc(sunX - 3.5, sunY - 3.5, NOEL_SKY.SUN_R * 0.38, 0, TAU);
-    ctx.fill();
-    ctx.globalAlpha = 1;
-  }
-
-  // 3. Cute pastel crescent moon (upper left pane) at night
-  if (scene.moonAlpha > 0.01) {
-    const moonX = winX + NOEL_SKY.MOON_X;
-    const moonY = winY + NOEL_SKY.MOON_Y;
-    ctx.globalAlpha = scene.moonAlpha;
-    ctx.beginPath();
-    ctx.arc(moonX, moonY, 13, 0, TAU);
-    ctx.fillStyle = NOEL_DECOR_COLORS.MOON_CREAM;
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(moonX + 6, moonY - 3, 11.5, 0, TAU);
-    ctx.fillStyle = palette.skyTop;
-    ctx.fill();
-    ctx.globalAlpha = 1;
-  }
-
-  // 4. Distant snowy hills & tiny silhouetted pine trees
   ctx.beginPath();
   ctx.moveTo(winX, winY + winH);
   ctx.lineTo(winX, winY + 150);
@@ -970,6 +1323,166 @@ export function drawNoelWinterWindow(ctx: CanvasRenderingContext2D, scene: Reado
   ctx.closePath();
   ctx.fillStyle = palette.hillNear;
   ctx.fill();
+}
+
+function drawPastelCafeLandscape(
+  ctx: CanvasRenderingContext2D,
+  scene: Readonly<WindowTimeScene>,
+  winX: number,
+  winY: number,
+  winW: number,
+  winH: number
+): void {
+  const { palette } = scene;
+  // Soft rolling pastel meadow far hill
+  ctx.beginPath();
+  ctx.moveTo(winX, winY + winH);
+  ctx.lineTo(winX, winY + 148);
+  ctx.quadraticCurveTo(winX + 76, winY + 128, winX + 150, winY + 148);
+  ctx.quadraticCurveTo(winX + 214, winY + 164, winX + winW, winY + 138);
+  ctx.lineTo(winX + winW, winY + winH);
+  ctx.closePath();
+  ctx.fillStyle = palette.meadowFar;
+  ctx.fill();
+
+  // Fluffy rounded pastel café trees & subtle cherry blossom accents in the left/right panes
+  const trees: readonly [number, number, number, boolean][] = [
+    [winX + 34, winY + 148, 0.95, true],
+    [winX + 64, winY + 146, 0.72, false],
+    [winX + 204, winY + 152, 0.8, false],
+    [winX + 234, winY + 144, 1.0, true],
+  ];
+  for (let i = 0; i < trees.length; i += 1) {
+    const [tx, ty, sc, hasBlossom] = trees[i];
+    ctx.fillStyle = palette.treeCanopy;
+    ctx.beginPath();
+    ctx.arc(tx, ty - 14 * sc, 11 * sc, 0, TAU);
+    ctx.arc(tx - 8 * sc, ty - 8 * sc, 8 * sc, 0, TAU);
+    ctx.arc(tx + 8 * sc, ty - 8 * sc, 8 * sc, 0, TAU);
+    ctx.fill();
+    if (hasBlossom) {
+      ctx.fillStyle = palette.blossom;
+      ctx.beginPath();
+      ctx.arc(tx - 4 * sc, ty - 15 * sc, 3.2 * sc, 0, TAU);
+      ctx.arc(tx + 5 * sc, ty - 10 * sc, 2.8 * sc, 0, TAU);
+      ctx.arc(tx + 1 * sc, ty - 20 * sc, 2.5 * sc, 0, TAU);
+      ctx.fill();
+    }
+  }
+
+  // Near pastel meadow hill
+  ctx.beginPath();
+  ctx.moveTo(winX, winY + winH);
+  ctx.lineTo(winX, winY + 168);
+  ctx.quadraticCurveTo(winX + 95, winY + 156, winX + 185, winY + 170);
+  ctx.quadraticCurveTo(winX + 235, winY + 176, winX + winW, winY + 164);
+  ctx.lineTo(winX + winW, winY + winH);
+  ctx.closePath();
+  ctx.fillStyle = palette.meadowNear;
+  ctx.fill();
+}
+
+/**
+ * Shared arched window renderer behind the Barista (y: 434..630, x: 228..492), lit by the time of day:
+ * dawn / day / sunset / night sky, the sun on its path or the crescent moon, and theme-matched hills.
+ */
+function drawArchedTimeWindow(
+  ctx: CanvasRenderingContext2D,
+  scene: Readonly<WindowTimeScene>,
+  style: ArchedWindowStyle
+): void {
+  const { palette } = scene;
+  const { X: winX, Y: winY, W: winW, H: winH, R: winR } = NOEL_WINDOW_BOUNDS;
+  const midX = winX + winW * 0.5;
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // Soft outer wall shadow
+  ctx.beginPath();
+  ctx.roundRect(winX - 5, winY - 3, winW + 10, winH + 10, winR + 4);
+  ctx.fillStyle = 'rgba(110, 74, 58, 0.14)';
+  ctx.fill();
+
+  // Outer warm wooden / pastel frame
+  ctx.beginPath();
+  ctx.roundRect(winX - 7, winY - 7, winW + 14, winH + 14, winR + 5);
+  ctx.fillStyle = style.frameColor;
+  ctx.fill();
+  ctx.lineWidth = OUTLINE_CHIBI;
+  ctx.strokeStyle = OUTLINE;
+  ctx.stroke();
+
+  // Clipped interior sky & vista
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(winX, winY, winW, winH, winR);
+  ctx.clip();
+
+  // 1. Sky gradient for the time of day (every phase stays light enough to keep Barista's dark hair crisp)
+  const skyGrad = ctx.createLinearGradient(0, winY, 0, winY + winH);
+  skyGrad.addColorStop(0, palette.skyTop);
+  skyGrad.addColorStop(0.55, palette.skyMid);
+  skyGrad.addColorStop(1, palette.skyBottom);
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(winX, winY, winW, winH);
+
+  // 2. Sun on its path (right pane, clear of Barista's head)
+  if (scene.sunAlpha > 0.01) {
+    const sunX = winX + winW * scene.sunX;
+    const sunY = winY + winH * scene.sunY;
+    ctx.globalAlpha = scene.sunAlpha * NOEL_SKY.SUN_GLOW_ALPHA;
+    const glow = ctx.createRadialGradient(sunX, sunY, NOEL_SKY.SUN_R * 0.6, sunX, sunY, NOEL_SKY.SUN_GLOW_R);
+    glow.addColorStop(0, palette.sunGlow);
+    glow.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(sunX, sunY, NOEL_SKY.SUN_GLOW_R, 0, TAU);
+    ctx.fill();
+    ctx.globalAlpha = scene.sunAlpha;
+    ctx.fillStyle = palette.sunCore;
+    ctx.beginPath();
+    ctx.arc(sunX, sunY, NOEL_SKY.SUN_R, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+    ctx.beginPath();
+    ctx.arc(sunX - 3.5, sunY - 3.5, NOEL_SKY.SUN_R * 0.38, 0, TAU);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  // 3. Cute pastel crescent moon + soft moonlight halo (upper left pane) at night
+  if (scene.moonAlpha > 0.01) {
+    const moonX = winX + NOEL_SKY.MOON_X;
+    const moonY = winY + NOEL_SKY.MOON_Y;
+    ctx.globalAlpha = scene.moonAlpha * 0.35;
+    const moonGlow = ctx.createRadialGradient(moonX, moonY, 8, moonX, moonY, 32);
+    moonGlow.addColorStop(0, NOEL_DECOR_COLORS.MOON_CREAM);
+    moonGlow.addColorStop(1, 'rgba(255, 244, 184, 0)');
+    ctx.fillStyle = moonGlow;
+    ctx.beginPath();
+    ctx.arc(moonX, moonY, 32, 0, TAU);
+    ctx.fill();
+
+    ctx.globalAlpha = scene.moonAlpha;
+    ctx.beginPath();
+    ctx.arc(moonX, moonY, 13, 0, TAU);
+    ctx.fillStyle = NOEL_DECOR_COLORS.MOON_CREAM;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(moonX + 6, moonY - 3, 11.5, 0, TAU);
+    ctx.fillStyle = palette.skyTop;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  // 4. Theme-specific hills & trees
+  if (style.landscape === 'winter_snow') {
+    drawWinterWindowLandscape(ctx, scene, winX, winY, winW, winH);
+  } else {
+    drawPastelCafeLandscape(ctx, scene, winX, winY, winW, winH);
+  }
 
   // 5. Soft diagonal glass reflection sheen
   ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
@@ -983,17 +1496,17 @@ export function drawNoelWinterWindow(ctx: CanvasRenderingContext2D, scene: Reado
 
   ctx.restore();
 
-  // 6. Wooden window cross mullions + crisp inner frame rim
-  drawNoelWindowMullions(ctx);
+  // 6. Cross mullions + crisp inner frame rim
+  drawWindowMullions(ctx, style.frameColor, style.hasSnowFrost);
 
-  // Wooden windowsill ledge at bottom with soft snow trim
+  // Windowsill ledge at bottom
   ctx.beginPath();
   ctx.roundRect(winX - 13, winY + winH + 2, winW + 26, 11, 5);
-  ctx.fillStyle = NOEL_DECOR_COLORS.WINDOW_FRAME_LIGHT;
+  ctx.fillStyle = style.ledgeColor;
   ctx.fill();
   ctx.stroke();
 
-  // Warm interior glow halo centered behind Barista head so she pops cleanly against the night glass
+  // Warm interior glow halo centered behind Barista head so she pops cleanly against the glass
   const warmHalo = ctx.createRadialGradient(midX, 530, 18, midX, 530, 96);
   warmHalo.addColorStop(0, 'rgba(255, 240, 200, 0.34)');
   warmHalo.addColorStop(0.65, 'rgba(255, 232, 188, 0.12)');
@@ -1006,20 +1519,241 @@ export function drawNoelWinterWindow(ctx: CanvasRenderingContext2D, scene: Reado
   ctx.restore();
 }
 
-/**
- * Per-frame life in the window sky (clipped to the glass): clouds drifting slowly across by day / dawn / sunset
- * and stars twinkling at night (the first faint ones from 17:45). Redraws the mullions on top, so clouds pass
- * behind the panes. Allocation-free; cheap at 30 FPS.
- */
-export function drawNoelWindowSkyLife(
+export function drawNoelWinterWindow(ctx: CanvasRenderingContext2D, scene: Readonly<WindowTimeScene>): void {
+  drawArchedTimeWindow(ctx, scene, NOEL_WINDOW_STYLE);
+}
+
+export function drawPastelCafeWindow(ctx: CanvasRenderingContext2D, scene: Readonly<WindowTimeScene>): void {
+  drawArchedTimeWindow(ctx, scene, PASTEL_CAFE_WINDOW_STYLE);
+}
+
+function drawWindowBirds(ctx: CanvasRenderingContext2D): void {
+  const { X: winX, Y: winY } = NOEL_WINDOW_BOUNDS;
+  const cfg = WINDOW_NATURE_CONFIG.BIRDS;
+  const birds = windowNatureState.birds;
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  for (let i = 0; i < birds.length; i += 1) {
+    const bird = birds[i];
+    if (!bird.active) continue;
+    const bx = winX + bird.x;
+    const by = winY + bird.baseY + Math.sin(bird.wavePhase) * bird.waveAmp;
+    const sc = bird.scale;
+    const dir = bird.vx >= 0 ? 1 : -1;
+    const wingSpan = 8.4 * sc;
+    const flapWave = Math.sin(bird.flapPhase) * 0.78 + Math.sin(bird.flapPhase * 0.5) * 0.22;
+    const tipY = by - flapWave * 4.8 * sc;
+    const midY = by - 3.4 * sc - flapWave * 1.8 * sc;
+    const color = cfg.COLORS[bird.colorIndex % cfg.COLORS.length];
+
+    // Subtle soft air flutter trail behind flying bird
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+    ctx.lineWidth = 1.1 * sc;
+    ctx.beginPath();
+    ctx.moveTo(bx - dir * 5 * sc, by + 1 * sc);
+    ctx.lineTo(bx - dir * 13 * sc, by + 1.5 * sc);
+    ctx.stroke();
+
+    // Wings
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.0 * sc;
+    ctx.beginPath();
+    ctx.moveTo(bx - wingSpan, tipY);
+    ctx.quadraticCurveTo(bx - wingSpan * 0.42, midY, bx, by);
+    ctx.quadraticCurveTo(bx + wingSpan * 0.42, midY, bx + wingSpan, tipY);
+    ctx.stroke();
+
+    // Plump chibi bird body + cream belly + tiny beak
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.ellipse(bx, by + 0.8 * sc, 3.2 * sc, 2.2 * sc, 0, 0, TAU);
+    ctx.fill();
+
+    ctx.fillStyle = cfg.BELLY_COLOR;
+    ctx.beginPath();
+    ctx.ellipse(bx + dir * 0.4 * sc, by + 1.5 * sc, 2.0 * sc, 1.1 * sc, 0, 0, TAU);
+    ctx.fill();
+
+    ctx.fillStyle = cfg.BEAK_COLOR;
+    ctx.beginPath();
+    ctx.moveTo(bx + dir * 2.8 * sc, by + 0.1 * sc);
+    ctx.lineTo(bx + dir * 5.0 * sc, by + 0.8 * sc);
+    ctx.lineTo(bx + dir * 2.8 * sc, by + 1.5 * sc);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+function tracePointedLeaf(
+  ctx: CanvasRenderingContext2D,
+  length: number,
+  width: number
+): void {
+  ctx.beginPath();
+  ctx.moveTo(-length, 0);
+  ctx.quadraticCurveTo(0, -width, length, 0);
+  ctx.quadraticCurveTo(0, width, -length, 0);
+  ctx.closePath();
+}
+
+function drawWindowWindGust(
   ctx: CanvasRenderingContext2D,
   scene: Readonly<WindowTimeScene>,
-  elapsedSec: number
+  elapsedSec: number,
+  windEnvelope: number,
+  style: ArchedWindowStyle
 ): void {
+  if (windEnvelope <= 0.02) return;
+  const state = windowNatureState;
+  const cfg = WINDOW_NATURE_CONFIG.WIND;
+  const { X: winX, Y: winY, W: winW, H: winH } = NOEL_WINDOW_BOUNDS;
+  const isNightDim = scene.starAlpha > 0.35;
+  const visibilityScale = isNightDim ? cfg.NIGHT_DIM_FACTOR : 1;
+  const dir = state.windDirection;
+
+  ctx.save();
+  ctx.lineCap = 'round';
+
+  // 1. Sleek tapered breeze air-streaks zooming across the window panes
+  const streakCount = 8;
+  for (let i = 0; i < streakCount; i += 1) {
+    const speedFactor = 0.95 + (i % 3) * 0.28;
+    const laneProgress = (elapsedSec * speedFactor + i * 0.17) % 1;
+    const travel = dir > 0 ? laneProgress : 1 - laneProgress;
+    const streakLen = 46 + (i % 4) * 16;
+    const rx = winX - streakLen + travel * (winW + streakLen * 2);
+    const ry = winY + 18 + ((i * 23) % (winH - 42)) + Math.sin(elapsedSec * 4.5 + i) * 2.5;
+    const endX = rx + streakLen * dir;
+    const endY = ry + 4.5;
+    const fadeAlpha = windEnvelope * visibilityScale * Math.sin(laneProgress * Math.PI) * 0.58;
+
+    const grad = ctx.createLinearGradient(rx, ry, endX, endY);
+    grad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+    grad.addColorStop(0.5, `rgba(255, 255, 255, ${fadeAlpha.toFixed(3)})`);
+    grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = 1.15 + (i % 2) * 0.45;
+    ctx.beginPath();
+    ctx.moveTo(rx, ry);
+    ctx.quadraticCurveTo(
+      (rx + endX) * 0.5,
+      (ry + endY) * 0.5 - 2.2,
+      endX,
+      endY
+    );
+    ctx.stroke();
+  }
+
+  // 2. Pointed fluttering leaves & sakura petals swept horizontally by the gust
+  const palette = style.landscape === 'winter_snow' ? cfg.WINTER_FLURRY_COLORS : cfg.SPRING_LEAF_COLORS;
+  for (let i = 0; i < state.windLeaves.length; i += 1) {
+    const leaf = state.windLeaves[i];
+    const lx = winX + leaf.x;
+    const ly = winY + leaf.y;
+    const flutterAngle = dir * 0.25 + Math.sin(leaf.spinPhase * 1.4) * 0.65;
+    const leafLen = leaf.size * 1.65;
+    const leafWid = leaf.size * (0.42 + 0.38 * Math.abs(Math.cos(leaf.spinPhase)));
+
+    ctx.save();
+    ctx.translate(lx, ly);
+    ctx.rotate(flutterAngle);
+    ctx.globalAlpha = windEnvelope * 0.88 * visibilityScale;
+    ctx.fillStyle = palette[leaf.colorIndex % palette.length];
+    tracePointedLeaf(ctx, leafLen, leafWid);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(92, 68, 56, 0.26)';
+    ctx.lineWidth = 0.65;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 3. Subtle blossom rustle over pastel café tree crowns during gusts
+  if (style.landscape === 'pastel_cafe') {
+    const swayX = Math.sin(elapsedSec * 7.5) * 3.4 * windEnvelope * dir;
+    ctx.globalAlpha = windEnvelope * 0.72 * visibilityScale;
+    ctx.fillStyle = scene.palette.blossom;
+    ctx.beginPath();
+    ctx.arc(winX + 34 + swayX, winY + 132, 3.2, 0, TAU);
+    ctx.arc(winX + 41 + swayX * 0.8, winY + 138, 2.6, 0, TAU);
+    ctx.arc(winX + 234 + swayX * 1.1, winY + 126, 3.4, 0, TAU);
+    ctx.arc(winX + 227 + swayX * 0.9, winY + 133, 2.7, 0, TAU);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+function drawWindowRainShower(
+  ctx: CanvasRenderingContext2D,
+  rainAlpha: number,
+  style: ArchedWindowStyle
+): void {
+  const cfg = WINDOW_NATURE_CONFIG.SHOWER;
+  if (rainAlpha <= cfg.ACTIVE_THRESHOLD) return;
+  const state = windowNatureState;
+  const { X: winX, Y: winY } = NOEL_WINDOW_BOUNDS;
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = cfg.STREAK_COLOR;
+  ctx.lineWidth = style.landscape === 'winter_snow' ? 1.6 : 1.25;
+  ctx.globalAlpha = rainAlpha * 0.85;
+
+  ctx.beginPath();
+  for (let i = 0; i < state.rainStreaks.length; i += 1) {
+    const s = state.rainStreaks[i];
+    const sx = winX + s.x;
+    const sy = winY + s.y;
+    const drawLen = style.landscape === 'winter_snow' ? s.length * 0.45 : s.length;
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(sx - drawLen * cfg.STREAK_SLANT_RATIO, sy + drawLen);
+  }
+  ctx.stroke();
+
+  if (style.landscape !== 'winter_snow') {
+    ctx.fillStyle = cfg.DROPLET_COLOR;
+    for (let i = 0; i < state.glassDroplets.length; i += 1) {
+      const d = state.glassDroplets[i];
+      const dx = winX + d.x + Math.sin(d.wobblePhase) * 0.9;
+      const dy = winY + d.y;
+      ctx.globalAlpha = rainAlpha * 0.72;
+      ctx.beginPath();
+      ctx.arc(dx, dy, d.radius, 0, TAU);
+      ctx.fill();
+    }
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Per-frame life in the window sky (clipped to the glass): drifting clouds, twinkling stars,
+ * occasional non-looping bird flocks, wind gusts with petals, and passing outdoor rain showers.
+ * Redraws the mullions on top, so everything happens outdoors behind the panes.
+ */
+function drawWindowSkyLife(
+  ctx: CanvasRenderingContext2D,
+  scene: Readonly<WindowTimeScene>,
+  elapsedSec: number,
+  style: ArchedWindowStyle,
+  dtSec = 1 / 30,
+  isWeatherRaining = false
+): void {
+  const windEnvelope = stepWindowNatureState(elapsedSec, dtSec, isWeatherRaining, scene);
+  const rainAlpha = windowNatureState.rainAlpha;
   const starCount = Math.min(scene.starCount, NOEL_SKY.STARS.length);
   const hasStars = starCount > 0 && scene.starAlpha > 0.01;
-  const hasClouds = scene.cloudAlpha > 0.02;
-  if (!hasStars && !hasClouds) return;
+  const hasClouds = scene.cloudAlpha > 0.02 || rainAlpha > WINDOW_NATURE_CONFIG.SHOWER.ACTIVE_THRESHOLD;
+  const hasBirds = windowNatureState.birds.some((bird) => bird.active);
+  const hasWind = windEnvelope > 0.02;
+  const hasRain = rainAlpha > WINDOW_NATURE_CONFIG.SHOWER.ACTIVE_THRESHOLD;
+  if (!hasStars && !hasClouds && !hasBirds && !hasWind && !hasRain) return;
+
   const { X: winX, Y: winY, W: winW, H: winH, R: winR } = NOEL_WINDOW_BOUNDS;
 
   ctx.save();
@@ -1028,30 +1762,99 @@ export function drawNoelWindowSkyLife(
   ctx.clip();
 
   if (hasStars) {
+    const starRainDim = 1 - rainAlpha * 0.65;
     ctx.fillStyle = NOEL_DECOR_COLORS.MOON_CREAM;
     for (let i = 0; i < starCount; i += 1) {
       const [sx, sy, sr] = NOEL_SKY.STARS[i];
       const twinkle = 0.55 + 0.45 * Math.sin(elapsedSec * NOEL_SKY.STAR_TWINKLE_RAD_PER_SEC + i * 1.7);
-      ctx.globalAlpha = scene.starAlpha * twinkle;
+      ctx.globalAlpha = scene.starAlpha * twinkle * starRainDim;
       traceSkyStar(ctx, winX + sx, winY + sy, sr * (0.85 + 0.15 * twinkle));
       ctx.fill();
     }
   }
 
+  if (hasRain) {
+    ctx.globalAlpha = rainAlpha;
+    ctx.fillStyle = WINDOW_NATURE_CONFIG.SHOWER.OVERCAST_TINT;
+    ctx.fillRect(winX, winY, winW, winH);
+  }
+
   if (hasClouds) {
-    ctx.globalAlpha = scene.cloudAlpha;
-    ctx.fillStyle = scene.palette.cloud;
-    const lane = winW + NOEL_SKY.CLOUD_HALF_W * 4;
+    const cloudBoost = Math.max(scene.cloudAlpha, rainAlpha * 0.72);
+    ctx.globalAlpha = cloudBoost;
+    ctx.fillStyle = rainAlpha > 0.35 ? WINDOW_NATURE_CONFIG.SHOWER.CLOUD_TINT : scene.palette.cloud;
     for (let i = 0; i < NOEL_SKY.CLOUDS.length; i += 1) {
-      const [laneY, scale, speed, offset] = NOEL_SKY.CLOUDS[i];
-      const cx = winX - NOEL_SKY.CLOUD_HALF_W * 2 + ((elapsedSec * speed + offset) % lane);
+      const [laneY, scale] = NOEL_SKY.CLOUDS[i];
+      const cx = winX - NOEL_SKY.CLOUD_HALF_W * 2 + windowNatureState.cloudOffsets[i];
       traceCloud(ctx, cx, winY + laneY, scale);
       ctx.fill();
     }
   }
 
+  ctx.globalAlpha = 1;
+  if (hasBirds) {
+    drawWindowBirds(ctx);
+  }
+  if (hasWind) {
+    drawWindowWindGust(ctx, scene, elapsedSec, windEnvelope, style);
+  }
+  if (hasRain) {
+    drawWindowRainShower(ctx, rainAlpha, style);
+  }
+
   ctx.restore();
-  drawNoelWindowMullions(ctx);
+  drawWindowMullions(ctx, style.frameColor, style.hasSnowFrost);
+}
+
+export function consumePendingBirdChirp(): boolean {
+  if (!windowNatureState.pendingBirdChirp) return false;
+  windowNatureState.pendingBirdChirp = false;
+  return true;
+}
+
+export function getWindowNatureAudioState(): { isWindActive: boolean; isShowerActive: boolean } {
+  return {
+    isWindActive: windowNatureState.windActive,
+    isShowerActive: windowNatureState.rainAlpha > WINDOW_NATURE_CONFIG.SHOWER.ACTIVE_THRESHOLD,
+  };
+}
+
+export function triggerManualWindowNature(kind: WindowNatureTriggerKind): void {
+  const state = windowNatureState;
+  const nowSec = state.lastElapsedSec;
+  if (kind === 'birds') {
+    spawnBirdFlock(state);
+    state.nextBirdBurstSec =
+      nowSec + randomInRange(WINDOW_NATURE_CONFIG.BIRDS.COOLDOWN_MIN_SEC, WINDOW_NATURE_CONFIG.BIRDS.COOLDOWN_MAX_SEC);
+    return;
+  }
+  if (kind === 'wind') {
+    startWindGust(state, nowSec);
+    return;
+  }
+  state.showerActive = true;
+  state.showerEndSec =
+    nowSec + randomInRange(WINDOW_NATURE_CONFIG.SHOWER.DURATION_MIN_SEC, WINDOW_NATURE_CONFIG.SHOWER.DURATION_MAX_SEC);
+}
+
+export function drawNoelWindowSkyLife(
+  ctx: CanvasRenderingContext2D,
+  scene: Readonly<WindowTimeScene>,
+  elapsedSec: number,
+  dtSec = 1 / 30,
+  isWeatherRaining = false
+): void {
+  drawWindowSkyLife(ctx, scene, elapsedSec, NOEL_WINDOW_STYLE, dtSec, isWeatherRaining);
+}
+
+export function drawPastelCafeWindowSkyLife(
+  ctx: CanvasRenderingContext2D,
+  scene: Readonly<WindowTimeScene>,
+  elapsedSec: number,
+  dtSec = 1 / 30,
+  isWeatherRaining = false
+): void {
+  drawWindowSkyLife(ctx, scene, elapsedSec, PASTEL_CAFE_WINDOW_STYLE, dtSec, isWeatherRaining);
 }
 
 function drawStarIcon(

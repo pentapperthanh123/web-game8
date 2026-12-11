@@ -4,6 +4,7 @@ import { resolveSpectacleHitMs } from '@shared/giftStingers';
 import { getMessages } from '@shared/i18n';
 import type { GiftSpectacleKind } from '@shared/types';
 import { useDrinkBarStore } from '../store/drinkBarStore';
+import { DonorAvatarBadge } from './DonorAvatarBadge';
 
 /** Countdown refresh while a big-gift show runs. */
 const COUNTDOWN_TICK_MS = 500;
@@ -59,6 +60,10 @@ export const GiftSpectacleBanner: React.FC = () => {
   const look = SPECTACLE_LOOK[spectacle.kind];
   const Icon = look.Icon;
   const secondsLeft = Math.max(0, Math.ceil(remainingMs / 1000));
+  const isOwnerSpectacle =
+    spectacle.kind === 'HONORARY_OWNER' ||
+    spectacle.kind === 'STAR_NIGHT' ||
+    spectacle.kind === 'LEGEND';
 
   return (
     <div className="absolute top-[288px] left-1/2 -translate-x-1/2 z-30 pointer-events-none">
@@ -66,7 +71,18 @@ export const GiftSpectacleBanner: React.FC = () => {
         key={spectacle.startedAt}
         className={`animate-spectacle-pop inline-flex items-center gap-1.5 rounded-full border-[2px] border-[#3B2820] px-3 py-[3px] shadow-[0_2px_0_rgba(59,40,32,0.25)] whitespace-nowrap ${look.pillClass}`}
       >
-        <Icon className="w-3.5 h-3.5 shrink-0" strokeWidth={2.6} />
+        {spectacle.avatarUrl || isOwnerSpectacle ? (
+          <DonorAvatarBadge
+            nickname={spectacle.nickname}
+            avatarUrl={spectacle.avatarUrl}
+            sizePx={18}
+            hasCrown={isOwnerSpectacle}
+            borderColor="#D99526"
+            bgColor="#FFF1C2"
+          />
+        ) : (
+          <Icon className="w-3.5 h-3.5 shrink-0" strokeWidth={2.6} />
+        )}
         {/* Nunito (not Fredoka) so the Vietnamese marks render */}
         <span className="font-black text-[11.5px] tracking-wide leading-[1.25]">{msg[look.titleKey]}</span>
         <span className="text-[11px] font-black opacity-60">·</span>

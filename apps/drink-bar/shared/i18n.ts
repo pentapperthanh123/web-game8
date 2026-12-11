@@ -34,6 +34,7 @@ export interface DrinkBarMessages {
   ctaOrderChatHint: string;
   ctaOrderCustomizeHint: string;
   ctaDonateTitle: string;
+  ctaDanceRowLabel: string;
   ctaDanceSmall?: string;
   ctaDanceMedium?: string;
   ctaDanceLarge?: string;
@@ -177,6 +178,10 @@ export interface DrinkBarMessages {
   /** Admin: window sky time-of-day test (theme card). */
   windowTimeLabel: string;
   windowTimeModes: Readonly<Record<WindowTimeMode, string>>;
+  weatherControlLabel: string;
+  weatherModes: Readonly<Record<'auto' | 'clear' | 'sunset' | 'rain' | 'cozy_night', string>>;
+  windowNatureLabel: string;
+  windowNatureTriggers: Readonly<Record<'birds' | 'wind' | 'shower', string>>;
   mishapNames: Readonly<Record<MishapKind, string>>;
   /** Fun tag shown under the finished cup. */
   mishapTags: Readonly<Record<MishapKind, string>>;
@@ -225,6 +230,24 @@ export interface DrinkBarMessages {
   spectacleLegend: string;
   /** Shop sign while an honorary owner is named; `{name}` is the donor. */
   honoraryBrandTitle: string;
+  /** Shop sign while a full Owner (100+ coins) holds the throne; `{name}` is the donor. */
+  ownerBrandTitle: string;
+  /** Right board slide 2 tier copy for Honorary Owner / Owner progression. */
+  ownerRoleHonorary: string;
+  ownerRoleFull: string;
+  treatFreeToppingTitle: string;
+  treatThemeSwitchTitle: string;
+  treatGiftPeach: string;
+  treatGiftRosa: string;
+  treatActiveFreeToppingLabel: string;
+  treatActiveThemeSwitchLabel: string;
+  ownerTierDurationLabel: string;
+  ownerGiftHandHearts: string;
+  ownerGiftCorgi: string;
+  ownerGiftGalaxy: string;
+  ownerPerksSummary: string;
+  ownerActiveCrownLabel: string;
+  ownerOutbidHint: string;
   /** Admin test buttons for the gift reward ladder (R1..R9, see GIFT_REWARD_LADDER). */
   giftLadderTitle: string;
   /** `{rank}` rung number, `{gift}` anchor gift, `{coins}` coin price. */
@@ -334,7 +357,8 @@ const EN_MESSAGES: DrinkBarMessages = {
   ctaOrderTitle: 'MENU',
   ctaOrderChatHint: 'Comment a drink:',
   ctaOrderCustomizeHint: 'less ice · less sugar · no ice',
-  ctaDonateTitle: 'DANCE',
+  ctaDonateTitle: 'SHOWTIME',
+  ctaDanceRowLabel: 'Dance {dance}',
   ctaDanceSmall: 'VIP + Heart Sway',
   ctaDanceMedium: 'VIP + Groove Wave',
   ctaDanceLarge: 'Top 1 + Party Hype',
@@ -485,6 +509,20 @@ const EN_MESSAGES: DrinkBarMessages = {
     sunset: '🌇 Sunset',
     night: '🌙 Night',
   },
+  weatherControlLabel: '🌦️ Weather',
+  weatherModes: {
+    auto: 'Auto cycle',
+    clear: '☀️ Clear',
+    sunset: '🌇 Sunset',
+    rain: '🌧️ Rain ASMR',
+    cozy_night: '🌌 Cozy Night',
+  },
+  windowNatureLabel: '🕊️ Window FX',
+  windowNatureTriggers: {
+    birds: '🕊️ Birds',
+    wind: '🍃 Wind Gust',
+    shower: '🌦️ Passing Shower',
+  },
   mishapNames: {
     forgot_topping: 'Forgot topping',
     wrong_ice: 'Ice by mistake',
@@ -527,29 +565,45 @@ const EN_MESSAGES: DrinkBarMessages = {
   danceNameHeart: 'Heart Sway',
   danceNameWave: 'Groove Wave',
   danceNameHype: 'Party Hype',
-  danceNameSuper: 'Idol Spin',
-  danceNameHayHay: 'Hey Hey',
-  danceNameLangLa: 'Leaf Village Dance',
+  danceNameSuper: 'Star Spotlight',
+  danceNameHayHay: 'Cheer Groove',
+  danceNameLangLa: 'Ninja Mirage',
   danceNameMeoMeo: 'Kitty Meow',
   danceNameRuaTay: 'Hand Wash',
   danceNameChatThit: 'Chopping',
   danceNameTinhTang: 'Tinh Tang',
-  danceNameCuoiNgua: 'Horse Ride',
-  danceNameApt: 'APT Hand Stack',
-  danceNameAptSpoken: 'A P T Hand Stack',
+  danceNameCuoiNgua: 'Cowboy Groove',
+  danceNameApt: 'Funky Stack',
+  danceNameAptSpoken: 'Funky Stack',
   spectacleGoldenHour: 'GOLDEN HOUR',
   spectacleShopParty: 'SHOP PARTY',
   spectacleHonoraryOwner: 'HONORARY OWNER',
   spectacleStarNight: 'STAR NIGHT',
   spectacleLegend: 'LEGEND',
   honoraryBrandTitle: "{name}'S CAFÉ",
+  ownerBrandTitle: 'OWNER: {name}',
+  ownerRoleHonorary: 'Honorary Owner',
+  ownerRoleFull: 'Shop Owner',
+  treatFreeToppingTitle: 'Treat Free Topping',
+  treatThemeSwitchTitle: 'Switch Shop Theme',
+  treatGiftPeach: 'Peach',
+  treatGiftRosa: 'Rosa',
+  treatActiveFreeToppingLabel: 'Free Topping: {name}',
+  treatActiveThemeSwitchLabel: 'Theme by {name}',
+  ownerTierDurationLabel: '{mins}m',
+  ownerGiftHandHearts: 'Hand Hearts',
+  ownerGiftCorgi: 'Corgi / Shades',
+  ownerGiftGalaxy: 'Galaxy / Gun',
+  ownerPerksSummary: 'Shop Sign · +25% Speed · Star Dance',
+  ownerActiveCrownLabel: 'Now: {name}',
+  ownerOutbidHint: 'Send a bigger gift to take over!',
   giftLadderTitle: 'Gift ladder test (combo coins)',
   btnGiftRung: 'R{rank} {gift} ({coins})',
   btnGiftRoseCombo: 'Rose x{count} combo',
   stingerPreviewTitle: 'Gift sting preview',
   btnClearHonoraryOwner: 'Clear honorary owner',
-  danceAptShout: 'APT!',
-  danceHayShout: 'HEY!',
+  danceAptShout: 'FUNK!',
+  danceHayShout: 'YEAH!',
   ttsIdlePhrases: getBaristaPhrases('EN', 'idle'),
   masterVolumeLabel: 'Master Volume',
   btnTestAudio: 'Test Audio',
@@ -557,7 +611,7 @@ const EN_MESSAGES: DrinkBarMessages = {
   giftAlertSentLabel: 'sent',
   giftAlertFallbackGiftName: 'a gift',
   giftAlertComboLabel: 'COMBO',
-  giftDanceRibbon: 'ACTIVATED: {dance}',
+  giftDanceRibbon: '{dance}',
   giftThanksBubble: 'Thank you {name} for the gift!',
   giftOverlaySfxVolumeLabel: 'Gift FX volume',
   giftOverlayTestTitle: 'Gift FX test',
@@ -643,7 +697,8 @@ const VI_MESSAGES: DrinkBarMessages = {
   ctaOrderTitle: 'MENU',
   ctaOrderChatHint: 'Gõ tên món vào chat:',
   ctaOrderCustomizeHint: 'ít đá · ít đường · không đá',
-  ctaDonateTitle: 'DANCE',
+  ctaDonateTitle: 'TIẾT MỤC',
+  ctaDanceRowLabel: 'Nhảy {dance}',
   ctaDanceSmall: 'VIP + Nhảy Bắn Tim',
   ctaDanceMedium: 'VIP + Nhảy Sóng Tay',
   ctaDanceLarge: 'Top 1 + Quẩy Nhiệt',
@@ -794,6 +849,20 @@ const VI_MESSAGES: DrinkBarMessages = {
     sunset: '🌇 Hoàng hôn',
     night: '🌙 Đêm',
   },
+  weatherControlLabel: '🌦️ Thời tiết',
+  weatherModes: {
+    auto: 'Tự động xoay',
+    clear: '☀️ Nắng trong',
+    sunset: '🌇 Hoàng hôn',
+    rain: '🌧️ Mưa ASMR',
+    cozy_night: '🌌 Đêm sao',
+  },
+  windowNatureLabel: '🕊️ Ngoài cửa sổ',
+  windowNatureTriggers: {
+    birds: '🕊️ Chim bay',
+    wind: '🍃 Gió thổi',
+    shower: '🌦️ Mưa rào',
+  },
   mishapNames: {
     forgot_topping: 'Quên bỏ topping',
     wrong_ice: 'Bỏ nhầm đá',
@@ -836,29 +905,45 @@ const VI_MESSAGES: DrinkBarMessages = {
   danceNameHeart: 'Bắn Tim',
   danceNameWave: 'Sóng Tay',
   danceNameHype: 'Quẩy Nhiệt',
-  danceNameSuper: 'Vũ Đạo Idol',
-  danceNameHayHay: 'Hây Hây',
-  danceNameLangLa: 'Vũ Điệu Làng Lá',
+  danceNameSuper: 'Ngôi Sao Sân Khấu',
+  danceNameHayHay: 'Cổ Động Vui',
+  danceNameLangLa: 'Ảo Thuật Ninja',
   danceNameMeoMeo: 'Mèo Meo',
   danceNameRuaTay: 'Rửa Tay',
   danceNameChatThit: 'Chặt Thịt',
   danceNameTinhTang: 'Tình Tang',
-  danceNameCuoiNgua: 'Cưỡi Ngựa',
-  danceNameApt: 'Chồng Tay APT',
-  danceNameAptSpoken: 'Chồng Tay A Pê Tê',
+  danceNameCuoiNgua: 'Vũ Điệu Cao Bồi',
+  danceNameApt: 'Tháp Tay Funky',
+  danceNameAptSpoken: 'Tháp Tay Funky',
   spectacleGoldenHour: 'GIỜ VÀNG',
   spectacleShopParty: 'TIỆC CẢ QUÁN',
   spectacleHonoraryOwner: 'CHỦ QUÁN DANH DỰ',
   spectacleStarNight: 'ĐÊM NGÀN SAO',
   spectacleLegend: 'HUYỀN THOẠI',
   honoraryBrandTitle: 'QUÁN CỦA {name}',
+  ownerBrandTitle: 'CHỦ QUÁN · {name}',
+  ownerRoleHonorary: 'Chủ Quán Danh Dự',
+  ownerRoleFull: 'Chủ Quán',
+  treatFreeToppingTitle: 'Khao Topping Quán',
+  treatThemeSwitchTitle: 'Đổi Theme Quán',
+  treatGiftPeach: 'Quả Đào',
+  treatGiftRosa: 'Hoa Rosa',
+  treatActiveFreeToppingLabel: 'Khao Topping: {name}',
+  treatActiveThemeSwitchLabel: 'Đổi Theme: {name}',
+  ownerTierDurationLabel: '{mins}p',
+  ownerGiftHandHearts: 'Tim Bằng Tay',
+  ownerGiftCorgi: 'Cún Corgi / Kính',
+  ownerGiftGalaxy: 'Ngân Hà / Súng',
+  ownerPerksSummary: 'Đổi Biển Quán · Pha +25% · Ngôi Sao',
+  ownerActiveCrownLabel: 'Đang giữ: {name}',
+  ownerOutbidHint: 'Tặng quà lớn hơn để soán ngôi!',
   giftLadderTitle: 'Test thang quà (tổng xu combo)',
   btnGiftRung: 'R{rank} {gift} ({coins} xu)',
   btnGiftRoseCombo: 'Combo {count} Hoa hồng',
   stingerPreviewTitle: 'Nghe thử nhạc nấc quà',
   btnClearHonoraryOwner: 'Tắt chủ quán danh dự',
-  danceAptShout: 'APT!',
-  danceHayShout: 'HÂY!',
+  danceAptShout: 'FUNK!',
+  danceHayShout: 'YEAH!',
   ttsIdlePhrases: getBaristaPhrases('VI', 'idle'),
   masterVolumeLabel: 'Âm lượng tổng',
   btnTestAudio: 'Thử âm thanh',
@@ -866,7 +951,7 @@ const VI_MESSAGES: DrinkBarMessages = {
   giftAlertSentLabel: 'đã tặng',
   giftAlertFallbackGiftName: 'quà',
   giftAlertComboLabel: 'COMBO',
-  giftDanceRibbon: 'KÍCH HOẠT: {dance}',
+  giftDanceRibbon: '{dance}',
   giftThanksBubble: 'Cảm ơn {name} đã tặng quà!',
   giftOverlaySfxVolumeLabel: 'Âm lượng hiệu ứng quà',
   giftOverlayTestTitle: 'Thử hiệu ứng quà',
@@ -1045,21 +1130,26 @@ function pickNonRepeatingVariant(variants: readonly string[], slotKey: string): 
   return variants[nextIdx];
 }
 
-function hashSeedKey(seed: string): number {
-  let hash = 2166136261;
-  for (let i = 0; i < seed.length; i += 1) {
-    hash ^= seed.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  return hash >>> 0;
-}
+/** Choices made per seed (order id), so the prewarmed line and the spoken line stay the same sentence. */
+const stableVariantBySeed = new Map<string, number>();
+const STABLE_VARIANT_MEMORY = 128;
 
-function pickDeterministicVariant(variants: readonly string[], seedKey?: string): string {
-  if (!seedKey) {
-    return pickRandomVariant(variants);
+/**
+ * Same sentence every time for one seed (prewarm and speak agree), but a new seed never repeats the sentence
+ * picked just before it in the same slot.
+ */
+function pickStableNonRepeatingVariant(variants: readonly string[], slotKey: string, seedKey?: string): string {
+  if (!seedKey) return pickNonRepeatingVariant(variants, slotKey);
+  const key = `${slotKey}|${seedKey}`;
+  const known = stableVariantBySeed.get(key);
+  if (known !== undefined && known < variants.length) return variants[known];
+  const picked = pickNonRepeatingVariant(variants, slotKey);
+  stableVariantBySeed.set(key, variants.indexOf(picked));
+  if (stableVariantBySeed.size > STABLE_VARIANT_MEMORY) {
+    const oldestKey = stableVariantBySeed.keys().next().value;
+    if (oldestKey !== undefined) stableVariantBySeed.delete(oldestKey);
   }
-  const index = hashSeedKey(seedKey) % variants.length;
-  return variants[index];
+  return picked;
 }
 
 /**
@@ -1118,8 +1208,14 @@ export function getTtsDonateVariants(
       ];
     }
     return [
-      `Aww thank you so much ${cleanName} for the sweet gift! Let's dance ${danceName}!`,
-      `Yay ${cleanName} sent a gift! Raising the vibe with ${danceName} dance!`,
+      `Thank you so much ${cleanName}!`,
+      `Aww, thank you ${cleanName}, that made the whole bar smile!`,
+      `${cleanName}, thank you for hanging out with us tonight!`,
+      `Big thanks ${cleanName}, enjoy your time at the bar!`,
+      `Thank you ${cleanName}, you made the counter extra cheerful!`,
+      `Hi ${cleanName}, thanks a lot and have a lovely evening!`,
+      `Thanks ${cleanName}! So happy you are here with us!`,
+      `Thank you ${cleanName}, the whole bar says hello to you!`,
     ];
   }
   if (isManual) {
@@ -1129,9 +1225,16 @@ export function getTtsDonateVariants(
     ];
   }
   return [
-    `Á á cảm ơn ${cleanName} nhiều lắm luôn nha! Lên nhạc nhảy ${danceName} tặng bạn yêu nè!`,
-    `Quà xịn từ ${cleanName} nè trời ơi! Quầy quẩy ngay điệu ${danceName} siêu cưng luôn nha!`,
-    `Thương ${cleanName} quá trời ơi! Mời cả nhà cùng xem điệu nhảy ${danceName} nhé!`,
+    `Cảm ơn ${cleanName} nhiều lắm nha!`,
+    `Ôi cảm ơn ${cleanName} nha, quán vui hẳn lên luôn!`,
+    `${cleanName} ơi, cảm ơn bạn đã ghé quán chơi nha!`,
+    `Cảm ơn ${cleanName} nè, chúc bạn một buổi tối thật vui!`,
+    `Cảm ơn ${cleanName} đã làm quán rộn ràng hẳn lên nha!`,
+    `Hello ${cleanName}, quán cảm ơn bạn nhiều lắm luôn!`,
+    `Cảm ơn ${cleanName} nha, ngồi chill cùng quán tiếp nhé!`,
+    `Cảm ơn ${cleanName} rất nhiều, cả quán gửi lời chào bạn nè!`,
+    `${cleanName} ơi, có bạn ghé chơi là quán vui lắm luôn, cảm ơn nha!`,
+    `Cảm ơn ${cleanName} nha, uống nước vui vẻ cùng quán nhé!`,
   ];
 }
 
@@ -1148,7 +1251,10 @@ export function formatTtsDonateMessage(
       ? `Thank you so much ${cleanName} for the gifts!`
       : `Cảm ơn ${cleanName} nhiều lắm luôn nha!`;
   }
-  return pickRandomVariant(getTtsDonateVariants(nickname, danceStyle, language, isManual));
+  return pickNonRepeatingVariant(
+    getTtsDonateVariants(nickname, danceStyle, language, isManual),
+    `donate_${isManual ? 'manual' : 'gift'}_${language}`
+  );
 }
 
 export interface OrderDialogueContext {
@@ -1200,6 +1306,10 @@ const RECIPE_ORDER_BANTER_VI: Partial<Record<RecipeId, readonly string[]>> = {
   thai_green_tea: [
     'Trà thái xanh thơm lừng béo ngậy cho {name}, giải nhiệt bao phê luôn nha!',
     'Thái xanh đậm vị trà thơm vị sữa cho {name} có ngay có ngay!',
+  ],
+  thai_red_tea: [
+    'Trà sữa thái đỏ cam rực thơm lừng vị trà cho {name} rót ngay từ bình riêng nè!',
+    'Ly thái đỏ đậm đà béo ngậy cho {name} lên đơn liền tay nha!',
   ],
   taro_milk_tea: [
     'Trà sữa khoai môn tím lịm tìm sim cho {name}, béo bùi thơm nức mũi nè!',
@@ -1295,6 +1405,10 @@ const RECIPE_ORDER_BANTER_EN: Partial<Record<RecipeId, readonly string[]>> = {
   thai_green_tea: [
     'Thai green tea for {name}, fragrant and refreshing!',
     'Chilled Thai green milk tea for {name}, super aromatic!',
+  ],
+  thai_red_tea: [
+    'Rich orange Thai red milk tea for {name}, freshly poured from the Thai Red urn!',
+    'Creamy Thai red tea for {name}, vibrant and fragrant!',
   ],
   taro_milk_tea: [
     'Taro milk tea for {name}, pretty purple and creamy sweet!',
@@ -1965,12 +2079,19 @@ export function formatTtsGroupedReadyMessage(
   });
   const summary = parts.join(', ');
   if (language === 'EN') {
-    return `Ting! Ready for pickup: ${summary}! Enjoy everyone!`;
+    return pickNonRepeatingVariant([
+      `Ting! Ready for pickup: ${summary}! Enjoy everyone!`,
+      `Fresh batch done: ${summary}!`,
+      `All set: ${summary}! Come grab them!`,
+    ], 'ready_grouped_en');
   }
-  return pickRandomVariant([
+  return pickNonRepeatingVariant([
     `Xong mẻ nước ngon lành: ${summary}! Mời cả nhà nhận nước nha!`,
     `Đã hoàn thành các món: ${summary}! Nhận nước liền tay thôi các bạn yêu ơi!`,
-  ]);
+    `Ting ting, xong cả loạt: ${summary}!`,
+    `Lên khay một lượt luôn nè: ${summary}!`,
+    `Mẻ này xong rồi nha: ${summary}, uống ngon nha cả nhà!`,
+  ], 'ready_grouped_vi');
 }
 
 export function formatTtsStartBrewMessage(
@@ -1978,17 +2099,34 @@ export function formatTtsStartBrewMessage(
   drinkLabel: string,
   language: Language
 ): string {
-  const cleanName = sanitizeTtsNickname(nickname, language);
+  const n = sanitizeTtsNickname(nickname, language);
+  const d = drinkLabel;
   if (language === 'EN') {
-    return pickRandomVariant([
-      `Next up, ${drinkLabel} for ${cleanName}!`,
-      `Making ${cleanName}'s ${drinkLabel} right now!`,
-    ]);
+    return pickNonRepeatingVariant([
+      `Next up, ${d} for ${n}!`,
+      `Making ${n}'s ${d} right now!`,
+      `${n}, your ${d} is on the counter now!`,
+      `Starting ${d} for ${n}, hang tight!`,
+      `Okay ${n}, one ${d} coming up!`,
+      `Your turn ${n}! Brewing ${d} now!`,
+      `Grabbing a cup for ${n}'s ${d}!`,
+      `Let's make that ${d} for ${n}!`,
+    ], 'start_brew_en');
   }
-  return pickRandomVariant([
-    `Tới lượt ${cleanName}, pha ly ${drinkLabel} liền nè!`,
-    `Tiếp theo là ${drinkLabel} cho ${cleanName} nha!`,
-  ]);
+  return pickNonRepeatingVariant([
+    `Tới lượt ${n}, pha ly ${d} liền nè!`,
+    `Tiếp theo là ${d} cho ${n} nha!`,
+    `Bắt tay vào pha ${d} cho ${n} đây!`,
+    `${n} ơi, ly ${d} của bạn lên quầy rồi nè!`,
+    `Giờ tới ${d} của ${n}, mình làm liền nha!`,
+    `Okela, pha ${d} cho ${n} ngay đây!`,
+    `Ly ${d} cho ${n} bắt đầu pha nè, đợi xíu nha!`,
+    `Đến phiên ${n} rồi, ${d} có liền!`,
+    `Lấy ly ra pha ${d} cho ${n} nè!`,
+    `${n} chờ mình chút nha, ${d} đang lên!`,
+    `Nào nào, ${d} cho ${n} vào việc thôi!`,
+    `Ly kế tiếp: ${d} của ${n}, pha liền tay nè!`,
+  ], 'start_brew_vi');
 }
 
 export function formatTtsShortOrderWithNameFallback(
@@ -2019,44 +2157,72 @@ export function formatTtsReadyMessage(
   batchCupsCount: number = 1,
   seedKey?: string
 ): string {
-  const cleanName = sanitizeTtsNickname(nickname, language);
+  const n = sanitizeTtsNickname(nickname, language);
+  const d = drinkLabel;
+  const c = batchCupsCount;
   if (language === 'EN') {
     if (batchCupsCount > 1 && isFinalBatchCup) {
-      return pickDeterministicVariant([
-        `All ${batchCupsCount} drinks for ${cleanName} are ready on the tray! Enjoy!`,
-        `${cleanName}'s full order of ${batchCupsCount} drinks is done! Pick up your tray!`,
-      ], seedKey);
+      return pickStableNonRepeatingVariant([
+        `All ${c} drinks for ${n} are ready on the tray! Enjoy!`,
+        `${n}'s full order of ${c} drinks is done! Pick up your tray!`,
+        `That's all ${c} cups for ${n}, enjoy every sip!`,
+        `${n}, your tray of ${c} drinks is ready!`,
+      ], 'ready_batch_en', seedKey);
     }
     if (!isFinalBatchCup) {
-      return pickDeterministicVariant([
-        `${cleanName}'s ${drinkLabel} is done, brewing your next cups now!`,
-        `One ${drinkLabel} ready for ${cleanName}, next ones coming right up!`,
-      ], seedKey);
+      return pickStableNonRepeatingVariant([
+        `${n}'s ${d} is done, brewing your next cups now!`,
+        `One ${d} ready for ${n}, next ones coming right up!`,
+        `First up for ${n}: ${d} is ready, more on the way!`,
+        `${d} done for ${n}, working on the rest now!`,
+      ], 'ready_partial_en', seedKey);
     }
-    return pickDeterministicVariant([
-      `${cleanName}, your ${drinkLabel} is ready!`,
-      `${cleanName}'s fresh ${drinkLabel} is done!`,
-    ], seedKey);
+    return pickStableNonRepeatingVariant([
+      `${n}, your ${d} is ready!`,
+      `${n}'s fresh ${d} is done!`,
+      `Ding! One ${d} for ${n}!`,
+      `Here you go ${n}, your ${d}!`,
+      `${d} for ${n}, all done!`,
+      `${n}, come grab your ${d}!`,
+      `Fresh off the counter: ${d} for ${n}!`,
+      `Enjoy your ${d}, ${n}!`,
+    ], 'ready_single_en', seedKey);
   }
 
   if (batchCupsCount > 1 && isFinalBatchCup) {
-    return pickDeterministicVariant([
-      `Xong đủ ${batchCupsCount} ly cho ${cleanName} rồi nè, mời bạn yêu nhận nguyên khay nha!`,
-      `Đã xong trọn vẹn ${batchCupsCount} ly của ${cleanName} rồi á, nhận cả khay nước ngon lành liền tay nha!`,
-      `Xong đủ các món cho ${cleanName} rồi nè, xách khay về uống từ từ thôi nha bạn ơi!`,
-    ], seedKey);
+    return pickStableNonRepeatingVariant([
+      `Xong đủ ${c} ly cho ${n} rồi nè, mời bạn yêu nhận nguyên khay nha!`,
+      `Đã xong trọn vẹn ${c} ly của ${n} rồi á, nhận cả khay nước ngon lành liền tay nha!`,
+      `Xong đủ các món cho ${n} rồi nè, xách khay về uống từ từ thôi nha bạn ơi!`,
+      `${n} ơi, đủ ${c} ly rồi nè, nhận khay giúp mình nha!`,
+      `Xong trọn ${c} ly cho ${n}, uống ngon nha!`,
+      `Khay ${c} ly của ${n} đã sẵn sàng rồi nè!`,
+    ], 'ready_batch_vi', seedKey);
   }
   if (!isFinalBatchCup) {
-    return pickDeterministicVariant([
-      `Xong ly ${drinkLabel} cho ${cleanName} rồi nè, các ly tiếp theo đang hoàn thiện nha!`,
-      `Đã xong một ly cho ${cleanName}, quán đang làm nốt các ly còn lại nha!`,
-    ], seedKey);
+    return pickStableNonRepeatingVariant([
+      `Xong ly ${d} cho ${n} rồi nè, các ly tiếp theo đang hoàn thiện nha!`,
+      `Đã xong một ly cho ${n}, quán đang làm nốt các ly còn lại nha!`,
+      `Ly ${d} của ${n} xong rồi, ly kế tiếp có liền!`,
+      `${n} ơi, xong một ly ${d} rồi nè, đợi mình làm tiếp nha!`,
+      `Một ly ${d} cho ${n} đã xong, còn mấy ly nữa thôi!`,
+      `Xong ${d} rồi nè ${n}, quán làm tiếp ly sau liền!`,
+    ], 'ready_partial_vi', seedKey);
   }
-  return pickDeterministicVariant([
-    `Ly ${drinkLabel} cho ${cleanName} xong rồi nè!`,
-    `Xong ngay ly ${drinkLabel} của ${cleanName} rồi á!`,
-    `Mời ${cleanName} nhận ly ${drinkLabel} mát lạnh nè!`,
-  ], seedKey);
+  return pickStableNonRepeatingVariant([
+    `Ly ${d} cho ${n} xong rồi nè!`,
+    `Xong ngay ly ${d} của ${n} rồi á!`,
+    `Mời ${n} nhận ly ${d} nè!`,
+    `${n} ơi, ${d} của bạn đây nha!`,
+    `Ting ting! ${d} của ${n} đã sẵn sàng!`,
+    `${d} cho ${n} hoàn thành rồi, mời bạn nha!`,
+    `Ly ${d} của ${n} ra lò rồi nè!`,
+    `Xong rồi nè ${n}, ${d} thơm ngon đây!`,
+    `${n} nhận nước nha, ly ${d} xong xuôi rồi!`,
+    `Đây là ${d} của ${n}, uống ngon nha!`,
+    `Phục vụ ${n} một ly ${d} nè!`,
+    `${d} của ${n} đã lên khay, mời bạn nhé!`,
+  ], 'ready_single_vi', seedKey);
 }
 
 export function formatTtsLikeCheerMessage(language: Language): string {
@@ -2303,52 +2469,34 @@ export function formatTtsGiftSpectacleMessage(
 ): string {
   const cleanName = sanitizeTtsNickname(nickname, language);
   if (language === 'EN') {
+    // Thank the viewer only: the perks are shown, never announced as a reward for gifting
     if (kind === 'STAR_NIGHT') {
-      return `Wow, star night from ${cleanName}! Fireworks over the shop, and ${cleanName} is our honorary owner now!`;
+      return `Wow, thank you so much ${cleanName}! Look at the stars over the bar tonight!`;
     }
     if (kind === 'LEGEND') {
-      return `A legend has arrived! ${cleanName}, thank you so much! Free toppings and faster brewing while this café carries your name!`;
+      return `${cleanName}, thank you so, so much! The whole bar says hello to you!`;
     }
     if (kind === 'GOLDEN_HOUR') {
-      return `Golden hour, thanks to ${cleanName}! Every drink is brewed super fast for everyone!`;
+      return `Thank you ${cleanName}! The bar is glowing tonight!`;
     }
     if (kind === 'SHOP_PARTY') {
-      return `Party time! ${cleanName} just threw a party for the whole shop! Every waiting cup gets the glow upgrade!`;
+      return `Thank you ${cleanName}! Party vibes at the counter!`;
     }
-    return `Everyone, welcome ${cleanName}, our honorary shop owner! Free toppings and faster brewing for the whole shop!`;
+    return `Thank you so much ${cleanName}, welcome to the bar!`;
   }
   if (kind === 'STAR_NIGHT') {
-    return `Quá đỉnh luôn ${cleanName} ơi! Đêm ngàn sao pháo hoa rực rỡ, và ${cleanName} là chủ quán danh dự luôn nha!`;
+    return `Ôi cảm ơn ${cleanName} nhiều lắm! Cả quán cùng ngắm trời sao nè!`;
   }
   if (kind === 'LEGEND') {
-    return `Huyền thoại xuất hiện rồi cả nhà ơi! Cảm ơn ${cleanName} rất nhiều! Quán mang tên bạn, khao topping và pha siêu tốc luôn nha!`;
+    return `Cảm ơn ${cleanName} rất rất nhiều nha! Cả quán gửi lời chào bạn!`;
   }
   if (kind === 'GOLDEN_HOUR') {
-    return `Giờ vàng bắt đầu nhờ ${cleanName} nè cả nhà! Quán pha siêu tốc cho tất cả mọi người luôn!`;
+    return `Cảm ơn ${cleanName} nha! Quán lung linh hẳn lên luôn!`;
   }
   if (kind === 'SHOP_PARTY') {
-    return `Quẩy thôi! ${cleanName} vừa mở tiệc khao cả quán rồi! Ly nào đang chờ cũng được nâng cấp phát sáng hết nha!`;
+    return `Cảm ơn ${cleanName} nha! Cả quán cùng vui nào!`;
   }
-  return `Xin chào chủ quán danh dự ${cleanName}! Quán mang tên bạn, cả nhà được khao topping và pha nhanh hơn luôn nha!`;
-}
-
-export function formatTtsTop1ThroneChangedMessage(
-  nickname: string,
-  language: Language
-): string {
-  const cleanName = sanitizeTtsNickname(nickname, language);
-  if (language === 'EN') {
-    return pickRandomVariant([
-      `Incredible! ${cleanName} just claimed the Number 1 VIP Patron spot! Who will dare to take the crown next?`,
-      `All eyes on ${cleanName}! A brand new King of the VIP Leaderboard has arrived!`,
-      `Massive applause for ${cleanName}, now reigning at Top 1 VIP! Can anyone steal the throne?`,
-    ]);
-  }
-  return pickRandomVariant([
-    `Chấn động luôn cả nhà ơi! ${cleanName} vừa soán ngôi vươn lên vị trí Top 1 Khách VIP rồi nè! Ai sẽ là người soán ngôi tiếp theo đây?`,
-    `Tất cả ngước nhìn! ${cleanName} vừa chính thức lên ngôi vương Top 1 Khách VIP Bảng Vàng! Đỉnh của chóp luôn nha!`,
-    `Một tràng pháo tay cho ${cleanName}, Khách VIP số 1 của quán hôm nay! Ai đủ sức soán ngôi đây ta?`,
-  ]);
+  return `Cảm ơn ${cleanName} nhiều lắm, chào mừng bạn ghé quán nha!`;
 }
 
 export function formatTtsTurboMessage(language: Language): string {

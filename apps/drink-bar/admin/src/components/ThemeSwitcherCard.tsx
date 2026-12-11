@@ -6,9 +6,19 @@ import {
   type DrinkBarThemeConfig,
   type DrinkBarThemeId,
 } from '@shared/themes';
-import type { Language } from '@shared/types';
+import {
+  WEATHER_MODES,
+  WINDOW_NATURE_TRIGGERS,
+  type Language,
+  type WeatherMode,
+  type WindowNatureTriggerKind,
+} from '@shared/types';
 import { WINDOW_TIME_MODES, type WindowTimeMode } from '@shared/windowTimePhase';
-import { triggerWindowTimeMode } from '../services/adminBridge';
+import {
+  triggerWindowNatureEffect,
+  triggerWindowTimeMode,
+  triggerWindowWeatherMode,
+} from '../services/adminBridge';
 
 interface ThemeSwitcherCardProps {
   activeThemeId: DrinkBarThemeId;
@@ -28,10 +38,20 @@ export const ThemeSwitcherCard: React.FC<ThemeSwitcherCardProps> = ({
   const msg = getMessages(language);
   // Test only: the overlay forgets a forced sky on reload, so this starts on `auto` too
   const [windowTimeMode, setWindowTimeMode] = useState<WindowTimeMode>('auto');
+  const [weatherMode, setWeatherMode] = useState<WeatherMode>('auto');
 
   const selectWindowTimeMode = (mode: WindowTimeMode) => {
     setWindowTimeMode(mode);
     triggerWindowTimeMode(mode);
+  };
+
+  const selectWeatherMode = (mode: WeatherMode) => {
+    setWeatherMode(mode);
+    triggerWindowWeatherMode(mode);
+  };
+
+  const handleTriggerNature = (kind: WindowNatureTriggerKind) => {
+    triggerWindowNatureEffect(kind);
   };
 
   return (
@@ -112,6 +132,42 @@ export const ThemeSwitcherCard: React.FC<ThemeSwitcherCardProps> = ({
             </button>
           );
         })}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={msg.weatherControlLabel}>
+        <span className="text-[10.5px] font-black text-[#7A5F52] mr-1">{msg.weatherControlLabel}</span>
+        {WEATHER_MODES.map((mode) => {
+          const isActive = mode === weatherMode;
+          return (
+            <button
+              key={mode}
+              type="button"
+              aria-pressed={isActive}
+              onClick={() => selectWeatherMode(mode)}
+              className={`bar-btn px-2 py-1 text-[10.5px] font-black cursor-pointer transition-all ${
+                isActive
+                  ? 'bg-[#E3F5E8] text-[#3B2820] ring-2 ring-[#3B2820]/25'
+                  : 'bg-[#FFFDF9] hover:bg-[#F0F7F2] text-[#6B5044]'
+              }`}
+            >
+              {msg.weatherModes[mode]}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={msg.windowNatureLabel}>
+        <span className="text-[10.5px] font-black text-[#7A5F52] mr-1">{msg.windowNatureLabel}</span>
+        {WINDOW_NATURE_TRIGGERS.map((kind) => (
+          <button
+            key={kind}
+            type="button"
+            onClick={() => handleTriggerNature(kind)}
+            className="bar-btn px-2 py-1 text-[10.5px] font-black cursor-pointer bg-[#FFFDF9] hover:bg-[#FFF0E6] text-[#5C4438] transition-all"
+          >
+            {msg.windowNatureTriggers[kind]}
+          </button>
+        ))}
       </div>
     </section>
   );

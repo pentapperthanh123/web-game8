@@ -44,6 +44,7 @@ FRACTION_SCALE = 1.0
 FULL_TURN_DEG = 360.0
 OBJECT_3D_POINTS = 2
 JSON_FENCE_PATTERN = re.compile(r"```(?:json)?\s*(.*?)```", re.DOTALL | re.IGNORECASE)
+ANGLE_CLEAN_PATTERN = re.compile(r"[-+]?\d+(?:\.\d+)?")
 
 GRID_RULES = (
     "Coordinates use a 0-1000 grid over the WHOLE image: x=0 left edge, x=1000 right edge, "
@@ -62,10 +63,17 @@ PROMPT_ICON = Template(
 )
 ICON_HINT = Template(' The instruction reads: "$challenge".')
 PROMPT_ROTATE = Template(
-    "Rotation captcha. The first image is the outer ring picture, the second (if present) is the "
-    "inner disc. How many degrees must the inner disc rotate CLOCKWISE so its picture lines up "
-    "seamlessly with the outer ring? Answer with ONE JSON object only, no prose: "
-    '{"angle": <0-360>}'
+    "Visual geometric alignment task. You are given either a single composite circular picture "
+    "(an inner circular disc rotated out of alignment inside a fixed outer ring) or two separate "
+    "images (first: outer ring, second: inner disc). "
+    "Step 1: Identify the upright subject/horizon inside the inner disc and where its true top "
+    "(12 o'clock) is currently pointing. "
+    "Step 2: Compute the exact degrees (0 to 360) the inner disc must rotate CLOCKWISE to bring "
+    "its true top back to 12 o'clock so all colors, horizon lines, and edges across the circular "
+    "seam align seamlessly with the outer ring (e.g., if the inner disc's top is at 9 o'clock, "
+    "rotate 90 degrees clockwise; if at 6 o'clock, 180 degrees; if at 3 o'clock, 270 degrees). "
+    "Answer with ONE JSON object only, no prose, no markdown: "
+    '{"current_top": "<clock position>", "angle": <0-360>}'
 )
 PROMPT_SLIDE = Template(
     "Slide-puzzle captcha background. There is one puzzle-piece shaped gap (a darker or "
@@ -122,6 +130,15 @@ def parse_fraction(payload: dict[str, Any], key: str, extent: int) -> float:
     return clamp_unit(value / (detect_grid_scale([value]) or extent))
 
 
+def parse_rotation_angle(payload: dict[str, Any]) -> float:
+    raw = payload.get("angle")
+    if isinstance(raw, str):
+        match = ANGLE_CLEAN_PATTERN.search(raw)
+        if match:
+            payload = {**payload, "angle": float(match.group(0))}
+    return require_number(payload, "angle") % FULL_TURN_DEG
+
+
 # ---------- backends ----------
 class LlmVisionBackend(CaptchaBackend):
     supported_types = frozenset({CaptchaType.SLIDE, CaptchaType.ROTATE, CaptchaType.OBJECT_3D, CaptchaType.ICON_CLICK})
@@ -149,8 +166,11 @@ class LlmVisionBackend(CaptchaBackend):
         return parse_points(payload, request.frame_size)
 
     def solve_rotate(self, outer_b64: str, inner_b64: str) -> float:
-        angle = require_number(self._ask_json(PROMPT_ROTATE.substitute(), [outer_b64, inner_b64]), "angle")
-        return angle % FULL_TURN_DEG
+        images = [outer_b64]
+        if inner_b64 and inner_b64 != outer_b64:
+            images.append(inner_b64)
+        payload = self._ask_json(PROMPT_ROTATE.substitute(), images)
+        return parse_rotation_angle(payload)
 
     def solve_slide(self, puzzle_b64: str, piece_b64: str) -> float:
         # One image is enough: the gap is visible on the background; the piece adds little for an LLM.

@@ -3,6 +3,7 @@ import { BgmShuffleBag } from './bgmShuffle';
 import { GAMEPLAY_LIMITS, GIFT_STINGER_RULES, LANG_LA_DANCE, SFX_LEVELS, SFX_SAMPLES } from './config';
 import { GIFT_STINGER_IDS, GIFT_STINGERS } from './giftStingers';
 import { DANCE_BEATS_PER_COUNT, DANCE_CATALOG, DANCE_CATALOG_MAP, DANCE_CUES, getDanceRoutineMs } from './danceCatalog';
+import { resolveDanceVariant, type DanceVariant } from './danceVariant';
 import { isDanceSfxKind, playDanceSfx } from './danceSfxSynth';
 import { GIFT_OVERLAY_SFX_MIN_INTERVAL_MS, playGiftOverlaySfx, type GiftOverlaySfxKind } from './giftOverlaySfxSynth';
 import {
@@ -217,6 +218,9 @@ export class WebAudioSoundEngine {
   private rainGain: GainNode | null = null;
   private rainSource: AudioBufferSourceNode | null = null;
   private rainAsmrDesired = false;
+  private windGain: GainNode | null = null;
+  private windSource: AudioBufferSourceNode | null = null;
+  private windAsmrDesired = false;
   private isDanceMusicPlaying = false;
   private isExternalDanceActive = false;
   private danceDuckEndTimer: ReturnType<typeof setTimeout> | null = null;
@@ -243,6 +247,8 @@ export class WebAudioSoundEngine {
   private lastSparkleStingerAtMs = 0;
   private activeDanceMusicStyle: DanceStyle | null = null;
   private danceMusicStartCtxSec = 0;
+  /** Pitch factor applied by the tonal synth helpers while a dance track is being scheduled (variant key change). */
+  private danceKeyScale = 1;
   private activeMusicNodes: AudioNode[] = [];
   private activeSfxNodes: AudioNode[] = [];
   private unlockBound = false;
@@ -255,6 +261,7 @@ export class WebAudioSoundEngine {
     danceStyle?: DanceStyle;
     pitchScale: number;
     danceDurationMs?: number;
+    danceStartedAt?: number;
   } | null = null;
 
   constructor() {
@@ -347,7 +354,7 @@ export class WebAudioSoundEngine {
     const pending = this.pendingPlayAfterUnlock;
     if (!pending) return;
     this.pendingPlayAfterUnlock = null;
-    this.play(pending.kind, pending.tier, pending.danceStyle, pending.pitchScale, pending.danceDurationMs);
+    this.play(pending.kind, pending.tier, pending.danceStyle, pending.pitchScale, pending.danceDurationMs, pending.danceStartedAt);
   }
 
   public setSfxEnabled(enabled: boolean): void {
@@ -616,6 +623,100 @@ export class WebAudioSoundEngine {
     this.syncRainAsmr();
   }
 
+  public setWindowWindActive(active: boolean): void {
+    if (this.windAsmrDesired === active) return;
+    this.windAsmrDesired = active;
+    this.syncWindAsmr();
+  }
+
+  public playWindowBirdChirp(): void {
+    if (!this.sfxEnabled || this.hostAudioSuspended || !this.isUnlocked()) return;
+    const ctx = this.ensureContext();
+    if (!ctx || ctx.state !== 'running' || !this.masterGain) return;
+
+    try {
+      const now = ctx.currentTime;
+      const chirpNotes: readonly [number, number, number, number][] = [
+        [0, 0.085, 2150, 2950],
+        [0.12, 0.075, 2400, 3150],
+        [0.24, 0.11, 2250, 2750],
+      ];
+      for (let i = 0; i < chirpNotes.length; i += 1) {
+        const [offsetSec, durSec, startHz, peakHz] = chirpNotes[i];
+        const t0 = now + offsetSec;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(startHz, t0);
+        osc.frequency.exponentialRampToValueAtTime(peakHz, t0 + durSec * 0.45);
+        osc.frequency.exponentialRampToValueAtTime(startHz * 0.92, t0 + durSec);
+
+        gain.gain.setValueAtTime(0.0001, t0);
+        gain.gain.linearRampToValueAtTime(0.042, t0 + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + durSec);
+
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start(t0);
+        osc.stop(t0 + durSec + 0.01);
+      }
+    } catch {
+      // Ignore Web Audio errors on locked contexts
+    }
+  }
+
+  private createAmbientNoiseLoop(
+    bandpassHz: number,
+    q: number,
+    brownFactor: number,
+    amp: number,
+    swirlLfo?: { rateHz: number; depthHz: number }
+  ): { source: AudioBufferSourceNode; gain: GainNode } | null {
+    const ctx = this.ensureContext();
+    if (!ctx || ctx.state !== 'running' || !this.masterGain) return null;
+    try {
+      const sampleRate = ctx.sampleRate;
+      const length = Math.floor(sampleRate * 2.5);
+      const buffer = ctx.createBuffer(1, length, sampleRate);
+      const data = buffer.getChannelData(0);
+      let lastOut = 0;
+      for (let i = 0; i < length; i += 1) {
+        const white = Math.random() * 2 - 1;
+        lastOut = (lastOut + brownFactor * white) / (1 + brownFactor);
+        data[i] = lastOut * amp;
+      }
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.loop = true;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = bandpassHz;
+      filter.Q.value = q;
+
+      if (swirlLfo) {
+        const lfo = ctx.createOscillator();
+        const lfoGain = ctx.createGain();
+        lfo.type = 'sine';
+        lfo.frequency.value = swirlLfo.rateHz;
+        lfoGain.gain.value = swirlLfo.depthHz;
+        lfo.connect(lfoGain);
+        lfoGain.connect(filter.frequency);
+        lfo.start();
+      }
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0, ctx.currentTime);
+      source.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.masterGain);
+      source.start();
+      return { source, gain };
+    } catch {
+      return null;
+    }
+  }
+
   private syncRainAsmr(): void {
     const shouldPlay =
       this.rainAsmrDesired &&
@@ -623,45 +724,36 @@ export class WebAudioSoundEngine {
       !this.hostAudioSuspended &&
       this.isUnlocked();
     if (shouldPlay && !this.rainSource) {
-      const ctx = this.ensureContext();
-      if (!ctx || ctx.state !== 'running' || !this.masterGain) return;
-      try {
-        const sampleRate = ctx.sampleRate;
-        const length = Math.floor(sampleRate * 2.5);
-        const buffer = ctx.createBuffer(1, length, sampleRate);
-        const data = buffer.getChannelData(0);
-        let lastOut = 0;
-        for (let i = 0; i < length; i += 1) {
-          const white = Math.random() * 2 - 1;
-          // Gentle brown/pink-ish smoothing for soft cozy rain texture
-          lastOut = (lastOut + 0.04 * white) / 1.04;
-          data[i] = lastOut * 2.4;
-        }
-        const source = ctx.createBufferSource();
-        source.buffer = buffer;
-        source.loop = true;
-
-        const filter = ctx.createBiquadFilter();
-        filter.type = 'bandpass';
-        filter.frequency.value = 920;
-        filter.Q.value = 0.55;
-
-        const gain = ctx.createGain();
-        gain.gain.setValueAtTime(0, ctx.currentTime);
-        source.connect(filter);
-        filter.connect(gain);
-        gain.connect(this.masterGain);
-        source.start();
-
-        this.rainSource = source;
-        this.rainGain = gain;
-      } catch {
-        return;
+      const loop = this.createAmbientNoiseLoop(920, 0.55, 0.04, 2.4);
+      if (loop) {
+        this.rainSource = loop.source;
+        this.rainGain = loop.gain;
       }
     }
     if (!this.ctx || !this.rainGain) return;
     const targetGain = shouldPlay ? 0.068 : 0;
     this.rainGain.gain.setTargetAtTime(targetGain, this.ctx.currentTime, 0.65);
+  }
+
+  private syncWindAsmr(): void {
+    const shouldPlay =
+      this.windAsmrDesired &&
+      this.sfxEnabled &&
+      !this.hostAudioSuspended &&
+      this.isUnlocked();
+    if (shouldPlay && !this.windSource) {
+      const loop = this.createAmbientNoiseLoop(520, 0.9, 0.025, 3.0, {
+        rateHz: 0.42,
+        depthHz: 180,
+      });
+      if (loop) {
+        this.windSource = loop.source;
+        this.windGain = loop.gain;
+      }
+    }
+    if (!this.ctx || !this.windGain) return;
+    const targetGain = shouldPlay ? 0.068 : 0;
+    this.windGain.gain.setTargetAtTime(targetGain, this.ctx.currentTime, 0.45);
   }
 
   public setTtsDucking(ducking: boolean): void {
@@ -1146,13 +1238,15 @@ export class WebAudioSoundEngine {
   /**
    * Returns true if AudioContext was running (played locally), false if blocked/suspended.
    * `danceDurationMs` (dance_jingle only): the dance's planned length; the music plays whole routines for it.
+   * `danceStartedAt` (dance_jingle only): the dance's start time, which picks its music variant (key, drum fills).
    */
   public play(
     kind: SfxKind,
     tier: GiftTier = 'MEDIUM',
     danceStyle?: DanceStyle,
     pitchScale = 1,
-    danceDurationMs?: number
+    danceDurationMs?: number,
+    danceStartedAt?: number
   ): boolean {
     if (this.hostAudioSuspended) return true;
     if (kind === 'dance_jingle') {
@@ -1165,9 +1259,10 @@ export class WebAudioSoundEngine {
         SUPER: 'super_spin',
       };
       const resolvedStyle = danceStyle ?? styleMap[tier];
-      const played = this.playDanceJingle(resolvedStyle, danceDurationMs);
+      const variant = resolveDanceVariant(resolvedStyle, danceStartedAt ?? 0);
+      const played = this.playDanceJingle(resolvedStyle, variant, danceDurationMs);
       if (!played) {
-        this.pendingPlayAfterUnlock = { kind, tier, danceStyle: resolvedStyle, pitchScale, danceDurationMs };
+        this.pendingPlayAfterUnlock = { kind, tier, danceStyle: resolvedStyle, pitchScale, danceDurationMs, danceStartedAt };
       }
       return played;
     }
@@ -1817,7 +1912,7 @@ export class WebAudioSoundEngine {
     return Math.max(0, this.ctx.currentTime - this.danceMusicStartCtxSec);
   }
 
-  private playDanceJingle(style: DanceStyle, danceDurationMs?: number): boolean {
+  private playDanceJingle(style: DanceStyle, variant: DanceVariant, danceDurationMs?: number): boolean {
     const ctx = this.ensureRunningContext();
     if (!ctx || !this.masterGain || !this.musicGain) return false;
 
@@ -1866,48 +1961,104 @@ export class WebAudioSoundEngine {
       return true;
     }
 
+    // Built-in synth track in this dance's variant key, plus the variant's own drum fills / shaker
+    this.danceKeyScale = Math.pow(2, variant.keyShiftSemitones / 12);
+    try {
+      this.scheduleSynthDanceTrack(ctx, style, now, totalSec, beatSec);
+    } finally {
+      this.danceKeyScale = 1;
+    }
+    this.scheduleDanceVariantLayer(ctx, variant, now, totalSec, beatSec);
+    return true;
+  }
+
+  private scheduleSynthDanceTrack(
+    ctx: AudioContext,
+    style: DanceStyle,
+    now: number,
+    totalSec: number,
+    beatSec: number
+  ): void {
     if (style === 'hay_hay') {
       this.scheduleHayHayTrack(ctx, now, totalSec, beatSec);
-      return true;
+      return;
     }
     if (style === 'lang_la') {
       this.scheduleLangLaTrack(ctx, now, totalSec, beatSec);
-      return true;
+      return;
     }
 
     const patternSpec = PATTERN_TRACKS[style];
     if (patternSpec) {
       this.schedulePatternTrack(ctx, now, totalSec, beatSec, patternSpec);
-      return true;
+      return;
     }
 
     if (style === 'heart_sway') {
       this.scheduleCupidTrack(ctx, now, totalSec, beatSec);
-      return true;
+      return;
     }
 
     if (style === 'cuoi_ngua') {
       this.scheduleHorseRideTrack(ctx, now, totalSec, beatSec);
-      return true;
+      return;
     }
 
     if (style === 'apt') {
       this.scheduleAptTrack(ctx, now, totalSec, beatSec);
-      return true;
+      return;
     }
 
     if (style === 'groove_wave') {
       this.scheduleGrooveChillTrack(ctx, now, totalSec, beatSec);
-      return true;
+      return;
     }
 
     if (style === 'super_spin') {
       this.scheduleIdolTrack(ctx, now, totalSec, beatSec);
-      return true;
+      return;
     }
 
     this.scheduleEdmPhonkTrack(ctx, now, totalSec, beatSec);
-    return true;
+  }
+
+  /**
+   * Variant layer on top of a synth dance track: a drum fill on the last beat of every `fillEveryBars` bars
+   * (not the final bar) and an optional quiet 16th shaker, so the same dance sounds different each time.
+   */
+  private scheduleDanceVariantLayer(
+    ctx: AudioContext,
+    variant: DanceVariant,
+    now: number,
+    totalSec: number,
+    beatSec: number
+  ): void {
+    const sixteenthSec = beatSec / 4;
+    const totalBeats = Math.floor(totalSec / beatSec);
+    if (variant.hasShakerLayer) {
+      const totalSixteenths = totalBeats * 4;
+      for (let i = 1; i < totalSixteenths; i += 2) {
+        this.scheduleMusicPercussion(ctx, now + i * sixteenthSec, 8200, 0.035, 0.025);
+      }
+    }
+    if (variant.drumFill === 'none') return;
+    const beatsPerFill = variant.fillEveryBars * 4;
+    for (let fillBeat = beatsPerFill - 1; fillBeat < totalBeats - 4; fillBeat += beatsPerFill) {
+      const t = now + fillBeat * beatSec;
+      if (variant.drumFill === 'snare_roll') {
+        for (let k = 0; k < 4; k += 1) {
+          this.scheduleMusicPercussion(ctx, t + k * sixteenthSec, 2300 + k * 250, 0.08 + k * 0.03, 0.05);
+        }
+      } else if (variant.drumFill === 'tom_run') {
+        for (let k = 0; k < 4; k += 1) {
+          this.scheduleKickDrum(ctx, t + k * sixteenthSec, 330 - k * 55, 110 - k * 15, 0.15, 0.1);
+        }
+      } else {
+        for (let k = 0; k < 3; k += 1) {
+          this.scheduleMusicPercussion(ctx, t + (k * beatSec) / 3, 1700, 0.13, 0.06);
+        }
+      }
+    }
   }
 
   /**
@@ -2069,6 +2220,7 @@ export class WebAudioSoundEngine {
   private scheduleKotoPluck(ctx: AudioContext, t: number, freq: number, peakGain: number, durationSec: number): void {
     const dest = this.getMusicDestination();
     if (!dest) return;
+    freq *= this.danceKeyScale;
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0.001, t);
     gain.gain.linearRampToValueAtTime(peakGain, t + 0.004);
@@ -2098,6 +2250,7 @@ export class WebAudioSoundEngine {
   private scheduleLeadPluck(ctx: AudioContext, t: number, freq: number, durationSec: number): void {
     const dest = this.getMusicDestination();
     if (!dest) return;
+    freq *= this.danceKeyScale;
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
     filter.frequency.setValueAtTime(3600, t);
@@ -2155,6 +2308,7 @@ export class WebAudioSoundEngine {
   private scheduleVocalHey(ctx: AudioContext, t: number, pitchHz: number): void {
     const dest = this.getMusicDestination();
     if (!dest) return;
+    pitchHz *= this.danceKeyScale;
     const durationSec = 0.26;
     const out = ctx.createGain();
     out.gain.setValueAtTime(0.001, t);
@@ -2207,7 +2361,7 @@ export class WebAudioSoundEngine {
     for (const f of freqs) {
       const osc = ctx.createOscillator();
       osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(f, t);
+      osc.frequency.setValueAtTime(f * this.danceKeyScale, t);
       osc.connect(filter);
       osc.start(t);
       osc.stop(t + durationSec + 0.02);
@@ -2622,6 +2776,8 @@ export class WebAudioSoundEngine {
   ): void {
     const dest = this.getMusicDestination();
     if (!dest) return;
+    startFreq *= this.danceKeyScale;
+    endFreq *= this.danceKeyScale;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'sine';
@@ -2648,6 +2804,7 @@ export class WebAudioSoundEngine {
   ): void {
     const dest = this.getMusicDestination();
     if (!dest) return;
+    freq *= this.danceKeyScale;
     const osc = ctx.createOscillator();
     const filter = ctx.createBiquadFilter();
     const gain = ctx.createGain();
@@ -2707,6 +2864,7 @@ export class WebAudioSoundEngine {
   ): void {
     const dest = this.getMusicDestination();
     if (!dest) return;
+    freq *= this.danceKeyScale;
     // Dual detuned metallic oscillators through a warm bandpass for classic live-friendly Phonk cowbell
     const oscA = ctx.createOscillator();
     const oscB = ctx.createOscillator();
@@ -2759,6 +2917,7 @@ export class WebAudioSoundEngine {
   ): void {
     const dest = this.getMusicDestination();
     if (!dest) return;
+    freq *= this.danceKeyScale;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = type;

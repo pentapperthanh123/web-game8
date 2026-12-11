@@ -52,6 +52,7 @@ const FLAVOR_MIX_BASE_LABELS: Readonly<Partial<Record<RecipeId, { vi: string; en
   matcha: { vi: 'Matcha', en: 'Matcha' },
   cacao: { vi: 'Cacao', en: 'Cacao' },
   thai_tea: { vi: 'Trà Sữa', en: 'Milk Tea' },
+  thai_red_tea: { vi: 'Trà Sữa Thái Đỏ', en: 'Thai Red Tea' },
   thai_green_tea: { vi: 'Trà Sữa Thái Xanh', en: 'Thai Green Tea' },
 };
 

@@ -1,6 +1,6 @@
 export type DrinkBarThemeId = 'default' | 'noel' | 'tet';
 
-export type ThemeWindowSceneVariant = 'none' | 'winter_snow' | 'tet_fireworks';
+export type ThemeWindowSceneVariant = 'none' | 'pastel_cafe' | 'winter_snow' | 'tet_fireworks';
 export type ThemeWallTopVariant = 'none' | 'pine_garland' | 'tet_lanterns';
 export type ThemePlaqueFrameVariant = 'none' | 'holly_wreath' | 'tet_scroll';
 export type ThemeWallRightVariant = 'none' | 'pine_wreath' | 'tet_coin_wreath';
@@ -205,7 +205,7 @@ export const DRINK_BAR_THEMES: Readonly<Record<DrinkBarThemeId, DrinkBarThemeCon
       danceHeaderTo: '#FAD878',
     },
     slots: {
-      windowScene: 'none',
+      windowScene: 'pastel_cafe',
       wallTop: 'none',
       plaqueFrame: 'none',
       wallRight: 'none',

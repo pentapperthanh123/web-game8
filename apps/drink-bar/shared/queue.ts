@@ -17,6 +17,8 @@ import {
   GIFT_COMBO_REWARD_MIN_UNIT_COINS,
   GIFT_SPECTACLE_RULES,
   HONORARY_OWNER_RULES,
+  resolveHonoraryOwnerTier,
+  SHOP_TREAT_RULES,
   SOCIAL_THANKS_RULES,
   DEFAULT_MISHAP_RATE,
   FLAN_FETCH,
@@ -30,6 +32,7 @@ import {
   type LikeDanceWeightSpec,
   type LikeMilestoneSpec,
 } from './config';
+import { DEFAULT_DRINK_BAR_THEME_ID, type DrinkBarThemeId } from './themes';
 import { pickBonusTopping, rollMishapForOrder } from './mishaps';
 import {
   formatDrinkOrderLabel,
@@ -148,7 +151,6 @@ export interface QueueTtsHint {
     | 'turbo'
     | 'over_limit'
     | 'recruitment'
-    | 'leaderboard_top1_changed'
     | 'follow_hint'
     | 'brewing_active'
     | 'mishap'
@@ -615,6 +617,8 @@ export function createEmptyResetDrinkBarState(
     // Gift rewards end with the reset (the store merges this state, so every reward field must be listed)
     giftSpectacle: null,
     honoraryOwner: null,
+    freeToppingTreat: null,
+    themeTreat: null,
     lastGiftEvent: null,
     giftCheerAt: 0,
     giftCheerDurationMs: 0,
@@ -753,6 +757,7 @@ let lastRecruitmentBanterAt = 0;
 let lastOrdersPausedNoticeAt = 0;
 let recruitmentOpenUntil = 0;
 let recruitmentRepliesInWindow = 0;
+let lastShopFollowHintAt = 0;
 
 function clearOrderSpamTracker(): void {
   userChatSpamMap.clear();
@@ -763,6 +768,23 @@ function clearOrderSpamTracker(): void {
   lastOrdersPausedNoticeAt = 0;
   recruitmentOpenUntil = 0;
   recruitmentRepliesInWindow = 0;
+  lastShopFollowHintAt = 0;
+}
+
+/**
+ * Whether the topping-unlock nudge may be shown/spoken now; claims the slot when it may.
+ * Locked toppings stay locked either way: only the reminder is rationed.
+ */
+function claimFollowHintSlot(spamRecord: UserChatSpamRecord, now: number): boolean {
+  if (spamRecord.lastFollowHintAt > 0 && now - spamRecord.lastFollowHintAt < GAMEPLAY_LIMITS.FOLLOW_HINT_USER_COOLDOWN_MS) {
+    return false;
+  }
+  if (lastShopFollowHintAt > 0 && now - lastShopFollowHintAt < GAMEPLAY_LIMITS.FOLLOW_HINT_GLOBAL_COOLDOWN_MS) {
+    return false;
+  }
+  spamRecord.lastFollowHintAt = now;
+  lastShopFollowHintAt = now;
+  return true;
 }
 
 const RUSH_BANTER_KINDS: readonly RushBanterKind[] = ['RECRUIT', 'RAISE_PAY', 'SELF_CHEER'];
@@ -1286,7 +1308,8 @@ export function applyChatToState(
     // Per requested cup: toppings held back until the viewer follows / shares
     const lockedToppingsBySpec: ToppingId[][] = requestedSpecs.map(() => []);
 
-    if (requestedAnyTopping && !isUserUnlocked) {
+    const isFreeToppingTreat = isRoomFreeToppingActive(nextState, now);
+    if (requestedAnyTopping && !isUserUnlocked && !isFreeToppingTreat) {
       for (const [specIndex, spec] of requestedSpecs.entries()) {
         // A topping the bar adds to its own quick pick is a treat, not the viewer's request
         if (spec.isHousePick && isQuickRandomOrder) continue;
@@ -1301,6 +1324,8 @@ export function applyChatToState(
         spec.toppings = freeToppings;
       }
     }
+    // The unlock nudge is rationed; the toppings above stay locked even when it is skipped
+    const showFollowHint = hadFollowHint && claimFollowHintSlot(spamRecord, now);
 
     const isSingleFlavorSwitchAttempt =
       isAlreadyQueued && parsed.hasFlavorModifier && requestedSpecs.length === 1;
@@ -1521,7 +1546,7 @@ export function applyChatToState(
         nextState.config.language,
         firstOrder.secretComboName
       );
-      const speechText = isRegularCustomer && !firstOrder.isHousePick && !hadFollowHint
+      const speechText = isRegularCustomer && !firstOrder.isHousePick && !showFollowHint
         ? formatRegularCustomerOrderLine(
             user.nickname,
             drinkDisplayLabel,
@@ -1556,7 +1581,7 @@ export function applyChatToState(
         // Locked viewer: confirm the main cup they get AND show the bilingual unlock nudge
         text:
           housePickSpeech ??
-          (hadFollowHint
+          (showFollowHint
             ? `${speechText} ${formatToppingFollowAddHint(lockedOrderToppings, nextState.config.language, user.nickname)}`
             : speechText),
         expiresAt: now + GAMEPLAY_LIMITS.SPEECH_TTL_MS,
@@ -1564,7 +1589,7 @@ export function applyChatToState(
 
       const isCurrentlyDancing = now < nextState.danceUntil;
       let nextSpeech = orderSpeech;
-      if (!hadFollowHint && isCurrentlyDancing && nextState.bartenderSpeech) {
+      if (!showFollowHint && isCurrentlyDancing && nextState.bartenderSpeech) {
         nextSpeech = nextState.bartenderSpeech;
       }
       nextState = {
@@ -1622,7 +1647,7 @@ export function applyChatToState(
                 toppings: firstOrder.toppings,
                 ...(firstOrder.isHousePick ? { isHousePick: true } : {}),
                 ...(isRegularCustomer ? { isRegularCustomer: true, isSameRecipeAsLast } : {}),
-                ...(hadFollowHint ? { lockedToppings: lockedOrderToppings } : {}),
+                ...(showFollowHint ? { lockedToppings: lockedOrderToppings } : {}),
               },
         },
       };
@@ -1685,13 +1710,9 @@ export function applyChatToState(
           vipQueue: nextState.vipQueue.map(attachLocked),
           normalQueue: nextState.normalQueue.map(attachLocked),
         };
-        const canShowFollowHint =
-          spamRecord.lastFollowHintAt === 0 ||
-          now - spamRecord.lastFollowHintAt >= GAMEPLAY_LIMITS.FOLLOW_HINT_COOLDOWN_MS;
-        if (!canShowFollowHint) {
+        if (!claimFollowHintSlot(spamRecord, now)) {
           return { state: nextState, effects: {} };
         }
-        spamRecord.lastFollowHintAt = now;
         return {
           state: {
             ...nextState,
@@ -1817,7 +1838,8 @@ export function applyChatToState(
         resolved.toppings,
         nextSecretComboName
       );
-      const modifierBubbleText = resolved.requestedLockedTopping
+      const showModifierFollowHint = resolved.requestedLockedTopping && claimFollowHintSlot(spamRecord, now);
+      const modifierBubbleText = showModifierFollowHint
         ? `${modifierSpeech} ${formatToppingFollowAddHint(resolved.lockedToppings, nextState.config.language, user.nickname)}`
         : modifierSpeech;
       nextState = {
@@ -1833,7 +1855,7 @@ export function applyChatToState(
         state: nextState,
         effects: {
           sfxToPlay: 'shaker',
-          ...(resolved.requestedLockedTopping
+          ...(showModifierFollowHint
             ? {
                 ttsHint: {
                   kind: 'follow_hint' as const,
@@ -1955,7 +1977,8 @@ export function applyChatToState(
           ? `Switched 2nd time, ${user.nickname}! 🍹`
           : `Đổi món lần 2 nè ${user.nickname}! 🍹`;
     }
-    if (resolved.requestedLockedTopping) {
+    const showSwitchFollowHint = resolved.requestedLockedTopping && claimFollowHintSlot(spamRecord, now);
+    if (showSwitchFollowHint) {
       // Close the plain "Đổi món: X" line before the bilingual unlock nudge
       const closedText = /[\p{L}\p{N}]$/u.test(switchBubbleText) ? `${switchBubbleText}!` : switchBubbleText;
       switchBubbleText = `${closedText} ${formatToppingFollowAddHint(resolved.lockedToppings, nextState.config.language, user.nickname)}`;
@@ -1980,7 +2003,7 @@ export function applyChatToState(
           nickname: user.nickname,
           recipeId: nextRecipeId,
           switchCount: currentSwitchCount,
-          ...(resolved.requestedLockedTopping ? { lockedToppings: resolved.lockedToppings } : {}),
+          ...(showSwitchFollowHint ? { lockedToppings: resolved.lockedToppings } : {}),
         },
       },
     };
@@ -2321,9 +2344,8 @@ function applyGiftToLeaderboard(
   user: ViewerProfile,
   coins: number,
   now = Date.now()
-): { vipLeaderboard: VipLeaderEntry[]; isTop1ThroneChanged: boolean } {
-  const prevTop1UserId = state.vipLeaderboard?.[0]?.userId;
-  const vipLeaderboard = updateVipLeaderboard(
+): VipLeaderEntry[] {
+  return updateVipLeaderboard(
     state.vipLeaderboard,
     userId,
     user.nickname,
@@ -2331,11 +2353,6 @@ function applyGiftToLeaderboard(
     coins,
     now
   );
-  const newTop1UserId = vipLeaderboard[0]?.userId;
-  const isTop1ThroneChanged = Boolean(
-    newTop1UserId && newTop1UserId === userId && prevTop1UserId && prevTop1UserId !== userId
-  );
-  return { vipLeaderboard, isTop1ThroneChanged };
 }
 
 /**
@@ -2376,7 +2393,7 @@ function applyGiftComboTick(
   if (TIER_RANK[tier] > TIER_RANK[prevTier]) {
     nextState = { ...nextState, ...upgradeDonorOrders(nextState, burst.userId, user, tier, now) };
   }
-  const { vipLeaderboard, isTop1ThroneChanged } = applyGiftToLeaderboard(nextState, burst.userId, user, coins, now);
+  const vipLeaderboard = applyGiftToLeaderboard(nextState, burst.userId, user, coins, now);
   nextState = {
     ...nextState,
     vipLeaderboard,
@@ -2385,9 +2402,7 @@ function applyGiftComboTick(
 
   // Combo ticks add no burst on the cup (the first gift of the combo already burst once)
   const effects: QueueStepSideEffects = {};
-  if (isTop1ThroneChanged) {
-    effects.ttsHint = { kind: 'leaderboard_top1_changed', nickname: user.nickname };
-  } else if (updatedBurst.isFinal) {
+  if (updatedBurst.isFinal) {
     const summary = resolveGiftComboSummaryHint(updatedBurst);
     if (summary) effects.ttsHint = summary;
   }
@@ -2403,6 +2418,23 @@ function resolveGiftComboSummaryHint(burst: GiftBurst): QueueTtsHint | null {
 /** Big-gift show rank (1-based) reached by `coins`; 0 when below the first rung. */
 function isHonoraryOwnerActive(state: DrinkBarLiveState, now: number): boolean {
   return Boolean(state.honoraryOwner && now < state.honoraryOwner.until);
+}
+
+export function isRoomFreeToppingActive(
+  state: Pick<DrinkBarLiveState, 'freeToppingTreat'>,
+  now: number
+): boolean {
+  return Boolean(state.freeToppingTreat && now < state.freeToppingTreat.until);
+}
+
+export function resolveEffectiveThemeId(
+  state: Pick<DrinkBarLiveState, 'config' | 'themeTreat'>,
+  now: number
+): DrinkBarThemeId {
+  if (state.themeTreat && now < state.themeTreat.until) {
+    return state.themeTreat.themeId;
+  }
+  return state.config.themeId ?? DEFAULT_DRINK_BAR_THEME_ID;
 }
 
 function isUserActiveHonoraryOwner(state: DrinkBarLiveState, userId: string, now: number): boolean {
@@ -2546,10 +2578,50 @@ function syncDancePauseTimers(state: DrinkBarLiveState, now: number): DrinkBarLi
   };
 }
 
+/** Resolves the best known avatar URL for a viewer from the incoming payload or existing live state. */
+function resolveKnownUserAvatar(
+  state: DrinkBarLiveState,
+  userId: string,
+  ...directCandidates: (string | undefined)[]
+): string | undefined {
+  for (const candidate of directCandidates) {
+    const trimmed = candidate?.trim();
+    if (trimmed) return trimmed;
+  }
+  if (state.honoraryOwner?.userId === userId && state.honoraryOwner.avatarUrl) {
+    return state.honoraryOwner.avatarUrl;
+  }
+  if (state.lastGiftEvent?.userId === userId && state.lastGiftEvent.avatarUrl) {
+    return state.lastGiftEvent.avatarUrl;
+  }
+  const leaderMatch = state.vipLeaderboard?.find((entry) => entry.userId === userId && entry.avatarUrl);
+  if (leaderMatch?.avatarUrl) return leaderMatch.avatarUrl;
+  const orderPool = [
+    ...(state.activeDrink ? [state.activeDrink] : []),
+    ...state.vipQueue,
+    ...state.normalQueue,
+  ];
+  const orderMatch = orderPool.find((o) => normalizeUserId(o.user) === userId && o.user.avatarUrl);
+  return orderMatch?.user.avatarUrl;
+}
+
 /**
  * Starts the big-gift show a combo's total just reached (once per combo and rank). A higher show replaces a
  * lower running one, the same rank extends it (capped), a lower one leaves the running show alone.
  */
+function applyFreeToppingToOrder<T extends DrinkOrder>(o: T, language: DrinkBarLiveState['config']['language']): T {
+  const nextToppings = addFreeOwnerTopping(o.toppings, o.recipeId, o.isHot);
+  const nextSecret =
+    nextToppings.length !== o.toppings.length
+      ? resolveOrderSpecialName(o.recipeId, nextToppings, o.flavorShot, language) ?? o.secretComboName
+      : o.secretComboName;
+  return {
+    ...o,
+    isGlowUpgraded: true,
+    ...(nextToppings.length !== o.toppings.length ? { toppings: nextToppings, secretComboName: nextSecret } : {}),
+  };
+}
+
 function applyGiftSpectacle(
   state: DrinkBarLiveState,
   burst: GiftBurst,
@@ -2579,11 +2651,12 @@ function applyGiftSpectacle(
     : spec.durationMs;
   const shouldPause = isDanceBlockingCountdown(nextState, now);
   const nextUntil = now + nextRemainingMs;
+  const resolvedAvatarUrl = resolveKnownUserAvatar(nextState, user.id, user.avatarUrl, burst.avatarUrl);
   const spectacle: GiftSpectacle = {
     kind: spec.kind,
     userId: user.id,
     nickname: burst.nickname,
-    ...(user.avatarUrl ? { avatarUrl: user.avatarUrl } : {}),
+    ...(resolvedAvatarUrl ? { avatarUrl: resolvedAvatarUrl } : {}),
     coins: burst.coins,
     startedAt: isExtendingSame && running ? running.startedAt : now,
     until: nextUntil,
@@ -2599,18 +2672,8 @@ function applyGiftSpectacle(
       : { turboPausedRemainingMs: undefined }),
   };
   if (rank >= GIFT_SPECTACLE_RULES.PARTY_MIN_RANK) {
-    const treatOrder = <T extends DrinkOrder>(o: T): T => {
-      const nextToppings = addFreeOwnerTopping(o.toppings, o.recipeId, o.isHot);
-      const nextSecret =
-        nextToppings.length !== o.toppings.length
-          ? resolveOrderSpecialName(o.recipeId, nextToppings, o.flavorShot, nextState.config.language) ?? o.secretComboName
-          : o.secretComboName;
-      return {
-        ...o,
-        isGlowUpgraded: true,
-        ...(nextToppings.length !== o.toppings.length ? { toppings: nextToppings, secretComboName: nextSecret } : {}),
-      };
-    };
+    const treatOrder = <T extends DrinkOrder>(o: T): T =>
+      applyFreeToppingToOrder(o, nextState.config.language);
     const boostedActive =
       nextState.activeDrink && nextState.activeDrink.phase === 'BREWING'
         ? {
@@ -2630,23 +2693,105 @@ function applyGiftSpectacle(
     };
   }
   if (spec.honoraryOwnerMs) {
-    nextState = {
-      ...nextState,
-      honoraryOwner: {
-        userId: user.id,
-        nickname: burst.nickname,
-        ...(user.avatarUrl ? { avatarUrl: user.avatarUrl } : {}),
-        coins: burst.coins,
-        startedAt: now,
-        until: now + spec.honoraryOwnerMs,
-      },
-    };
+    const rewardCoins = resolveGiftRewardCoins(burst);
+    const currentOwner =
+      state.honoraryOwner && now < state.honoraryOwner.until ? state.honoraryOwner : null;
+    const isSameOwner = Boolean(currentOwner && currentOwner.userId === user.id);
+    const currentCoins = currentOwner?.coins ?? 0;
+    const canClaimThrone = !currentOwner || isSameOwner || rewardCoins >= currentCoins;
+    if (canClaimThrone) {
+      const effectiveCoins = isSameOwner ? Math.max(currentCoins, rewardCoins) : rewardCoins;
+      nextState = {
+        ...nextState,
+        honoraryOwner: {
+          userId: user.id,
+          nickname: burst.nickname,
+          ...(resolvedAvatarUrl ? { avatarUrl: resolvedAvatarUrl } : {}),
+          coins: effectiveCoins,
+          tier: resolveHonoraryOwnerTier(effectiveCoins),
+          startedAt: isSameOwner && currentOwner?.startedAt ? currentOwner.startedAt : now,
+          until: isSameOwner && currentOwner
+            ? Math.max(currentOwner.until, now + spec.honoraryOwnerMs)
+            : now + spec.honoraryOwnerMs,
+        },
+      };
+    }
   }
   return { state: nextState, announce: { kind: spec.kind, nickname: burst.nickname } };
 }
 
 export function clearHonoraryOwnerOnState(state: DrinkBarLiveState, now: number): DrinkBarLiveState {
   return { ...state, honoraryOwner: null, lastEventAt: now };
+}
+
+function pickNextThemeId(currentThemeId: DrinkBarThemeId): DrinkBarThemeId {
+  const order = SHOP_TREAT_RULES.THEME_ROTATION_ORDER;
+  const idx = order.indexOf(currentThemeId);
+  if (idx < 0) return order[1] ?? order[0];
+  return order[(idx + 1) % order.length];
+}
+
+function applyShopTreatFromGift(
+  state: DrinkBarLiveState,
+  user: ViewerProfile,
+  burst: GiftBurst,
+  now: number
+): DrinkBarLiveState {
+  const normalizedGift = normalizeChatText(burst.giftName);
+  if (!normalizedGift) return state;
+
+  const isFreeToppingGift = SHOP_TREAT_RULES.FREE_TOPPING_GIFT_NAMES.includes(normalizedGift);
+  const isThemeSwitchGift = SHOP_TREAT_RULES.THEME_SWITCH_GIFT_NAMES.includes(normalizedGift);
+  if (!isFreeToppingGift && !isThemeSwitchGift) return state;
+
+  const resolvedAvatarUrl = resolveKnownUserAvatar(state, user.id, user.avatarUrl, burst.avatarUrl);
+  let nextState = state;
+
+  if (isFreeToppingGift) {
+    const currTreat = state.freeToppingTreat && now < state.freeToppingTreat.until ? state.freeToppingTreat : null;
+    const isSameDonor = Boolean(currTreat && currTreat.userId === user.id);
+    const nextUntil = currTreat
+      ? Math.max(currTreat.until, now + SHOP_TREAT_RULES.FREE_TOPPING_DURATION_MS)
+      : now + SHOP_TREAT_RULES.FREE_TOPPING_DURATION_MS;
+    const treatOrder = <T extends DrinkOrder>(o: T): T =>
+      applyFreeToppingToOrder(o, nextState.config.language);
+    const upgradedActive =
+      nextState.activeDrink && nextState.activeDrink.phase === 'BREWING'
+        ? treatOrder(nextState.activeDrink)
+        : nextState.activeDrink;
+    nextState = {
+      ...nextState,
+      freeToppingTreat: {
+        userId: user.id,
+        nickname: burst.nickname,
+        ...(resolvedAvatarUrl ? { avatarUrl: resolvedAvatarUrl } : {}),
+        startedAt: isSameDonor && currTreat ? currTreat.startedAt : now,
+        until: nextUntil,
+      },
+      activeDrink: upgradedActive,
+      activeSlots: [upgradedActive, null],
+      vipQueue: nextState.vipQueue.map(treatOrder),
+      normalQueue: nextState.normalQueue.map(treatOrder),
+    };
+  }
+
+  if (isThemeSwitchGift) {
+    const activeTheme = resolveEffectiveThemeId(nextState, now);
+    const nextThemeId = pickNextThemeId(activeTheme);
+    nextState = {
+      ...nextState,
+      themeTreat: {
+        themeId: nextThemeId,
+        userId: user.id,
+        nickname: burst.nickname,
+        ...(resolvedAvatarUrl ? { avatarUrl: resolvedAvatarUrl } : {}),
+        startedAt: now,
+        until: now + SHOP_TREAT_RULES.THEME_SWITCH_DURATION_MS,
+      },
+    };
+  }
+
+  return nextState;
 }
 
 export function applyGiftToState(
@@ -2674,16 +2819,18 @@ export function applyGiftToState(
     rewardEffects.burstKind = tier === 'LARGE' || tier === 'SUPER' ? 'signature' : 'topping';
   }
   const show = applyGiftSpectacle(reward.state, rankedBurst, { ...user, id: normalizedId }, now);
+  const stateWithTreat = applyShopTreatFromGift(show.state, { ...user, id: normalizedId }, rankedBurst, now);
   const burstId = `${normalizedId}_${rankedBurst.startedAt}`;
   const prevFlash = state.lastGiftEvent?.id === burstId ? state.lastGiftEvent : null;
   const nextRank = rankedBurst.rewardRank ?? 1;
   const isNewFxTrigger = !prevFlash || nextRank > prevFlash.rewardRank || Boolean(show.announce);
   const spectacleKind = show.announce?.kind ?? prevFlash?.spectacleKind;
+  const flashAvatarUrl = resolveKnownUserAvatar(stateWithTreat, normalizedId, user.avatarUrl, rankedBurst.avatarUrl);
   const giftFlash: DrinkBarLiveState['lastGiftEvent'] = {
     id: burstId,
     userId: normalizedId,
     nickname: user.nickname,
-    ...(user.avatarUrl ? { avatarUrl: user.avatarUrl } : {}),
+    ...(flashAvatarUrl ? { avatarUrl: flashAvatarUrl } : {}),
     giftName: giftName ?? '',
     coins: rankedBurst.coins,
     rewardRank: nextRank,
@@ -2692,7 +2839,7 @@ export function applyGiftToState(
     at: now,
   };
   return {
-    state: syncDancePauseTimers({ ...show.state, lastGiftEvent: giftFlash }, now),
+    state: syncDancePauseTimers({ ...stateWithTreat, lastGiftEvent: giftFlash }, now),
     effects: show.announce ? { ...rewardEffects, spectacle: show.announce } : rewardEffects,
   };
 }
@@ -2823,8 +2970,8 @@ function applyGiftToStateCore(
     nextVipQueue = insertVipOrdersByTier(nextVipQueue, [autoOrder], tier);
   }
 
-  // Step 3.5: Update VIP Leaderboard and detect #1 Throne Capture ("Soán Ngôi")
-  const { vipLeaderboard: nextLeaderboard, isTop1ThroneChanged } = applyGiftToLeaderboard(
+  // Step 3.5: Update VIP Leaderboard (no spoken rank-change announcement: it pushes viewers to out-gift each other)
+  const nextLeaderboard = applyGiftToLeaderboard(
     state,
     userId,
     normalizedUser,
@@ -2834,8 +2981,11 @@ function applyGiftToStateCore(
   const nextVipUsers = recordVipUserInMap(state.vipUsers, userId, tier);
 
   // Step 4: Queue or trigger TikTok Dance — if already dancing, queue as pending so current song & thank-you finish completely first
-  // Each board gift has its own dance; other gifts pick one from the same price group (same pick on every stage)
-  const nextStyle = resolveDanceStyleForGift(giftName, coins, eventId ?? `${userId}_${now}`);
+  // Gifts >= HONORARY_OWNER_RULES.MIN_COINS automatically play Star Spotlight (super_spin); others follow the dance catalog
+  const nextStyle =
+    coins >= HONORARY_OWNER_RULES.MIN_COINS
+      ? 'super_spin'
+      : resolveDanceStyleForGift(giftName, coins, eventId ?? `${userId}_${now}`);
   const danceDurationMs = resolveGiftDanceDurationMs(nextStyle, coins);
   const thanksText = formatShortThanks(
     normalizedUser.nickname,
@@ -2867,9 +3017,7 @@ function applyGiftToStateCore(
       state: nextState,
       effects: {
         burstKind,
-        ttsHint: isTop1ThroneChanged
-          ? { kind: 'leaderboard_top1_changed', nickname: normalizedUser.nickname }
-          : { kind: 'gift_thanks', nickname: normalizedUser.nickname },
+        ttsHint: { kind: 'gift_thanks', nickname: normalizedUser.nickname },
       },
     };
   }
@@ -2915,14 +3063,6 @@ function applyGiftToStateCore(
           danceStyle: nextStyle,
           isManual: false,
         },
-        ...(isTop1ThroneChanged
-          ? {
-              ttsHint: {
-                kind: 'leaderboard_top1_changed',
-                nickname: normalizedUser.nickname,
-              },
-            }
-          : {}),
       },
     };
   }
@@ -2959,18 +3099,13 @@ function applyGiftToStateCore(
 
   nextState = promoteNextFromQueue(nextState, now);
 
-  const giftTtsHint: NonNullable<QueueStepSideEffects['ttsHint']> = isTop1ThroneChanged
-    ? {
-        kind: 'leaderboard_top1_changed',
-        nickname: normalizedUser.nickname,
-      }
-    : {
-        kind: 'donate',
-        nickname: normalizedUser.nickname,
-        danceStyle: nextStyle,
-        tier,
-        isManual: false,
-      };
+  const giftTtsHint: NonNullable<QueueStepSideEffects['ttsHint']> = {
+    kind: 'donate',
+    nickname: normalizedUser.nickname,
+    danceStyle: nextStyle,
+    tier,
+    isManual: false,
+  };
 
   return buildPendingDancePreActivation(
     nextState,
@@ -3706,16 +3841,25 @@ function advanceDrinkBarTickCore(
     now
   );
 
+  const nextFreeToppingTreat =
+    state.freeToppingTreat && now >= state.freeToppingTreat.until ? null : state.freeToppingTreat;
+  const nextThemeTreat =
+    state.themeTreat && now >= state.themeTreat.until ? null : state.themeTreat;
+
   let workingState: DrinkBarLiveState =
     nextSpeech === state.bartenderSpeech &&
     nextBubbles === state.guestBubbles &&
-    nextInventory === state.inventory
+    nextInventory === state.inventory &&
+    nextFreeToppingTreat === state.freeToppingTreat &&
+    nextThemeTreat === state.themeTreat
       ? state
       : {
           ...state,
           bartenderSpeech: nextSpeech,
           guestBubbles: nextBubbles,
           inventory: nextInventory,
+          freeToppingTreat: nextFreeToppingTreat,
+          themeTreat: nextThemeTreat,
         };
 
   workingState = pruneInactiveQueueOrders(workingState, now);

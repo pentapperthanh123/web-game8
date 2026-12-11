@@ -22,6 +22,7 @@ import {
   type DrinkBarThemeId,
 } from '@shared/themes';
 import type { FrogMascotTestMode } from '@shared/frogMascot';
+import type { WeatherMode, WindowNatureTriggerKind } from '@shared/types';
 import type { WindowTimeMode } from '@shared/windowTimePhase';
 import { sharedSoundEngine } from '@shared/soundEngine';
 import { sharedTtsPlayer } from '@shared/ttsPlayer';
@@ -116,7 +117,7 @@ class DrinkBarAdminBridge {
           this.acceptIncomingSnapshot(msg.snapshot);
         } else if (msg.type === 'RELAY_SFX') {
           if (!this.previewIframe) return;
-          sharedSoundEngine.play(msg.kind, msg.tier, msg.danceStyle, msg.pitchScale, msg.danceDurationMs);
+          sharedSoundEngine.play(msg.kind, msg.tier, msg.danceStyle, msg.pitchScale, msg.danceDurationMs, msg.danceStartedAt);
         } else if (msg.type === 'RELAY_GIFT_STINGER') {
           if (!this.previewIframe) return;
           sharedSoundEngine.playGiftStinger(msg.id);
@@ -809,6 +810,16 @@ export function triggerFrogMascotTest(frogMascotTestMode: FrogMascotTestMode): v
 /** Window sky on the overlay: follow the real clock (`auto`) or force dawn / day / sunset / night to test it. */
 export function triggerWindowTimeMode(windowTimeMode: WindowTimeMode): void {
   drinkBarAdminBridge.emitAdminAction('SET_WINDOW_TIME_MODE', { windowTimeMode });
+}
+
+/** Ambient weather on the overlay: auto-cycle or lock clear / sunset / rain ASMR / cozy night. */
+export function triggerWindowWeatherMode(weatherMode: WeatherMode): void {
+  drinkBarAdminBridge.emitAdminAction('SET_WEATHER_MODE', { weatherMode });
+}
+
+/** Trigger an immediate outdoor window event (birds, wind gust, or passing rain shower). */
+export function triggerWindowNatureEffect(windowNatureTrigger: WindowNatureTriggerKind): void {
+  drinkBarAdminBridge.emitAdminAction('TRIGGER_WINDOW_NATURE', { windowNatureTrigger });
 }
 
 /** Queue a sample order that always gets this mishap (ignores rate & cooldown). */

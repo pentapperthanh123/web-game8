@@ -45,6 +45,7 @@ import {
   markUsersActiveInState,
   normalizeUserId,
   promoteNextFromQueue,
+  resolveEffectiveThemeId,
   restockAllInState,
   restockRecipeInState,
   setBrewProgressOnState,
@@ -273,10 +274,6 @@ function runTtsSideEffect(
     drinkBarTts.enqueueRecruitmentTease(hint.nickname, lang);
     return;
   }
-  if (hint.kind === 'leaderboard_top1_changed') {
-    drinkBarTts.enqueueTop1ThroneChanged(hint.nickname, lang, onDonateSpeechDone);
-    return;
-  }
   if (hint.kind === 'gift_thanks' || hint.kind === 'gift_combo') {
     drinkBarTts.enqueueGiftThanks(hint.nickname, lang, hint.giftName, hint.giftCount);
     return;
@@ -297,7 +294,7 @@ function runSideEffects(
       effects.sfxToPlay === 'dance_jingle' && state.danceStartedAt > 0 && state.danceUntil > state.danceStartedAt
         ? state.danceUntil - state.danceStartedAt
         : undefined;
-    drinkBarAudio.play(effects.sfxToPlay, state.danceTier, state.danceStyle, 1, danceDurationMs);
+    drinkBarAudio.play(effects.sfxToPlay, state.danceTier, state.danceStyle, 1, danceDurationMs, state.danceStartedAt);
   }
   if (
     effects.ttsHint?.kind === 'order' ||
@@ -864,6 +861,8 @@ function toLiveStateSnapshot(s: DrinkBarLiveState): DrinkBarLiveState {
     giftBursts: s.giftBursts ?? [],
     giftSpectacle: s.giftSpectacle ?? null,
     honoraryOwner: s.honoraryOwner ?? null,
+    freeToppingTreat: s.freeToppingTreat ?? null,
+    themeTreat: s.themeTreat ?? null,
     lastGiftEvent: s.lastGiftEvent ?? null,
     socialThanks: s.socialThanks ?? null,
     socialThanksLog: s.socialThanksLog ?? [],
@@ -1027,7 +1026,7 @@ const initialUnpersistedBase: DrinkBarLiveState = {
   unlockedToppingUserIds: loadStoredUnlockedUsers(),
 };
 const initialBase: DrinkBarLiveState = loadPersistedLiveState(initialUnpersistedBase);
-sharedSoundEngine.setTheme(initialBase.config.themeId ?? DEFAULT_DRINK_BAR_THEME_ID);
+sharedSoundEngine.setTheme(resolveEffectiveThemeId(initialBase, Date.now()));
 const initialIsMirror = detectIsMirrorPreview();
 const initialLanes = reconcileGuestLanes(
   {},
@@ -1109,6 +1108,8 @@ export const useDrinkBarStore = create<DrinkBarStore>((set, get) => {
       prevStore.turboPausedRemainingMs === nextState.turboPausedRemainingMs &&
       prevStore.giftSpectacle === nextState.giftSpectacle &&
       prevStore.honoraryOwner === nextState.honoraryOwner &&
+      prevStore.freeToppingTreat === nextState.freeToppingTreat &&
+      prevStore.themeTreat === nextState.themeTreat &&
       prevStore.giftBursts === nextState.giftBursts &&
       prevStore.lastGiftEvent === nextState.lastGiftEvent &&
       prevStore.socialThanks === nextState.socialThanks &&
@@ -2219,6 +2220,9 @@ export const useDrinkBarStore = create<DrinkBarStore>((set, get) => {
         curr.giftSpectacle?.pausedRemainingMs !== snapshot.giftSpectacle?.pausedRemainingMs ||
         (curr.honoraryOwner?.until ?? 0) !== (snapshot.honoraryOwner?.until ?? 0) ||
         (curr.honoraryOwner?.userId ?? '') !== (snapshot.honoraryOwner?.userId ?? '') ||
+        (curr.freeToppingTreat?.until ?? 0) !== (snapshot.freeToppingTreat?.until ?? 0) ||
+        (curr.themeTreat?.until ?? 0) !== (snapshot.themeTreat?.until ?? 0) ||
+        (curr.themeTreat?.themeId ?? '') !== (snapshot.themeTreat?.themeId ?? '') ||
         curr.bartenderMood !== snapshot.bartenderMood ||
         curr.config.language !== snapshot.config.language ||
         curr.config.brewDurationSec !== snapshot.config.brewDurationSec ||
@@ -2354,6 +2358,8 @@ function hasStructuralChangeForPersist(prev: DrinkBarStore, next: DrinkBarStore)
     prev.followedUserIds !== next.followedUserIds ||
     prev.vipUsers !== next.vipUsers ||
     prev.honoraryOwner !== next.honoraryOwner ||
+    prev.freeToppingTreat !== next.freeToppingTreat ||
+    prev.themeTreat !== next.themeTreat ||
     prev.giftSpectacle !== next.giftSpectacle ||
     prev.pendingDances !== next.pendingDances ||
     prev.danceUntil !== next.danceUntil ||
@@ -2362,7 +2368,19 @@ function hasStructuralChangeForPersist(prev: DrinkBarStore, next: DrinkBarStore)
   );
 }
 
+export function selectActiveThemeId(
+  state: Pick<DrinkBarLiveState, 'config' | 'themeTreat'>
+): DrinkBarThemeId {
+  return resolveEffectiveThemeId(state, Date.now());
+}
+
 useDrinkBarStore.subscribe((next, prev) => {
+  const now = Date.now();
+  const prevThemeId = resolveEffectiveThemeId(prev, now);
+  const nextThemeId = resolveEffectiveThemeId(next, now);
+  if (prevThemeId !== nextThemeId) {
+    sharedSoundEngine.setTheme(nextThemeId);
+  }
   const structural = hasStructuralChangeForPersist(prev, next);
   const progressChanged = next.activeDrink?.progress !== prev.activeDrink?.progress;
   if (!structural && !progressChanged) {
@@ -2372,7 +2390,6 @@ useDrinkBarStore.subscribe((next, prev) => {
     flushPersistedLiveStateNow(next.getSnapshot());
     return;
   }
-  const now = Date.now();
   if (now - lastPersistedAt >= PERSIST_THROTTLE_MS) {
     flushPersistedLiveStateNow(next.getSnapshot());
     return;

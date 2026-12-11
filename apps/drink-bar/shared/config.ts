@@ -1,4 +1,4 @@
-import { DEFAULT_DRINK_BAR_THEME_ID, DRINK_BAR_THEME_STORAGE_KEY } from './themes';
+import { DEFAULT_DRINK_BAR_THEME_ID, DRINK_BAR_THEME_STORAGE_KEY, type DrinkBarThemeId } from './themes';
 import type {
   AutoBotPace,
   BaristaExpression,
@@ -397,7 +397,12 @@ export const GAMEPLAY_LIMITS = {
   MAX_MODIFIER_UPDATES_PER_ORDER: 3,
   USER_SPAM_SOFT_MUTE_MS: 25000,
   USER_SPAM_VIOLATION_THRESHOLD: 4,
-  FOLLOW_HINT_COOLDOWN_MS: 15000,
+  /**
+   * "Regular guests get free toppings" nudge (Follow/Share unlock): one viewer hears it at most once per
+   * USER window, and the whole shop says it at most once per GLOBAL window, so it never becomes a repeated call.
+   */
+  FOLLOW_HINT_USER_COOLDOWN_MS: 10 * 60_000,
+  FOLLOW_HINT_GLOBAL_COOLDOWN_MS: 2 * 60_000,
   WAITING_REMINDER_COOLDOWN_MS: 5000,
   DUPLICATE_CHAT_COOLDOWN_MS: 10000,
   MAX_CUPS_PER_COMMENT: 3,
@@ -466,7 +471,7 @@ export const GAMEPLAY_LIMITS = {
   MANUAL_TTS_MAX_CHARS: 160,
   MANUAL_TTS_HISTORY_LIMIT: 5,
   MAX_CHAT_TOPPINGS_PER_CUP: 2,
-  TTS_FOLLOW_HINT_COOLDOWN_MS: 15000,
+  TTS_FOLLOW_HINT_COOLDOWN_MS: 10 * 60_000,
   UNLOCKED_USERS_MAX_TRACKED: 500,
   /** Gift event ids remembered in the synced state, so a gift two stage instances both receive counts once. */
   RECENT_GIFT_EVENT_IDS_MAX: 64,
@@ -628,7 +633,8 @@ export const TOOL_FX = {
  */
 export const GIFT_COMBO_RULES = {
   BURST_WINDOW_MS: 3000,
-  MAX_PENDING_DANCES: 3,
+  /** One dance may wait behind the running one; a gift storm never chains dance after dance. */
+  MAX_PENDING_DANCES: 1,
   /** A finished combo of at least this many gifts gets a spoken "thanks for N gifts". */
   SUMMARY_MIN_COUNT: 5,
   /** Combos remembered in the live state (oldest finished ones are dropped first). */
@@ -746,13 +752,16 @@ export const GIFT_REWARD_LADDER: readonly GiftRewardRung[] = [
 ];
 
 /**
- * Unlock combo progression even for 1-coin gifts (e.g. spamming 10-30 Roses climbs into Golden Hour / Honorary Owner).
+ * A combo of gifts cheaper than this each (Rose, TikTok, GG, Finger Heart...) counts as one gift's price for the
+ * reward ladder, tier and shows: spamming cheap gifts never climbs into Golden Hour / Honorary Owner.
  */
-export const GIFT_COMBO_REWARD_MIN_UNIT_COINS = 1;
+export const GIFT_COMBO_REWARD_MIN_UNIT_COINS = 10;
 
-/** Automatic shop-wide perks while an Honorary Owner holds the shop sign. */
+/** Automatic shop-wide perks while an Honorary Owner / Owner holds the shop sign. */
 export const HONORARY_OWNER_RULES = {
   MIN_COINS: 30,
+  /** Threshold (coins) to claim the top "Chủ Quán" (Owner) title instead of "Chủ Quán Danh Dự". */
+  OWNER_MIN_COINS: 100,
   GOLDEN_HOUR_MIN_COINS: 10,
   SHOP_PARTY_MIN_COINS: 20,
   LEGEND_MIN_COINS: 100,
@@ -761,6 +770,19 @@ export const HONORARY_OWNER_RULES = {
   /** Party shows (rank 2+, i.e. 20+ coins) nudge the active cup forward immediately as a shop treat. */
   PARTY_ACTIVE_CUP_PROGRESS_BOOST: 15,
   PARTY_ACTIVE_CUP_MAX_PROGRESS: 99,
+} as const;
+
+export function resolveHonoraryOwnerTier(coins: number): 'HONORARY' | 'OWNER' {
+  return coins >= HONORARY_OWNER_RULES.OWNER_MIN_COINS ? 'OWNER' : 'HONORARY';
+}
+
+/** Timed room-wide gift treats displayed alongside Owner tiers on Slide 2 of the right board. */
+export const SHOP_TREAT_RULES = {
+  FREE_TOPPING_DURATION_MS: 5 * 60_000,
+  THEME_SWITCH_DURATION_MS: 10 * 60_000,
+  FREE_TOPPING_GIFT_NAMES: ['peach', 'qua dao'] as readonly string[],
+  THEME_SWITCH_GIFT_NAMES: ['rosa', 'hoa rosa'] as readonly string[],
+  THEME_ROTATION_ORDER: ['default', 'noel', 'tet'] as readonly DrinkBarThemeId[],
 } as const;
 
 /** Cross-stage micro-flash, donor spotlight toast and chibi crowd cheer durations. */
@@ -1301,3 +1323,5 @@ export const MANUAL_TTS_PRESET_PHRASES_EN: readonly string[] = [
 export const MENU_TAB_CYCLE_MS = 3800;
 /** Hold duration after a host/controller switches MENU category manually before resuming auto-cycle. */
 export const MENU_TAB_MANUAL_HOLD_MS = 8000;
+/** Right wall board on the live overlay: flips between Dance and Owner/Honorary Owner slides. */
+export const DANCE_BOARD_CYCLE_MS = 6500;

@@ -1,43 +1,19 @@
 import React, { useEffect, useState } from 'react';
-import { MessageCircle, Music, UserPlus } from 'lucide-react';
+import { MessageCircle, UserPlus } from 'lucide-react';
 import { MENU_TAB_CYCLE_MS } from '@shared/config';
 import { DrinkProductThumb } from '@shared/DrinkProductThumb';
-import { getDanceDisplayName, getMessages } from '@shared/i18n';
+import { getMessages } from '@shared/i18n';
 import { DRINK_CATEGORIES, getRecipesByCategory } from '@shared/recipes';
 import { getDrinkBarTheme } from '@shared/themes';
 import { ToppingProductThumb } from '@shared/ToppingProductThumb';
 import { TOPPING_LIST } from '@shared/toppings';
-import type { DanceStyle } from '@shared/types';
-import { useDrinkBarStore } from '../store/drinkBarStore';
+import { selectActiveThemeId, useDrinkBarStore } from '../store/drinkBarStore';
 import { BoardLinkStrings, CafeBoard, WallSignHanger } from './CafeWallBoard';
-// Real TikTok gift icons (1 / 5 / 10 coins), bundled so the stage never depends on TikTok's CDN
-import GIFT_IMAGE_ROSE from '@shared/assets/gifts/rose.webp';
-import GIFT_IMAGE_TIKTOK from '@shared/assets/gifts/tiktok.webp';
-import GIFT_IMAGE_GG from '@shared/assets/gifts/gg.webp';
-import GIFT_IMAGE_ICE_CREAM_CONE from '@shared/assets/gifts/ice-cream-cone.webp';
-import GIFT_IMAGE_FINGER_HEART from '@shared/assets/gifts/finger-heart.webp';
-import GIFT_IMAGE_DRIP_BREWING from '@shared/assets/gifts/drip-brewing.webp';
-
-interface DanceGuideRow {
-  style: DanceStyle;
-  /** The real TikTok gift that starts this dance (see DANCE_CATALOG in shared/danceCatalog.ts). */
-  giftImage: string;
-  rowClass: string;
-}
-
-/** The active dances (same order as ACTIVE_DANCE_CATALOG). */
-const DANCE_GUIDE_ROWS: readonly DanceGuideRow[] = [
-  { style: 'heart_sway', giftImage: GIFT_IMAGE_ROSE, rowClass: 'bg-[#FFF2F6] text-[#9E3A5A]' },
-  { style: 'hay_hay', giftImage: GIFT_IMAGE_TIKTOK, rowClass: 'bg-[#EAF7FB] text-[#1E6A7E]' },
-  { style: 'lang_la', giftImage: GIFT_IMAGE_GG, rowClass: 'bg-[#EDF8E6] text-[#3F6B22]' },
-  { style: 'apt', giftImage: GIFT_IMAGE_ICE_CREAM_CONE, rowClass: 'bg-[#FFEAF2] text-[#B02A62]' },
-  { style: 'cuoi_ngua', giftImage: GIFT_IMAGE_FINGER_HEART, rowClass: 'bg-[#FFF3DF] text-[#8A4B0F]' },
-  { style: 'super_spin', giftImage: GIFT_IMAGE_DRIP_BREWING, rowClass: 'bg-[#F9ECFF] text-[#802078]' },
-];
+import { RightGuideBoard } from './RightGuideBoard';
 
 export const LeftCtaGuidePanel: React.FC = () => {
   const language = useDrinkBarStore((s) => s.config.language);
-  const themeId = useDrinkBarStore((s) => s.config.themeId);
+  const themeId = useDrinkBarStore(selectActiveThemeId);
   const activeMenuCategory = useDrinkBarStore((s) => s.activeMenuCategory);
   const menuTabHoldUntil = useDrinkBarStore((s) => s.menuTabHoldUntil);
   const toppingBoardFlashUntil = useDrinkBarStore((s) => s.toppingBoardFlashUntil);
@@ -210,43 +186,8 @@ export const LeftCtaGuidePanel: React.FC = () => {
         </div>
       </aside>
 
-      {/* Right wall-mounted board: dance guide */}
-      <aside className="absolute top-[82px] right-[8px] w-[192px] z-10">
-        <WallSignHanger width={46} height={11} />
-        <CafeBoard
-          title={msg.ctaDonateTitle}
-          Icon={Music}
-          iconClass="text-[#8A5200]"
-          headerFrom={theme.palette.danceHeaderFrom}
-          headerTo={theme.palette.danceHeaderTo}
-          bodyFrom={theme.palette.boardBodyFrom}
-          bodyTo={theme.palette.boardBodyTo}
-          dashedBorderColor={theme.palette.boardDashedBorder}
-          boardCap={boardCap}
-          isCompactBody
-        >
-          {/* Each row: the real gift that starts the dance + the dance name (same names as the Admin buttons) */}
-          <div className="space-y-[3px] leading-tight">
-            {DANCE_GUIDE_ROWS.map(({ style, giftImage, rowClass }) => {
-              const danceName = getDanceDisplayName(style, language);
-              return (
-                <div
-                  key={style}
-                  className={`rounded-full border border-[#3B2820]/35 pl-[2px] pr-2 py-[1px] flex items-center gap-1 ${rowClass}`}
-                >
-                  <img
-                    src={giftImage}
-                    alt={danceName}
-                    draggable={false}
-                    className="w-[26px] h-[26px] object-contain shrink-0 drop-shadow-[0_1px_1px_rgba(59,40,32,0.3)]"
-                  />
-                  <span className="truncate text-[11.5px] font-black tracking-tight leading-[1.3]">{danceName}</span>
-                </div>
-              );
-            })}
-          </div>
-        </CafeBoard>
-      </aside>
+      {/* Right wall-mounted board: auto-slides between Dance gifts and Owner/Honorary Owner tiers */}
+      <RightGuideBoard />
     </div>
   );
 };

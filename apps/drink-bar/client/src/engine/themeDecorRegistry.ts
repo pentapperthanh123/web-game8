@@ -25,6 +25,8 @@ import {
   drawNoelWallWreath,
   drawNoelWindowSkyLife,
   drawNoelWinterWindow,
+  drawPastelCafeWindow,
+  drawPastelCafeWindowSkyLife,
   drawSantaHat,
   drawSnowCap,
 } from './drawThemeDecor';
@@ -57,17 +59,25 @@ import {
 const WINDOW_SCENE_HANDLERS: Partial<
   Record<ThemeWindowSceneVariant, (ctx: CanvasRenderingContext2D, scene: Readonly<WindowTimeScene>) => void>
 > = {
+  pastel_cafe: drawPastelCafeWindow,
   winter_snow: drawNoelWinterWindow,
   tet_fireworks: drawTetFireworksWindow,
 };
 
-/** Per-frame motion in a window's sky (clouds, twinkling stars), drawn over the baked window. */
+/** Per-frame motion in a window's sky (clouds, twinkling stars, birds, wind, showers), drawn over the baked window. */
 const WINDOW_SKY_LIFE_HANDLERS: Partial<
   Record<
     ThemeWindowSceneVariant,
-    (ctx: CanvasRenderingContext2D, scene: Readonly<WindowTimeScene>, elapsedSec: number) => void
+    (
+      ctx: CanvasRenderingContext2D,
+      scene: Readonly<WindowTimeScene>,
+      elapsedSec: number,
+      dtSec?: number,
+      isWeatherRaining?: boolean
+    ) => void
   >
 > = {
+  pastel_cafe: drawPastelCafeWindowSkyLife,
   winter_snow: drawNoelWindowSkyLife,
 };
 
@@ -142,9 +152,11 @@ export function drawThemeWindowSkyLife(
   ctx: CanvasRenderingContext2D,
   variant: ThemeWindowSceneVariant,
   scene: Readonly<WindowTimeScene>,
-  elapsedSec: number
+  elapsedSec: number,
+  dtSec = 1 / 30,
+  isWeatherRaining = false
 ): void {
-  WINDOW_SKY_LIFE_HANDLERS[variant]?.(ctx, scene, elapsedSec);
+  WINDOW_SKY_LIFE_HANDLERS[variant]?.(ctx, scene, elapsedSec, dtSec, isWeatherRaining);
 }
 
 export function drawThemeCornerProp(

@@ -57,6 +57,10 @@ export interface WindowSkyPalette {
   hillFar: string;
   hillNear: string;
   pine: string;
+  meadowFar: string;
+  meadowNear: string;
+  treeCanopy: string;
+  blossom: string;
   cloud: string;
   sunCore: string;
   sunGlow: string;
@@ -82,6 +86,10 @@ const PHASE_LOOKS: Readonly<Record<WindowTimePhase, Readonly<PhaseLook>>> = {
       hillFar: '#F2E2EC',
       hillNear: '#FFF3F1',
       pine: '#7A86A8',
+      meadowFar: '#BFD6B8',
+      meadowNear: '#D9E8CD',
+      treeCanopy: '#8BB390',
+      blossom: '#F6B8C8',
       cloud: '#FFF6F2',
       sunCore: '#FFE2A0',
       sunGlow: '#FFC28C',
@@ -100,6 +108,10 @@ const PHASE_LOOKS: Readonly<Record<WindowTimePhase, Readonly<PhaseLook>>> = {
       hillFar: '#E2F0FA',
       hillNear: '#F7FBFE',
       pine: '#5C8A78',
+      meadowFar: '#A9DCB8',
+      meadowNear: '#C8EDD1',
+      treeCanopy: '#73B88C',
+      blossom: '#FFA9C2',
       cloud: '#FFFFFF',
       sunCore: '#FFF4B2',
       sunGlow: '#FFE98C',
@@ -118,6 +130,10 @@ const PHASE_LOOKS: Readonly<Record<WindowTimePhase, Readonly<PhaseLook>>> = {
       hillFar: '#E6D3E8',
       hillNear: '#F9E8EC',
       pine: '#5E4F80',
+      meadowFar: '#B89FBC',
+      meadowNear: '#D8B3BF',
+      treeCanopy: '#7A6C90',
+      blossom: '#F8A0AE',
       cloud: '#FFD2C0',
       sunCore: '#FFB963',
       sunGlow: '#FF975C',
@@ -129,15 +145,19 @@ const PHASE_LOOKS: Readonly<Record<WindowTimePhase, Readonly<PhaseLook>>> = {
     lampWarmth: 0.8,
   },
   night: {
-    // The original winter night window
+    // Cozy starry midnight-blue sky (kept rich while the window's warm center halo keeps the Barista crisp)
     palette: {
-      skyTop: '#4E6B8E',
-      skyMid: '#6E8FB5',
-      skyBottom: '#A4C0DA',
-      hillFar: '#D5E7F5',
-      hillNear: '#EEF6FC',
-      pine: '#4A6980',
-      cloud: '#C9D6E6',
+      skyTop: '#243558',
+      skyMid: '#3C5482',
+      skyBottom: '#6D88B3',
+      hillFar: '#B8CFE6',
+      hillNear: '#DCEAF8',
+      pine: '#324B64',
+      meadowFar: '#466173',
+      meadowNear: '#5C7C8A',
+      treeCanopy: '#365464',
+      blossom: '#D28CA8',
+      cloud: '#9FB3CC',
       sunCore: '#FFF4B8',
       sunGlow: '#FFF4B8',
     },
@@ -234,6 +254,10 @@ function mixPalette(from: WindowSkyPalette, to: WindowSkyPalette, t: number): Wi
     hillFar: mixHexColor(from.hillFar, to.hillFar, t),
     hillNear: mixHexColor(from.hillNear, to.hillNear, t),
     pine: mixHexColor(from.pine, to.pine, t),
+    meadowFar: mixHexColor(from.meadowFar, to.meadowFar, t),
+    meadowNear: mixHexColor(from.meadowNear, to.meadowNear, t),
+    treeCanopy: mixHexColor(from.treeCanopy, to.treeCanopy, t),
+    blossom: mixHexColor(from.blossom, to.blossom, t),
     cloud: mixHexColor(from.cloud, to.cloud, t),
     sunCore: mixHexColor(from.sunCore, to.sunCore, t),
     sunGlow: mixHexColor(from.sunGlow, to.sunGlow, t),

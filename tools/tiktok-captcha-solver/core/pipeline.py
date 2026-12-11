@@ -59,6 +59,109 @@ MODAL_CANVAS_Y_RANGE = (0.42, 0.78)
 MODAL_CONTROL_Y_CENTER = 0.85
 MODAL_CONTROL_HALF_H = 0.04
 MODAL_SLIDER_HANDLE_WIDTH = 0.16  # left edge 0.06 + 0.08 = 0.14*w center
+# The grey ">" thumb of "Slide to complete" in that modal. The detector can take the strip under a rotate picture
+# for the slider (drag started on the picture), so the thumb is looked for in its own band before every drag.
+MODAL_REFERENCE_SIZE = (362, 553)
+THUMB_BAND_Y_RANGE = (0.80, 0.90)  # of modal height
+THUMB_GRAY_RANGE = (95, 135)
+THUMB_NOMINAL_SIZE_PX = (42, 36)  # at MODAL_REFERENCE_SIZE, scaled with the modal
+THUMB_SIZE_TOLERANCE = (0.6, 1.6)  # measured thumb / nominal size, each axis (seen: 54x38)
+THUMB_MIN_FILL = 0.6  # a solid block; the ">" glyph only punches a small hole
+THUMB_MAX_CENTER_X_FRACTION = 0.5  # the thumb rests at the left end of the bar
+MODAL_THUMB_CENTER = (0.145, 0.855)  # proportional fallback when OpenCV does not find the thumb
+TRACK_ROW_MIN_DIFF = 8  # bar vs. modal background, grey levels (seen: 51 vs 38)
+TRACK_ROW_MAX_GAP_PX = 4  # a thin divider between thumb and bar
+TRACK_BACKGROUND_PROBE_PX = 4  # background sample just left of the thumb
+
+
+def locate_slider_thumb(modal_bgr: np.ndarray) -> Box | None:
+    """The grey ">" thumb (modal coordinates) in the 80..90% band of the modal, or None."""
+    modal_h, modal_w = modal_bgr.shape[:2]
+    top = int(modal_h * THUMB_BAND_Y_RANGE[0])
+    bottom = int(modal_h * THUMB_BAND_Y_RANGE[1])
+    if bottom <= top:
+        return None
+    band = cv2.cvtColor(modal_bgr[top:bottom], cv2.COLOR_BGR2GRAY)
+    mask = cv2.inRange(band, THUMB_GRAY_RANGE[0], THUMB_GRAY_RANGE[1])
+    count, _, stats, _ = cv2.connectedComponentsWithStats(mask)
+    nominal_w = THUMB_NOMINAL_SIZE_PX[0] * modal_w / MODAL_REFERENCE_SIZE[0]
+    nominal_h = THUMB_NOMINAL_SIZE_PX[1] * modal_h / MODAL_REFERENCE_SIZE[1]
+    low, high = THUMB_SIZE_TOLERANCE
+    best: Box | None = None
+    for x, y, w, h, area in stats[1:count]:
+        if x + w / 2 > modal_w * THUMB_MAX_CENTER_X_FRACTION:
+            continue
+        if not (low <= w / nominal_w <= high and low <= h / nominal_h <= high):
+            continue
+        if area < THUMB_MIN_FILL * w * h:
+            continue
+        candidate = Box(int(x), int(y) + top, int(w), int(h))
+        if best is None or candidate.x < best.x:
+            best = candidate
+    return best
+
+
+def find_track_right(modal_bgr: np.ndarray, thumb: Box) -> int:
+    """Right end of the bar on the thumb's centre row; symmetric margins when the bar cannot be told apart."""
+    modal_w = modal_bgr.shape[1]
+    fallback = max(thumb.right + 1, modal_w - thumb.x)
+    row = cv2.cvtColor(modal_bgr[thumb.y + thumb.h // 2 : thumb.y + thumb.h // 2 + 1], cv2.COLOR_BGR2GRAY)[0].astype(np.int16)
+    background = int(row[max(0, thumb.x - TRACK_BACKGROUND_PROBE_PX)])
+    right, gap = thumb.right, 0
+    for x in range(thumb.right, modal_w):
+        if abs(int(row[x]) - background) >= TRACK_ROW_MIN_DIFF:
+            right, gap = x + 1, 0
+        else:
+            gap += 1
+            if gap > TRACK_ROW_MAX_GAP_PX:
+                break
+    return right if right - thumb.right >= thumb.w else fallback
+
+
+def proportional_thumb(modal_w: int, modal_h: int) -> Box:
+    w = int(round(THUMB_NOMINAL_SIZE_PX[0] * modal_w / MODAL_REFERENCE_SIZE[0]))
+    h = int(round(THUMB_NOMINAL_SIZE_PX[1] * modal_h / MODAL_REFERENCE_SIZE[1]))
+    cx, cy = MODAL_THUMB_CENTER[0] * modal_w, MODAL_THUMB_CENTER[1] * modal_h
+    return Box(int(round(cx - w / 2)), int(round(cy - h / 2)), w, h)
+
+
+def align_live_slider(snapshot: CaptchaSnapshot) -> tuple[CaptchaSnapshot, str]:
+    """LIVE Studio modal (desktop) with a slider: put handle and track on the real "Slide to complete" bar.
+
+    Slide and rotate share this, so both start the drag on the same ">" centre. Returns (snapshot, source):
+    "opencv" (thumb found), "proportional" (fallback at 0.145w, 0.855h) or "detector" (layout kept).
+    """
+    layout = snapshot.layout
+    if snapshot.modal_box is None or not layout.has_slider:
+        return snapshot, "detector"
+    frame = snapshot.frame
+    modal_h, modal_w = frame.shape[:2]
+    thumb = locate_slider_thumb(frame)
+    source = "opencv"
+    if thumb is None:
+        handle_y = layout.slider_handle.center[1] / modal_h if layout.slider_handle is not None else 0.0
+        if THUMB_BAND_Y_RANGE[0] <= handle_y <= THUMB_BAND_Y_RANGE[1]:
+            return snapshot, "detector"  # the detector already sits on the bar
+        thumb = proportional_thumb(modal_w, modal_h)
+        track_right = modal_w - thumb.x
+        source = "proportional"
+    else:
+        track_right = find_track_right(frame, thumb)
+    track = Box(thumb.x, thumb.y, max(thumb.w + 1, track_right - thumb.x), thumb.h)
+    aligned = replace(layout, slider_track=track, slider_handle=thumb)
+    return replace(snapshot, layout=aligned), source
+
+
+def format_drag_log(captcha_type: CaptchaType, snapshot: CaptchaSnapshot, plan: SolvePlan) -> str | None:
+    """[ROTATE_DRAG] thumb_abs=(x, y) -> drag_dx=... -> end_abs=(x+dx, y), in physical screen pixels."""
+    if plan.drag is None:
+        return None
+    x, y = snapshot.to_capture_point(plan.drag.start)
+    dx = plan.drag.distance
+    return (
+        f"[{captcha_type.value.upper()}_DRAG] thumb_abs=({round(x)}, {round(y)}) -> drag_dx={dx:.1f} "
+        f"-> end_abs=({round(x + dx)}, {round(y)})"
+    )
 
 
 def build_live_modal_layout(modal_w: int, modal_h: int, is_click_type: bool) -> CaptchaLayout:
@@ -626,6 +729,7 @@ class CaptchaPipeline:
 
     def _attempt(self, snapshot: CaptchaSnapshot, attempt: int) -> tuple[AttemptOutcome, CaptchaType]:
         save_live_crop(snapshot)
+        snapshot = self._align_slider(snapshot)
         classification = self._classifier.classify(snapshot, self._forced_type)
         captcha_type = classification.captcha_type
         self._last_classified_type = captcha_type
@@ -684,12 +788,31 @@ class CaptchaPipeline:
         solve_log = f"[SOLVE_START] -> [TYPE: {captcha_type.value}] -> [RESULT: {plan.detail}] -> {coord_trace}"
         LOGGER.info(solve_log)
         self._info(solve_log, captcha_type=captcha_type)
+        drag_log = format_drag_log(captcha_type, snapshot, plan)
+        if drag_log is not None:
+            LOGGER.info(drag_log)
+            self._info(drag_log, captcha_type=captcha_type)
         self._driver.prepare_for_action()
         mouse = HumanMouse(self._driver.mouse_backend(), self._config.mouse, sleep=interruptible_sleep(self._stop_event))
         execute_plan(plan, snapshot, mouse, self._slide_retarget(snapshot, plan))
         self._info(f"[EXEC_DONE] {captcha_type.label}", captcha_type=captcha_type)
         return AttemptOutcome.EXECUTED, captcha_type
 
+
+    def _align_slider(self, snapshot: CaptchaSnapshot) -> CaptchaSnapshot:
+        aligned, source = align_live_slider(snapshot)
+        if aligned is snapshot:
+            return snapshot
+        old_handle, new_handle = snapshot.layout.slider_handle, aligned.layout.slider_handle
+        new_track = aligned.layout.slider_track
+        assert old_handle is not None and new_handle is not None and new_track is not None
+        message = (
+            f"[SLIDER_ALIGN] nút '>' ({source}): {new_handle.to_list()} tâm=({new_handle.center[0]:.1f}, "
+            f"{new_handle.center[1]:.1f}) thay cho {old_handle.to_list()}; track={new_track.to_list()}"
+        )
+        LOGGER.info(message)
+        self._info(message)
+        return aligned
 
     def _slide_retarget(self, snapshot: CaptchaSnapshot, plan: SolvePlan) -> Callable[[float], float | None] | None:
         """Mid-drag re-aim for a puzzle slide: measure how far the piece moved per handle px, aim the rest."""

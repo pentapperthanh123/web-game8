@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { Clock, Coffee, Crown, PauseCircle, Sparkles, Users, Zap } from 'lucide-react';
-import { GAMEPLAY_LIMITS } from '@shared/config';
+import { GAMEPLAY_LIMITS, resolveHonoraryOwnerTier } from '@shared/config';
 import { getMessages } from '@shared/i18n';
 import { getDrinkBarTheme } from '@shared/themes';
-import { useDrinkBarStore } from '../store/drinkBarStore';
+import { selectActiveThemeId, useDrinkBarStore } from '../store/drinkBarStore';
 import { DonorAvatarBadge } from './DonorAvatarBadge';
 
 const TICKER_MAX_CHARS = 32;
@@ -26,7 +26,7 @@ function formatTickerText(text: string, kind: 'join' | 'chat' | 'gift' | 'like')
 
 export const TopHeaderAndShelf: React.FC = () => {
   const language = useDrinkBarStore((s) => s.config.language);
-  const themeId = useDrinkBarStore((s) => s.config.themeId);
+  const themeId = useDrinkBarStore(selectActiveThemeId);
   const todayDoneCount = useDrinkBarStore((s) => s.todayDoneCount);
   const vipCount = useDrinkBarStore((s) => s.vipQueue.length);
   const sessionVipCount = useDrinkBarStore((s) => s.sessionVipCount ?? 0);
@@ -81,6 +81,35 @@ export const TopHeaderAndShelf: React.FC = () => {
   const isTurboActive = turboRemainingMs > 0;
   const turboSecondsLeft = Math.ceil(turboRemainingMs / 1000);
 
+  const isFullOwner =
+    isOwnerSignActive &&
+    Boolean(honoraryOwner) &&
+    (honoraryOwner?.tier ?? resolveHonoraryOwnerTier(honoraryOwner?.coins ?? 0)) === 'OWNER';
+
+  const renderBrandTitle = () => {
+    if (!isOwnerSignActive || !honoraryOwner) {
+      return (
+        <span className="font-display font-bold text-[15.5px] tracking-wide leading-none text-[#3B2820] truncate">
+          {msg.brandTitle}
+        </span>
+      );
+    }
+    const upperName = honoraryOwner.nickname.toUpperCase();
+    if (isFullOwner) {
+      return (
+        <span className="inline-flex items-center gap-1 min-w-0 rounded-full bg-[#FFE48C] border-[1.5px] border-[#3B2820] px-2 py-[2px] font-black text-[12px] tracking-wide leading-[1.2] text-[#6B3700] truncate shadow-[0_1.5px_0_rgba(59,40,32,0.2)]">
+          <Crown className="w-3.5 h-3.5 shrink-0 text-[#B76E00]" strokeWidth={2.6} />
+          <span className="truncate">{msg.ownerBrandTitle.replace('{name}', upperName)}</span>
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex items-center gap-1 min-w-0 font-black text-[13.5px] tracking-wide leading-[1.3] text-[#6B1F8A] truncate">
+        <span className="truncate">{msg.honoraryBrandTitle.replace('{name}', upperName)}</span>
+      </span>
+    );
+  };
+
   return (
     <header
       className="absolute top-0 left-0 right-0 h-[42px] px-3 border-b-[1.5px] border-[#3B2820]/20 pointer-events-none z-30 flex items-center justify-between gap-2 transition-colors duration-300"
@@ -105,15 +134,7 @@ export const TopHeaderAndShelf: React.FC = () => {
             <Coffee className="w-3.5 h-3.5 text-[#3B2820]" strokeWidth={2.6} />
           </span>
         )}
-        {isOwnerSignActive && honoraryOwner ? (
-          <span className="inline-flex items-center gap-1 min-w-0 font-black text-[13.5px] tracking-wide leading-[1.3] text-[#6B1F8A] truncate">
-            <span className="truncate">{msg.honoraryBrandTitle.replace('{name}', honoraryOwner.nickname.toUpperCase())}</span>
-          </span>
-        ) : (
-          <span className="font-display font-bold text-[15.5px] tracking-wide leading-none text-[#3B2820] truncate">
-            {msg.brandTitle}
-          </span>
-        )}
+        {renderBrandTitle()}
         <span
           className="inline-flex items-center gap-1 rounded-full border-[1.5px] border-[#3B2820]/30 px-2 py-[3px] text-[11px] font-black leading-none shrink-0 transition-colors duration-300"
           style={{

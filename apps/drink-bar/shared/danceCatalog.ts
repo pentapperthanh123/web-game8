@@ -4,10 +4,12 @@ import type { DanceStyle, GiftTier } from './types';
 /**
  * The barista's dance repertoire. Every dance is tied to one cheap real TikTok gift (1, 5 or 10 coins) so
  * viewers know exactly which gift starts which dance; an unknown gift picks a dance from its price group.
- * Active dances follow a real TikTok trend so viewers recognize the moves (music is always original):
- * Bắn Tim = "Cupid" challenge, Hây Hây = "Pikki Pikki" cheer, Làng Lá = "Nhất Tiếu Giang Hồ" Remix
- * (Vũ điệu Làng Lá / Môn Tam), Chồng Tay APT = "APT." hand-stack game, Cưỡi Ngựa = "Gangnam Style"
- * horse dance, Vũ Đạo Idol = YOASOBI "Idol" star wink + wotagei light sticks.
+ * Active dances follow a real TikTok trend so viewers recognize the moves: Bắn Tim = "Cupid" challenge,
+ * Hây Hây = "Pikki Pikki" cheer, Làng Lá = Làng Lá hand signs, Chồng Tay APT = hand-stack game,
+ * Cưỡi Ngựa = horse dance, Vũ Đạo Idol = star wink + wotagei light sticks.
+ * Music uses royalty-free CC0 / CC BY 4.0 cuts in `shared/audio/dance-<style>.mp3` (see
+ * `admin/public/audio/CREDITS.md`) with the built-in synth track as fallback. Never point `musicFile`
+ * at a copyrighted / Content ID registered song.
  */
 export interface DanceCatalogEntry {
   style: DanceStyle;
@@ -63,27 +65,43 @@ export const DANCE_CATALOG: readonly DanceCatalogEntry[] = [
     giftNames: ['rose', 'hoa hong'],
     giftCoins: 1,
     manualTier: 'SMALL',
-    // Measured tempo of dance-heart_sway.mp3 (was 120, which put the moves off-beat)
-    bpm: 144,
+    bpm: 140,
     routineBeats: 16,
     accentColors: ['#F0788C', '#FF5E7E', '#FF8FA3'],
     musicFile: resolveBundledDanceAudio(() => new URL('./audio/dance-heart_sway.mp3', import.meta.url).href, '/audio/dance-heart_sway.mp3'),
-    musicStartSec: 0.265,
+    musicStartSec: 0.018,
+    loopStartSec: 0.018,
+    loopEndSec: 13.732,
     musicGain: 1,
   },
-  { style: 'hay_hay', isActive: true, giftNames: ['tiktok'], giftCoins: 1, manualTier: 'SMALL', bpm: 128, routineBeats: 16, accentColors: ['#FF5C8A', '#5CE1E6', '#FFD166'] },
+  {
+    style: 'hay_hay',
+    isActive: true,
+    giftNames: ['tiktok'],
+    giftCoins: 1,
+    manualTier: 'SMALL',
+    bpm: 128,
+    routineBeats: 16,
+    accentColors: ['#FF5C8A', '#5CE1E6', '#FFD166'],
+    musicFile: resolveBundledDanceAudio(() => new URL('./audio/dance-hay_hay.mp3', import.meta.url).href, '/audio/dance-hay_hay.mp3'),
+    musicStartSec: 0.012,
+    loopStartSec: 0.012,
+    loopEndSec: 15.012,
+    musicGain: 1,
+  },
   {
     style: 'lang_la',
     isActive: true,
     giftNames: ['gg'],
     giftCoins: 1,
     manualTier: 'SMALL',
-    bpm: 130.09,
+    bpm: 138,
     routineBeats: 40,
     accentColors: ['#7BD389', '#A8E06C', '#FFE27A'],
     musicFile: resolveBundledDanceAudio(() => new URL('./audio/dance-lang_la.mp3', import.meta.url).href, '/audio/dance-lang_la.mp3'),
-    // Skip the 10 s beatless intro: start on the first beat
-    musicStartSec: 10.18,
+    musicStartSec: 0.014,
+    loopStartSec: 0.014,
+    loopEndSec: 17.406,
     musicGain: 1,
   },
   {
@@ -92,13 +110,14 @@ export const DANCE_CATALOG: readonly DanceCatalogEntry[] = [
     giftNames: ['ice cream cone', 'kem oc que'],
     giftCoins: 1,
     manualTier: 'SMALL',
-    bpm: 149,
+    bpm: 140,
     routineBeats: 48,
     accentColors: ['#FF4F8B', '#FFD23F', '#3DDBD9'],
     musicFile: resolveBundledDanceAudio(() => new URL('./audio/dance-apt.mp3', import.meta.url).href, '/audio/dance-apt.mp3'),
-    // Beat nearest the old 5.8 s hook start (5.8 fell between two beats)
-    musicStartSec: 5.962,
-    musicGain: 0.78,
+    musicStartSec: 0.011,
+    loopStartSec: 0.011,
+    loopEndSec: 20.582,
+    musicGain: 1,
   },
   {
     style: 'cuoi_ngua',
@@ -106,13 +125,15 @@ export const DANCE_CATALOG: readonly DanceCatalogEntry[] = [
     giftNames: ['finger heart', 'ban tim'],
     giftCoins: 5,
     manualTier: 'MEDIUM',
-    // 32 counts (64 beats = 29.01 s) across full 36.64 s track without looping
-    bpm: 132.35,
+    // 32 counts (64 beats = 27.43 s)
+    bpm: 140,
     routineBeats: 64,
     accentColors: ['#FFB547', '#FF6B6B', '#5CC8FF'],
     musicFile: resolveBundledDanceAudio(() => new URL('./audio/dance-cuoi_ngua.mp3', import.meta.url).href, '/audio/dance-cuoi_ngua.mp3'),
-    musicStartSec: 0,
-    musicGain: 1.25,
+    musicStartSec: 0.014,
+    loopStartSec: 0.014,
+    loopEndSec: 27.443,
+    musicGain: 1,
   },
   { style: 'meo_meo', isActive: false, giftNames: [], giftCoins: 1, manualTier: 'SMALL', bpm: 116, routineBeats: 16, accentColors: ['#FFB3C7', '#FFE0EC', '#C9A7F5'], musicFile: '/audio/dance-meo_meo.mp3' },
   { style: 'rua_tay', isActive: false, giftNames: ['thumbs up', 'like'], giftCoins: 1, manualTier: 'SMALL', bpm: 124, routineBeats: 16, accentColors: ['#8FD3FF', '#C6F1FF', '#FFFFFF'], musicFile: '/audio/dance-rua_tay.mp3' },
@@ -126,14 +147,15 @@ export const DANCE_CATALOG: readonly DanceCatalogEntry[] = [
     giftNames: ['drip brewing', 'ca phe phin'],
     giftCoins: 10,
     manualTier: 'SUPER',
-    // 40 counts (80 beats = 30.00 s) across full 220.96 s track without looping
+    // 40 counts (80 beats = 30.00 s)
     bpm: 160,
     routineBeats: 80,
     accentColors: ['#FFD166', '#FF7EB6', '#70D6FF'],
     musicFile: resolveBundledDanceAudio(() => new URL('./audio/dance-super_spin.mp3', import.meta.url).href, '/audio/dance-super_spin.mp3'),
-    // Full 220.96 s track (beat 1 starts at 0.389 s after brief silence) plays continuously without looping
-    musicStartSec: 0.389,
-    musicGain: 0.78,
+    musicStartSec: 0,
+    loopStartSec: 0,
+    loopEndSec: 30.0,
+    musicGain: 1,
   },
 ];
 

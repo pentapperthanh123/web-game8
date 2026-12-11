@@ -1,5 +1,5 @@
 import { DRINK_BAR_PALETTE, FROG_MASCOT, STAGE_METRICS } from '@shared/config';
-import { DANCE_CATALOG_MAP, DANCE_CUES } from '@shared/danceCatalog';
+import { DANCE_CUES } from '@shared/danceCatalog';
 import type { DanceFace, DanceMotion } from './danceChoreography';
 import { drawDanceSparkleStar, drawFloatingHeart, drawShoutBubble } from './drawDanceHands';
 import { getCupidAim, resolveCupidAimAngle } from './cupidTargets';
@@ -591,24 +591,28 @@ export function drawIdolEffects(ctx: CanvasRenderingContext2D, dance: DanceMotio
   const Q = DANCE_CUES.IDOL;
   const count = dance.poseCount;
   const twinkle = 1 - dance.beatFrac;
+  // The V-sign / pointing hand is the right one, or the left one when this dance's variant is mirrored
+  const leadHandX = dance.isMirrored ? dance.leftHandX : dance.rightHandX;
+  const leadHandY = dance.isMirrored ? dance.leftHandY : dance.rightHandY;
+  const leadSide = dance.isMirrored ? -1 : 1;
   if (isCount(Q.V_WINK_COUNTS, count)) {
     for (let i = 0; i < 3; i += 1) {
       const a = -0.9 + i * 0.7 + dance.countFrac * 0.6;
       drawDanceSparkleStar(
         ctx,
-        dance.rightHandX + Math.cos(a) * (24 + i * 4),
-        dance.rightHandY - 10 + Math.sin(a) * 20,
+        leadHandX + Math.cos(a) * (24 + i * 4) * leadSide,
+        leadHandY - 10 + Math.sin(a) * 20,
         3 + twinkle * 3 * ((i + dance.beatIndex) % 2 === 0 ? 1 : 0.5),
         IDOL_FX.STAR_COLORS[i]
       );
     }
   } else if (isCount(Q.POINT_COUNTS, count)) {
-    const dx = dance.rightHandX - cx;
+    const dx = leadHandX - cx;
     for (let i = 0; i < 4; i += 1) {
       const t = (dance.beatFrac + i * 0.25) % 1;
       ctx.save();
       ctx.globalAlpha *= 1 - t;
-      drawDanceSparkleStar(ctx, dance.rightHandX + Math.sign(dx) * (14 + t * 46), dance.rightHandY - 8 - t * 16 + (i - 1.5) * 6, 3 + t * 3, IDOL_FX.STAR_COLORS[i % 3]);
+      drawDanceSparkleStar(ctx, leadHandX + Math.sign(dx) * (14 + t * 46), leadHandY - 8 - t * 16 + (i - 1.5) * 6, 3 + t * 3, IDOL_FX.STAR_COLORS[i % 3]);
       ctx.restore();
     }
   } else if (isCount(Q.CHEEK_COUNTS, count)) {
@@ -810,7 +814,9 @@ export function drawAptEffects(ctx: CanvasRenderingContext2D, dance: DanceMotion
     return;
   }
   if (isCount(Q.POINT_COUNTS, count)) {
-    drawDanceSparkleStar(ctx, dance.rightHandX + 22, dance.rightHandY - 14, 3 + pop * 4, '#FFD23F');
+    const pointX = dance.isMirrored ? dance.leftHandX - 22 : dance.rightHandX + 22;
+    const pointY = dance.isMirrored ? dance.leftHandY : dance.rightHandY;
+    drawDanceSparkleStar(ctx, pointX, pointY - 14, 3 + pop * 4, '#FFD23F');
   }
 }
 
@@ -820,8 +826,8 @@ export function drawDanceSweepBeams(
   dance: Readonly<DanceMotion>,
   elapsedSec: number
 ): void {
-  const colors = DANCE_CATALOG_MAP[dance.style].accentColors;
-  const sway = Math.sin(elapsedSec * 3.8) * 26;
+  const colors = dance.accentColors;
+  const sway = Math.sin(elapsedSec * 3.8 * dance.fxSpeedScale) * 26;
   const beamAlpha = (0.2 + dance.beatPulse * 0.14) * dance.blend;
 
   ctx.save();
@@ -889,6 +895,5 @@ export function drawUniversalDanceStageFx(
   dance: Readonly<DanceMotion>,
   cx: number
 ): void {
-  const colors = DANCE_CATALOG_MAP[dance.style].accentColors;
-  drawDanceFloorPulseRing(ctx, cx, dance, colors);
+  drawDanceFloorPulseRing(ctx, cx, dance, dance.accentColors);
 }

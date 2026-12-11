@@ -16,6 +16,7 @@ export const ENGLISH_DRINK_ALIASES: Readonly<Partial<Record<RecipeId, readonly s
   coconut_coffee: ['coconut coffee', 'coconut cream coffee'],
   // ---- Milk tea ----
   thai_tea: ['milk tea', 'classic milk tea', 'thai tea', 'thai milk tea', 'boba milk tea', 'bubble tea', 'boba tea', 'pearl milk tea'],
+  thai_red_tea: ['thai red tea', 'red milk tea', 'thai red milk tea'],
   matcha: ['matcha', 'matcha latte', 'iced matcha', 'green tea latte'],
   thai_green_tea: ['thai green tea', 'green milk tea', 'thai green milk tea'],
   taro_milk_tea: ['taro', 'taro milk tea', 'taro tea'],

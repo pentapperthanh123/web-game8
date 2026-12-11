@@ -6,7 +6,8 @@ import {
   type DrinkBarThemeId,
 } from '@shared/themes';
 import { setFrogMascotEnabled, startFrogMascotTest } from '../engine/frogMascotState';
-import { setWindowTimeMode } from '../engine/windowTimeState';
+import { triggerManualWindowNature } from '../engine/drawThemeDecor';
+import { setWindowTimeMode, setWindowWeatherMode } from '../engine/windowTimeState';
 import { isWindowTimeMode } from '@shared/windowTimePhase';
 import { sharedTtsPlayer } from '@shared/ttsPlayer';
 import { io, type Socket } from 'socket.io-client';
@@ -21,7 +22,13 @@ import {
 } from '@shared/config';
 import { normalizeUserId } from '@shared/queue';
 import { DRINK_CATEGORY_MAP } from '@shared/recipes';
-import type { DrinkBarSyncMessage, NormalizedLiveEvent, ViewerProfile } from '@shared/types';
+import {
+  isWeatherMode,
+  isWindowNatureTriggerKind,
+  type DrinkBarSyncMessage,
+  type NormalizedLiveEvent,
+  type ViewerProfile,
+} from '@shared/types';
 import { requestBaristaForceSleep } from '../engine/drinkBarLoop';
 import { drinkBarTts } from './ttsEngine';
 import { useDrinkBarStore } from '../store/drinkBarStore';
@@ -46,6 +53,7 @@ interface ServerGiftPayload {
   userName?: string;
   donorAvatarUrl?: string;
   userAvatar?: string;
+  avatarUrl?: string;
   giftName?: string;
   coins?: number;
   diamonds?: number;
@@ -586,6 +594,16 @@ export class DrinkBarCoreReceiver {
           setWindowTimeMode(payload.windowTimeMode);
         }
         break;
+      case 'SET_WEATHER_MODE':
+        if (isWeatherMode(payload.weatherMode)) {
+          setWindowWeatherMode(payload.weatherMode);
+        }
+        break;
+      case 'TRIGGER_WINDOW_NATURE':
+        if (isWindowNatureTriggerKind(payload.windowNatureTrigger)) {
+          triggerManualWindowNature(payload.windowNatureTrigger);
+        }
+        break;
       case 'TEST_BARISTA_EXPRESSION':
         if (payload.baristaExpression) {
           store.testBaristaExpression(payload.baristaExpression);
@@ -763,7 +781,7 @@ export class DrinkBarCoreReceiver {
           user: {
             id: buildTikTokUserId(data.uniqueId, nickname),
             nickname,
-            avatarUrl: data.donorAvatarUrl || data.userAvatar,
+            avatarUrl: data.donorAvatarUrl || data.userAvatar || data.avatarUrl,
           },
           giftName: data.giftName || 'Gift',
           coinValue,

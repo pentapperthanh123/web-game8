@@ -1,3 +1,4 @@
+import type { WeatherMode } from '@shared/types';
 import { getWindowTimePhase, isWindowTimeMode, WINDOW_TIME_RULES } from '@shared/windowTimePhase';
 import type { WindowTimeMode, WindowTimeScene } from '@shared/windowTimePhase';
 
@@ -19,9 +20,32 @@ function readModeFromUrl(): WindowTimeMode {
 }
 
 let mode: WindowTimeMode = readModeFromUrl();
-let scene: WindowTimeScene = getWindowTimePhase(new Date(), mode);
+let weatherMode: WeatherMode = 'auto';
+
+const WEATHER_TO_WINDOW_TIME: Partial<Record<WeatherMode, WindowTimeMode>> = {
+  clear: 'day',
+  sunset: 'sunset',
+  cozy_night: 'night',
+};
+
+function resolveEffectiveTimeMode(): WindowTimeMode {
+  if (mode !== 'auto') return mode;
+  return WEATHER_TO_WINDOW_TIME[weatherMode] ?? 'auto';
+}
+
+let scene: WindowTimeScene = getWindowTimePhase(new Date(), resolveEffectiveTimeMode());
 /** Clock minute (epoch minutes) the scene was read in: a new minute re-reads it, right as the clock ticks over. */
 let sceneMinute = Math.floor(Date.now() / WINDOW_TIME_RULES.REFRESH_MS);
+
+export function getWindowWeatherMode(): WeatherMode {
+  return weatherMode;
+}
+
+export function setWindowWeatherMode(nextWeatherMode: WeatherMode): void {
+  if (nextWeatherMode === weatherMode) return;
+  weatherMode = nextWeatherMode;
+  scene = getWindowTimePhase(new Date(), resolveEffectiveTimeMode());
+}
 
 export function getWindowTimeMode(): WindowTimeMode {
   return mode;
@@ -30,14 +54,14 @@ export function getWindowTimeMode(): WindowTimeMode {
 export function setWindowTimeMode(nextMode: WindowTimeMode): void {
   if (nextMode === mode) return;
   mode = nextMode;
-  scene = getWindowTimePhase(new Date(), mode);
+  scene = getWindowTimePhase(new Date(), resolveEffectiveTimeMode());
 }
 
 export function getWindowTimeScene(nowMs: number = Date.now()): WindowTimeScene {
   const minute = Math.floor(nowMs / WINDOW_TIME_RULES.REFRESH_MS);
   if (minute !== sceneMinute) {
     sceneMinute = minute;
-    scene = getWindowTimePhase(new Date(nowMs), mode);
+    scene = getWindowTimePhase(new Date(nowMs), resolveEffectiveTimeMode());
   }
   return scene;
 }
