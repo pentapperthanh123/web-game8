@@ -65,6 +65,11 @@ class DrinkBarAudioManager {
     soundEngine.setExternalDanceActive(active);
   }
 
+  /** Test mode: the next dance of `style` plays at `scale` x speed (used once). */
+  public setNextDanceTestTempo(style: DanceStyle, scale: number): void {
+    soundEngine.setNextDanceTestTempo(style, scale);
+  }
+
   private postToParentFrame(relayMsg: DrinkBarSyncMessage): void {
     if (typeof window === 'undefined' || !window.parent || window.parent === window) return;
     try {

@@ -1,4 +1,3 @@
-import { HOUSE_PICK_BADGE } from '@shared/quickOrder';
 import React, { useEffect, useLayoutEffect, useMemo, useReducer, useState, useSyncExternalStore } from 'react';
 import { Crown, Heart, Sparkles } from 'lucide-react';
 import { GAMEPLAY_LIMITS, GIFT_SHOW_EFFECT_RULES, STAGE_METRICS } from '@shared/config';
@@ -41,7 +40,138 @@ interface DisplayGuestSlot {
   styleIdx: number;
   lane: GuestLaneIndex;
   row: number;
+  vipRank?: 1 | 2 | 3;
   isHeadOfQueue: boolean;
+}
+
+type GuestVisualTier = 'NORMAL' | 'VIP' | 'TOP_3' | 'TOP_2' | 'TOP_1';
+type VipRank = 1 | 2 | 3;
+
+interface GuestTierVisualSpec {
+  tier: GuestVisualTier;
+  rugRx: number;
+  rugRy: number;
+  rugFill: string | null;
+  rugStroke: string | null;
+  outerHaloStroke: string | null;
+  avatarRingColor: string;
+  avatarRingWidthPx: number;
+  avatarGlowShadow?: string;
+  cornerPillClass: string;
+  cornerIconClass: string;
+  tierPillLabel: string | null;
+  tierPillClass: string;
+  nameplateClass: string;
+}
+
+const GUEST_TIER_STYLES: Readonly<Record<GuestVisualTier, GuestTierVisualSpec>> = {
+  NORMAL: {
+    tier: 'NORMAL',
+    rugRx: 0,
+    rugRy: 0,
+    rugFill: null,
+    rugStroke: null,
+    outerHaloStroke: null,
+    avatarRingColor: '#3B2820',
+    avatarRingWidthPx: 2.6,
+    cornerPillClass: '',
+    cornerIconClass: '',
+    tierPillLabel: null,
+    tierPillClass: '',
+    nameplateClass: 'bg-[#FFFDF9] border-[#3B2820] shadow-[0_2px_0_#3B2820]',
+  },
+  VIP: {
+    tier: 'VIP',
+    rugRx: 32,
+    rugRy: 7,
+    rugFill: 'rgba(247, 201, 91, 0.36)',
+    rugStroke: '#E5A93B',
+    outerHaloStroke: null,
+    avatarRingColor: '#E5A93B',
+    avatarRingWidthPx: 2.8,
+    cornerPillClass: 'bg-[#F7C95B] border-[#3B2820]',
+    cornerIconClass: 'text-[#3B2820]',
+    tierPillLabel: '♛ VIP',
+    tierPillClass: 'border-[#3B2820] bg-[#FFF1C2] text-[#8A5A00] shadow-[0_1.5px_0_#3B2820]',
+    nameplateClass: 'bg-[#FFF8DE] border-[#8A5A00] shadow-[0_2px_0_#3B2820]',
+  },
+  TOP_3: {
+    tier: 'TOP_3',
+    rugRx: 34,
+    rugRy: 7.5,
+    rugFill: 'rgba(217, 138, 78, 0.42)',
+    rugStroke: '#B86A35',
+    outerHaloStroke: null,
+    avatarRingColor: '#C4723B',
+    avatarRingWidthPx: 3,
+    cornerPillClass: 'bg-[#F4C79F] border-[#7A3B10]',
+    cornerIconClass: 'text-[#6E350E]',
+    tierPillLabel: '🥉 TOP 3',
+    tierPillClass: 'border-[#7A3B10] bg-[#FCE0C8] text-[#7A3B10] shadow-[0_1.5px_0_#3B2820]',
+    nameplateClass:
+      'bg-gradient-to-b from-[#FFF3E8] to-[#F7D7BA] border-[#7A3B10] shadow-[0_2px_0_#3B2820]',
+  },
+  TOP_2: {
+    tier: 'TOP_2',
+    rugRx: 35,
+    rugRy: 8,
+    rugFill: 'rgba(176, 206, 232, 0.46)',
+    rugStroke: '#6E98C2',
+    outerHaloStroke: null,
+    avatarRingColor: '#6E98C2',
+    avatarRingWidthPx: 3,
+    avatarGlowShadow: '0 0 6px rgba(126, 166, 204, 0.45)',
+    cornerPillClass: 'bg-[#DCEBFA] border-[#3B5F85]',
+    cornerIconClass: 'text-[#244363]',
+    tierPillLabel: '🥈 TOP 2',
+    tierPillClass: 'border-[#3B5F85] bg-[#E3F0FC] text-[#224568] shadow-[0_1.5px_0_#3B2820]',
+    nameplateClass:
+      'bg-gradient-to-b from-[#F7FBFF] to-[#D8E9FA] border-[#3B5F85] shadow-[0_2px_0_#3B2820]',
+  },
+  TOP_1: {
+    tier: 'TOP_1',
+    rugRx: 37,
+    rugRy: 8.5,
+    rugFill: 'rgba(255, 214, 74, 0.54)',
+    rugStroke: '#D99526',
+    outerHaloStroke: 'rgba(255, 224, 102, 0.72)',
+    avatarRingColor: '#E8A419',
+    avatarRingWidthPx: 3.2,
+    avatarGlowShadow: '0 0 9px rgba(255, 210, 74, 0.7)',
+    cornerPillClass: 'bg-[#FFE066] border-[#7A4B00] shadow-[0_0_8px_rgba(255,210,74,0.75)]',
+    cornerIconClass: 'text-[#5C3400]',
+    tierPillLabel: '🥇 TOP 1',
+    tierPillClass:
+      'border-[#7A4B00] bg-gradient-to-b from-[#FFE680] to-[#F7C232] text-[#5C3400] shadow-[0_1.5px_0_#3B2820]',
+    nameplateClass:
+      'bg-gradient-to-b from-[#FFF7CC] to-[#FFE07D] border-[#7A4B00] shadow-[0_2px_0_#3B2820,0_0_10px_rgba(255,210,74,0.5)]',
+  },
+};
+
+const VIP_RANK_TO_TIER: Readonly<Record<VipRank, GuestVisualTier>> = {
+  1: 'TOP_1',
+  2: 'TOP_2',
+  3: 'TOP_3',
+};
+
+function resolveGuestVisualTier(
+  vipRank: VipRank | undefined,
+  isVip: boolean,
+  hasVipBadge: boolean,
+  isSignature: boolean
+): GuestVisualTier {
+  if (vipRank) return VIP_RANK_TO_TIER[vipRank];
+  if (isVip || hasVipBadge || isSignature) return 'VIP';
+  return 'NORMAL';
+}
+
+function resolveTierPillLabel(
+  tier: GuestVisualTier,
+  tierSpec: GuestTierVisualSpec,
+  vipGuestLabel?: string
+): string | null {
+  if (tier !== 'VIP') return tierSpec.tierPillLabel;
+  return vipGuestLabel ? `♛ ${vipGuestLabel}` : null;
 }
 
 interface FloorSlotCoord {
@@ -440,10 +570,126 @@ const RaisedCheeringArm: React.FC<{
   </g>
 );
 
+const GuestRankCape: React.FC<{ tier: GuestVisualTier }> = ({ tier }) => {
+  if (tier === 'TOP_1') {
+    return (
+      <g>
+        <path
+          d="M27 59 Q48 64 69 59 L73 79 Q48 85 23 79 Z"
+          fill="#D93B58"
+          stroke={OUTLINE_COLOR}
+          strokeWidth="2.1"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M25 75 Q48 81 71 75"
+          fill="none"
+          stroke="#FFD24A"
+          strokeWidth="2.6"
+          strokeLinecap="round"
+        />
+        <path
+          d="M35 59 Q48 64 61 59"
+          fill="none"
+          stroke="#FFD24A"
+          strokeWidth="2.4"
+          strokeLinecap="round"
+        />
+      </g>
+    );
+  }
+  if (tier === 'TOP_2') {
+    return (
+      <g>
+        <path
+          d="M28 59 Q48 63 68 59 L71 77 Q48 82 25 77 Z"
+          fill="#5B8EC9"
+          stroke={OUTLINE_COLOR}
+          strokeWidth="2.1"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M27 73 Q48 78 69 73"
+          fill="none"
+          stroke="#DCEBFA"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+        />
+      </g>
+    );
+  }
+  if (tier === 'TOP_3') {
+    return (
+      <path
+        d="M33 58 Q48 64 63 58 L61 68 Q48 72 35 68 Z"
+        fill="#D97E3E"
+        stroke={OUTLINE_COLOR}
+        strokeWidth="1.9"
+        strokeLinejoin="round"
+      />
+    );
+  }
+  return null;
+};
+
+const GuestRankHeadpiece: React.FC<{ tier: GuestVisualTier }> = ({ tier }) => {
+  if (tier === 'TOP_1') {
+    return (
+      <g>
+        <path
+          d="M36 9 L39 0 L44 5 L48 -2 L52 5 L57 0 L60 9 Z"
+          fill="#FFD24A"
+          stroke={OUTLINE_COLOR}
+          strokeWidth="2"
+          strokeLinejoin="round"
+        />
+        <circle cx="48" cy="5.5" r="2.1" fill="#E84A6F" stroke={OUTLINE_COLOR} strokeWidth="1.2" />
+      </g>
+    );
+  }
+  if (tier === 'TOP_2') {
+    return (
+      <g>
+        <path
+          d="M38 9 L41 2 L45 6 L48 0 L51 6 L55 2 L58 9 Z"
+          fill="#D4E6F8"
+          stroke={OUTLINE_COLOR}
+          strokeWidth="1.9"
+          strokeLinejoin="round"
+        />
+        <circle cx="48" cy="6" r="1.8" fill="#5B8EC9" stroke={OUTLINE_COLOR} strokeWidth="1.1" />
+      </g>
+    );
+  }
+  if (tier === 'TOP_3') {
+    return (
+      <path
+        d="M48 -1 L50.2 3.2 L54.8 3.8 L51.4 6.8 L52.2 11.2 L48 9 L43.8 11.2 L44.6 6.8 L41.2 3.8 L45.8 3.2 Z"
+        fill="#E5985E"
+        stroke={OUTLINE_COLOR}
+        strokeWidth="1.7"
+        strokeLinejoin="round"
+      />
+    );
+  }
+  if (tier === 'VIP') {
+    return (
+      <path
+        d="M27 11 L28.5 7.5 L30 11 L33.5 12.5 L30 14 L28.5 17.5 L27 14 L23.5 12.5 Z"
+        fill="#FFD24A"
+        stroke={OUTLINE_COLOR}
+        strokeWidth="1.5"
+      />
+    );
+  }
+  return null;
+};
+
 const StandingChibiSvg: React.FC<{
   shirtColor: string;
   bottomColor: string;
   styleIdx: number;
+  tier: GuestVisualTier;
   isSignature: boolean;
   isHappy?: boolean;
   isPartyCheering?: boolean;
@@ -454,6 +700,7 @@ const StandingChibiSvg: React.FC<{
   shirtColor,
   bottomColor,
   styleIdx,
+  tier,
   isSignature,
   isHappy = false,
   isPartyCheering = false,
@@ -461,6 +708,7 @@ const StandingChibiSvg: React.FC<{
   holdingCupColor,
   hasMultiCupTray = false,
 }) => {
+  const tierSpec = GUEST_TIER_STYLES[tier];
   return (
     <svg
       viewBox="0 0 96 104"
@@ -470,15 +718,27 @@ const StandingChibiSvg: React.FC<{
       {/* Floor shadow beneath feet */}
       <ellipse cx="48" cy="98" rx="27" ry="5.5" fill="rgba(59, 40, 32, 0.22)" />
 
-      {/* Signature golden floor ring */}
-      {isSignature && (
+      {/* Tier floor rug: plain shadow for normal guests; gold/bronze/silver/royal for VIP & Top 1-2-3 */}
+      {tierSpec.outerHaloStroke && (
         <ellipse
           cx="48"
           cy="98"
-          rx="33"
-          ry="7.5"
-          fill="rgba(247, 201, 91, 0.4)"
-          stroke="#F4B83E"
+          rx={tierSpec.rugRx + 4}
+          ry={tierSpec.rugRy + 1.8}
+          fill="none"
+          stroke={tierSpec.outerHaloStroke}
+          strokeWidth="1.5"
+          strokeDasharray="4 3"
+        />
+      )}
+      {tierSpec.rugFill && tierSpec.rugStroke && (
+        <ellipse
+          cx="48"
+          cy="98"
+          rx={tierSpec.rugRx}
+          ry={tierSpec.rugRy}
+          fill={tierSpec.rugFill}
+          stroke={tierSpec.rugStroke}
           strokeWidth="1.8"
         />
       )}
@@ -576,6 +836,9 @@ const StandingChibiSvg: React.FC<{
         stroke="rgba(59, 40, 32, 0.18)"
         strokeWidth="1.5"
       />
+
+      {/* Royal cape / collar trim for Top 1-2-3 */}
+      <GuestRankCape tier={tier} />
 
       {/* Snug short nape / neck connecting head and shirt */}
       <rect
@@ -796,6 +1059,7 @@ const StandingChibiSvg: React.FC<{
 
       {/* Head & Back-View Hairstyle (Facing towards bar counter) */}
       <ChibiBackViewHair styleIdx={styleIdx} />
+      <GuestRankHeadpiece tier={tier} />
 
       {/* Celebration floating sparkles & hearts when happy / pickup */}
       {isHappy && (
@@ -909,13 +1173,13 @@ const GuestHeadAvatarBadge: React.FC<{
   nickname: string;
   avatarUrl?: string;
   bgColor: string;
-  isSignature: boolean;
-}> = ({ nickname, avatarUrl, bgColor, isSignature }) => {
-  const ringBorderColor = isSignature ? '#D99526' : OUTLINE_COLOR;
+  tier: GuestVisualTier;
+}> = ({ nickname, avatarUrl, bgColor, tier }) => {
+  const tierSpec = GUEST_TIER_STYLES[tier];
 
   return (
     <div
-      className="absolute top-[14px] left-1/2 -translate-x-1/2 w-[52px] h-[52px] aspect-square shrink-0 rounded-full overflow-hidden z-20 flex items-center justify-center shadow-[0_2px_0_rgba(59,40,32,0.32)]"
+      className="absolute top-[14px] left-1/2 -translate-x-1/2 w-[52px] h-[52px] aspect-square shrink-0 rounded-full overflow-hidden z-20 flex items-center justify-center"
       style={{
         width: '52px',
         height: '52px',
@@ -923,10 +1187,13 @@ const GuestHeadAvatarBadge: React.FC<{
         minHeight: '52px',
         maxWidth: '52px',
         maxHeight: '52px',
-        border: `2.6px solid ${ringBorderColor}`,
+        border: `${tierSpec.avatarRingWidthPx}px solid ${tierSpec.avatarRingColor}`,
         backgroundColor: avatarUrl ? '#FFFDF9' : bgColor,
         borderRadius: '9999px',
         aspectRatio: '1 / 1',
+        boxShadow: tierSpec.avatarGlowShadow
+          ? `0 2px 0 rgba(59, 40, 32, 0.32), ${tierSpec.avatarGlowShadow}`
+          : '0 2px 0 rgba(59, 40, 32, 0.32)',
       }}
     >
       <AvatarPortraitImg nickname={nickname} avatarUrl={avatarUrl} bgColor={bgColor} />
@@ -944,11 +1211,8 @@ interface GuestCharacterViewProps {
   hasVipBadge?: boolean;
   hasFollowerBadge?: boolean;
   isSignature: boolean;
-  /** Quick random order: "🎲 Quán chọn giúp" tag above the name. */
-  housePickLabel?: string;
-  /** Unlocked regular customer badge shown on orders once toppings are unlocked. */
-  regularGuestLabel?: string;
-  /** VIP (gift donor) badge label, shown where the regular guest badge goes. */
+  vipRank?: VipRank;
+  /** VIP (gift donor) badge label shown above the name. */
   vipGuestLabel?: string;
   isHeadOfQueue?: boolean;
   cupCount?: number;
@@ -1004,8 +1268,7 @@ const GuestCharacterView: React.FC<GuestCharacterViewProps> = React.memo(({
   hasVipBadge = false,
   hasFollowerBadge = false,
   isSignature,
-  housePickLabel,
-  regularGuestLabel,
+  vipRank,
   vipGuestLabel,
   isHeadOfQueue = false,
   cupCount = 1,
@@ -1023,6 +1286,9 @@ const GuestCharacterView: React.FC<GuestCharacterViewProps> = React.memo(({
 }) => {
   const isCupidHit = cupidHitAt !== undefined;
   const bubbleAnimClass = keepBubbleVisible ? 'animate-bubble-pop' : 'animate-guest-bubble';
+  const tier = resolveGuestVisualTier(vipRank, isVip, hasVipBadge, isSignature);
+  const tierSpec = GUEST_TIER_STYLES[tier];
+  const pillText = resolveTierPillLabel(tier, tierSpec, vipGuestLabel);
   return (
     <>
       {bubbleText && (
@@ -1051,21 +1317,25 @@ const GuestCharacterView: React.FC<GuestCharacterViewProps> = React.memo(({
             #1
           </span>
         )}
-        {(isVip || hasVipBadge) && (
-          <span className="absolute -top-[6px] right-[12px] w-5 h-5 rounded-full bg-[#F7C95B] border-[2px] border-[#3B2820] flex items-center justify-center z-30 shadow-[0_1.5px_0_#3B2820]">
-            <Crown className="w-3 h-3 text-[#3B2820]" strokeWidth={2.8} />
+        {tier !== 'NORMAL' ? (
+          <span
+            className={`absolute -top-[6px] right-[12px] w-5 h-5 rounded-full border-[2px] flex items-center justify-center z-30 shadow-[0_1.5px_0_#3B2820] ${tierSpec.cornerPillClass}`}
+          >
+            <Crown className={`w-3 h-3 ${tierSpec.cornerIconClass}`} strokeWidth={2.8} />
           </span>
-        )}
-        {!isVip && !hasVipBadge && hasFollowerBadge && (
-          <span className="absolute -top-[6px] right-[12px] w-5 h-5 rounded-full bg-[#FFE4EC] border-[2px] border-[#3B2820] flex items-center justify-center z-30 shadow-[0_1.5px_0_#3B2820]">
-            <Heart className="w-2.5 h-2.5 text-[#E84A6F] fill-[#E84A6F]" strokeWidth={2.6} />
-          </span>
+        ) : (
+          hasFollowerBadge && (
+            <span className="absolute -top-[6px] right-[12px] w-5 h-5 rounded-full bg-[#FFE4EC] border-[2px] border-[#3B2820] flex items-center justify-center z-30 shadow-[0_1.5px_0_#3B2820]">
+              <Heart className="w-2.5 h-2.5 text-[#E84A6F] fill-[#E84A6F]" strokeWidth={2.6} />
+            </span>
+          )
         )}
 
         <StandingChibiSvg
           shirtColor={shirtColor}
           bottomColor={bottomColor}
           styleIdx={styleIdx}
+          tier={tier}
           isSignature={isSignature}
           isHappy={isHappy}
           isPartyCheering={isPartyCheering}
@@ -1077,36 +1347,22 @@ const GuestCharacterView: React.FC<GuestCharacterViewProps> = React.memo(({
           nickname={nickname}
           avatarUrl={avatarUrl}
           bgColor={shirtColor}
-          isSignature={isSignature}
+          tier={tier}
         />
       </div>
       </div>
 
-      {(housePickLabel ||
-        ((isVip || hasVipBadge) && vipGuestLabel) ||
-        (!isVip && !hasVipBadge && hasFollowerBadge && regularGuestLabel)) && (
+      {pillText && (
         <div className="-mt-[6px] mb-[2px] z-10 flex items-center justify-center gap-1 flex-wrap">
-          {housePickLabel && (
-            <span className="rounded-full border-[1.8px] border-[#3B2820] bg-[#E6EEFF] px-2 py-[1.5px] text-[10px] font-black leading-none text-[#2F4A8A] whitespace-nowrap shadow-[0_1.5px_0_#3B2820]">
-              {housePickLabel}
-            </span>
-          )}
-          {(isVip || hasVipBadge) && vipGuestLabel && (
-            <span className="rounded-full border-[1.6px] border-[#3B2820] bg-[#FFF1C2] px-1.5 py-[1.5px] text-[9px] font-black leading-none text-[#8A5A00] whitespace-nowrap shadow-[0_1.5px_0_#3B2820]">
-              ♛ {vipGuestLabel}
-            </span>
-          )}
-          {!isVip && !hasVipBadge && hasFollowerBadge && regularGuestLabel && (
-            <span className="rounded-full border-[1.6px] border-[#3B2820] bg-[#FFE6EF] px-1.5 py-[1.5px] text-[9px] font-black leading-none text-[#B02A52] whitespace-nowrap shadow-[0_1.5px_0_#3B2820]">
-              ★ {regularGuestLabel}
-            </span>
-          )}
+          <span
+            className={`rounded-full border-[1.6px] px-1.5 py-[1.5px] text-[9px] font-black leading-none whitespace-nowrap ${tierSpec.tierPillClass}`}
+          >
+            {pillText}
+          </span>
         </div>
       )}
       <div
-        className={`-mt-[4px] px-2.5 py-[3px] rounded-full border-[2.4px] border-[#3B2820] shadow-[0_2px_0_#3B2820] max-w-[162px] flex items-center justify-center gap-1 ${
-          isSignature ? 'bg-[#FFF1C2]' : 'bg-[#FFFDF9]'
-        }`}
+        className={`-mt-[4px] px-2.5 py-[3px] rounded-full border-[2.4px] max-w-[162px] flex items-center justify-center gap-1 ${tierSpec.nameplateClass}`}
       >
         <span className="text-[12.5px] font-black tracking-tight text-[#2B1B15] truncate leading-none">
           {nickname}
@@ -1498,6 +1754,7 @@ export const WaitingGuestsStrip: React.FC = () => {
   const activeIsHousePick = useDrinkBarStore((s) => Boolean(s.activeDrink?.isHousePick));
   const vipQueue = useDrinkBarStore((s) => s.vipQueue);
   const normalQueue = useDrinkBarStore((s) => s.normalQueue);
+  const vipLeaderboard = useDrinkBarStore((s) => s.vipLeaderboard);
   const guestLaneByUserKey = useDrinkBarStore((s) => s.guestLaneByUserKey);
   const guestLaneByOrderId = useDrinkBarStore((s) => s.guestLaneByOrderId);
   const celebratingByOrderId = useDrinkBarStore((s) => s.celebratingByOrderId);
@@ -1510,6 +1767,17 @@ export const WaitingGuestsStrip: React.FC = () => {
   const activeCounterUserKey = hasActiveCounterCustomer
     ? normalizeUserId({ id: activeUserId, nickname: activeNickname })
     : null;
+
+  const vipRankByUserKey = useMemo(() => {
+    const rankMap = new Map<string, VipRank>();
+    const topEntries = (vipLeaderboard ?? []).slice(0, 3);
+    topEntries.forEach((entry, index) => {
+      const rank = (index + 1) as VipRank;
+      const key = normalizeUserId({ id: entry.userId, nickname: entry.nickname });
+      rankMap.set(key, rank);
+    });
+    return rankMap;
+  }, [vipLeaderboard]);
 
   const { guests, overflowChipGroups, overflowTotalCount, cupCountByUser } = useMemo(() => {
     const counterUserKeys = new Set<string>();
@@ -1559,6 +1827,7 @@ export const WaitingGuestsStrip: React.FC = () => {
           hasVipBadge: group.hasVipBadge,
           hasFollowerBadge: group.hasFollowerBadge,
           isSignature: group.isSignature,
+          vipRank: vipRankByUserKey.get(group.userKey),
           isHousePick: group.isHousePick,
           cupCount: group.cupCount,
           bubbleText: celeb?.text,
@@ -1586,9 +1855,10 @@ export const WaitingGuestsStrip: React.FC = () => {
     celebratingByOrderId,
     guestLaneByUserKey,
     guestLaneByOrderId,
+    vipRankByUserKey,
   ]);
 
-  const { regularGuestBadge, vipGuestBadge } = getMessages(language);
+  const { vipGuestBadge } = getMessages(language);
 
   const activeBrewingGuest = useMemo(() => {
     if (!hasActiveCounterCustomer || !activeOrderId || !activeCounterUserKey) {
@@ -1607,6 +1877,7 @@ export const WaitingGuestsStrip: React.FC = () => {
       hasVipBadge: activeHasVipBadge,
       hasFollowerBadge: activeHasFollowerBadge,
       isSignature: activeIsSignature,
+      vipRank: vipRankByUserKey.get(activeCounterUserKey),
       isHousePick: activeIsHousePick,
       cupCount: 1 + queuedForActiveUser,
       styleIdx,
@@ -1623,6 +1894,7 @@ export const WaitingGuestsStrip: React.FC = () => {
     activeIsSignature,
     activeIsHousePick,
     cupCountByUser,
+    vipRankByUserKey,
   ]);
 
   // Bắn Tim targets: tell the canvas where every guest stands (head point, stage px) only when floor layout changes
@@ -1716,8 +1988,7 @@ export const WaitingGuestsStrip: React.FC = () => {
                 hasVipBadge={activeBrewingGuest.hasVipBadge}
                 hasFollowerBadge={activeBrewingGuest.hasFollowerBadge}
                 isSignature={activeBrewingGuest.isSignature}
-                housePickLabel={activeBrewingGuest.isHousePick ? HOUSE_PICK_BADGE[language] : undefined}
-                regularGuestLabel={regularGuestBadge}
+                vipRank={activeBrewingGuest.vipRank}
                 vipGuestLabel={vipGuestBadge}
                 cupCount={activeBrewingGuest.cupCount}
                 isHappy={activeBrewingGuest.userKey === donorCheerUserKey}
@@ -1767,8 +2038,7 @@ export const WaitingGuestsStrip: React.FC = () => {
                   hasVipBadge={guest.hasVipBadge}
                   hasFollowerBadge={guest.hasFollowerBadge}
                   isSignature={guest.isSignature}
-                  housePickLabel={guest.isHousePick ? HOUSE_PICK_BADGE[language] : undefined}
-                  regularGuestLabel={regularGuestBadge}
+                  vipRank={guest.vipRank}
                   vipGuestLabel={vipGuestBadge}
                   isHeadOfQueue={guest.isHeadOfQueue}
                   cupCount={guest.cupCount}
@@ -1828,8 +2098,10 @@ export const WaitingGuestsStrip: React.FC = () => {
                 bottomColor={bottomColor}
                 styleIdx={styleIdx}
                 isVip={dep.order.isVip}
+                hasVipBadge={dep.order.hasVipBadge}
                 isSignature={dep.order.isSignature}
-                housePickLabel={dep.order.isHousePick ? HOUSE_PICK_BADGE[language] : undefined}
+                vipRank={vipRankByUserKey.get(normalizeUserId(dep.order.user))}
+                vipGuestLabel={vipGuestBadge}
                 cupCount={dep.deliveredCupsCount ?? (1 + depQueuedRemaining)}
                 isHappy={!isReaching}
                 isReaching={isReaching}

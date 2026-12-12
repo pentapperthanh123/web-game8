@@ -1,4 +1,3 @@
-import { DANCE_CATALOG_MAP } from '@shared/danceCatalog';
 import {
   DRINK_BAR_PALETTE,
   FROG_MASCOT,
@@ -66,6 +65,7 @@ import {
   type ThemeSurfaceCapVariant,
 } from '@shared/themes';
 import {
+  drawRoyalCrownGraphic,
   drawThemeCharacterHat,
   drawThemeCharacterNeck,
   drawThemeCornerProp,
@@ -79,6 +79,7 @@ import {
   drawThemeWindowScene,
   drawThemeWindowSkyLife,
   stepThemeAmbientParticles,
+  type RoyalOwnerSkinTier,
 } from './themeDecorRegistry';
 import { drawJuicerSplashFx, drawShakerSpeedLines } from './toolFx';
 import { getWindowTimeScene, getWindowWeatherMode } from './windowTimeState';
@@ -286,6 +287,8 @@ export interface BarEquipmentState {
   activeMenuCategory: DrinkCategoryId;
   /** High-priority bilingual bulletin override (topping unlock), or null for default loop. */
   activeBulletinPair: BulletinPair | null;
+  /** Active Honorary Owner / Owner royal skin tier (`NONE` | `HONORARY` | `OWNER`). */
+  ownerTier: RoyalOwnerSkinTier;
 }
 
 const IDLE_EQUIPMENT_STATE: BarEquipmentState = {
@@ -336,6 +339,7 @@ const IDLE_EQUIPMENT_STATE: BarEquipmentState = {
   themeId: DEFAULT_DRINK_BAR_THEME_ID,
   activeMenuCategory: DRINK_CATEGORIES[0].id,
   activeBulletinPair: null,
+  ownerTier: 'NONE',
 };
 
 export function roundedRectPath(
@@ -405,41 +409,14 @@ function renderBackdropInternal(
   archGrad.addColorStop(0.58, palette.archMid);
   archGrad.addColorStop(1, palette.archBottom);
   ctx.fillStyle = archGrad;
-  ctx.strokeStyle = palette.archBorder;
-  ctx.lineWidth = 3;
   ctx.beginPath();
   ctx.ellipse(360, 344, 272, 148, 0, Math.PI, 0, false);
   ctx.lineTo(632, COUNTER_TOP_Y);
   ctx.lineTo(88, COUNTER_TOP_Y);
   ctx.closePath();
   ctx.fill();
-  ctx.stroke();
 
-  // Delicate inner cream molding arch (pulses smoothly on beat during TikTok dances, especially Quẩy Nhiệt!)
   const archBeat = equip.danceStyle ? equip.danceBeatPulse : 0;
-  let archRimStroke = palette.archInnerRim;
-  if (equip.danceStyle === 'super_spin') {
-    archRimStroke = `rgba(255, 215, 0, ${(0.55 + archBeat * 0.45).toFixed(2)})`;
-  } else if (equip.danceStyle === 'party_hype') {
-    archRimStroke = `rgba(247, 201, 91, ${(0.42 + archBeat * 0.45).toFixed(2)})`;
-  } else if (equip.danceStyle === 'groove_wave') {
-    archRimStroke = `rgba(127, 200, 217, ${(0.4 + archBeat * 0.35).toFixed(2)})`;
-  } else if (equip.danceStyle === 'heart_sway') {
-    archRimStroke = `rgba(244, 166, 190, ${(0.4 + archBeat * 0.35).toFixed(2)})`;
-  } else if (equip.danceStyle) {
-    // Newer dances: the arch rim takes the dance's accent color and pulses on the beat
-    archRimStroke = equip.danceAccentColor || DANCE_CATALOG_MAP[equip.danceStyle].accentColors[0];
-    ctx.globalAlpha = 0.45 + archBeat * 0.4;
-  }
-  ctx.strokeStyle = archRimStroke;
-  ctx.lineWidth = equip.danceStyle === 'super_spin' ? 3.0 + archBeat * 2.8 : equip.danceStyle === 'party_hype' ? 2.4 + archBeat * 2.2 : 2.4;
-  ctx.beginPath();
-  ctx.ellipse(360, 344, 261, 138, 0, Math.PI, 0, false);
-  ctx.lineTo(621, COUNTER_TOP_Y - 2);
-  ctx.moveTo(99, COUNTER_TOP_Y - 2);
-  ctx.lineTo(99, 344);
-  ctx.stroke();
-  ctx.globalAlpha = 1;
 
   // Soft warm ambient light halo behind back shelves (syncs gently to beat during Quẩy Nhiệt / Vũ Đạo Idol)
   const isHighEnergyDance = equip.danceStyle === 'party_hype' || equip.danceStyle === 'super_spin';
@@ -590,8 +567,8 @@ function renderBackdropInternal(
 
   // 5. Two balanced warm pastel pendant lamps centered symmetrically between left/right boards & above shelf
   const glowPulse = includeTwinkleSparkles ? 0.92 + Math.sin(elapsedSec * 1.8) * 0.08 : 0.96;
-  drawPendantLamp(ctx, 246, 86, 46, glowPulse, theme, windowScene.lampLevel, windowScene.lampWarmth);
-  drawPendantLamp(ctx, 474, 86, 46, glowPulse, theme, windowScene.lampLevel, windowScene.lampWarmth);
+  drawPendantLamp(ctx, PENDANT_LAMPS.LEFT_X, PENDANT_LAMPS.ANCHOR_Y, PENDANT_LAMPS.CORD_LEN, glowPulse, theme, windowScene.lampLevel, windowScene.lampWarmth);
+  drawPendantLamp(ctx, PENDANT_LAMPS.RIGHT_X, PENDANT_LAMPS.ANCHOR_Y, PENDANT_LAMPS.CORD_LEN, glowPulse, theme, windowScene.lampLevel, windowScene.lampWarmth);
 
   // Subtle warm pastel wainscot accent near counter top
   const wainscotGrad = ctx.createLinearGradient(0, 558, 0, COUNTER_TOP_Y);
@@ -771,13 +748,16 @@ function drawNonLoopingAmbientVariation(
     }
   }
 
-  // 2. Soft warm non-periodic lamp breathing halos (extra warm during rain/cozy_night)
+  // 2. Soft warm non-periodic lamp breathing halos centered on the two pendant bulbs
   const lampBoost = weather === 'rain' || weather === 'cozy_night' ? 0.05 : 0;
   const lampAlpha = (0.08 + lampBoost + lampPulse * 0.07).toFixed(3);
+  const haloRadius = 54 + lampPulse * 6;
   ctx.fillStyle = `rgba(255, 232, 168, ${lampAlpha})`;
   ctx.beginPath();
-  ctx.arc(240, 224, 54 + lampPulse * 6, 0, Math.PI * 2);
-  ctx.arc(480, 224, 54 + lampPulse * 6, 0, Math.PI * 2);
+  ctx.arc(PENDANT_LAMPS.LEFT_X, PENDANT_LAMPS.BULB_CENTER_Y, haloRadius, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(PENDANT_LAMPS.RIGHT_X, PENDANT_LAMPS.BULB_CENTER_Y, haloRadius, 0, Math.PI * 2);
   ctx.fill();
 
   // 3. Occasional drifting cloud / light wisp outside window (8s–20s pause)
@@ -1947,6 +1927,17 @@ function drawShelfOatsideCarton(
   ctx.restore();
 }
 
+/** Shared coordinates for the two hanging pendant lamps so the lamp bodies and breathing halos stay aligned. */
+const PENDANT_LAMPS = {
+  LEFT_X: 246,
+  RIGHT_X: 474,
+  ANCHOR_Y: 86,
+  CORD_LEN: 46,
+  DOME_HEIGHT: 19,
+  BULB_OFFSET_Y: 6,
+  BULB_CENTER_Y: 86 + 46 + 19 + 6,
+} as const;
+
 /** Extra amber halo the pendant lamps add once the sun goes down (scaled by the scene's lamp warmth). */
 const PENDANT_WARM_GLOW = {
   RADIUS_SCALE: 1.2,
@@ -2414,7 +2405,8 @@ export function drawBarCounter(
       equip.frogCupidHit,
       theme.slots.characterHat,
       theme.slots.characterNeck,
-      equip.areMascotShadesOn
+      equip.areMascotShadesOn,
+      equip.ownerTier
     );
   }
 
@@ -2430,7 +2422,8 @@ export function drawBarCounter(
     equip.catCupidHitT,
     theme.slots.characterHat,
     theme.slots.characterNeck,
-    equip.areMascotShadesOn
+    equip.areMascotShadesOn,
+    equip.ownerTier
   );
 
   // 4. Cozy pastel floor welcome mat beneath waiting customer lanes
@@ -3212,6 +3205,14 @@ const MANEKI_NEKO_SHADES = {
   SCALE: 0.42,
 } as const;
 
+const MANEKI_ROYAL_CROWN_SPECS = {
+  OFFSET_Y: -43.5,
+  DIMS: {
+    HONORARY: { width: 15, height: 8.5 },
+    OWNER: { width: 17.5, height: 10 },
+  },
+} as const;
+
 function drawManekiNeko(
   ctx: CanvasRenderingContext2D,
   cx: number,
@@ -3224,7 +3225,8 @@ function drawManekiNeko(
   cupidHitT: number,
   hatVariant: ThemeCharacterHatVariant = 'none',
   neckVariant: ThemeCharacterNeckVariant = 'none',
-  hasShades = false
+  hasShades = false,
+  ownerTier: RoyalOwnerSkinTier = 'NONE'
 ): void {
   const isExcited = excitedProgress > 0.01;
   const isDancing = danceStyle !== null;
@@ -3458,16 +3460,29 @@ function drawManekiNeko(
   ctx.lineTo(16.5, -28.5);
   ctx.stroke();
 
-  drawThemeCharacterHat(
-    ctx,
-    hatVariant,
-    'maneki',
-    0,
-    0,
-    isDancing ? danceBeatPhase * 0.5 : elapsedSec * (isExcited ? 10 : 3.2),
-    null,
-    isDancing ? Math.sin(danceBeatPhase * 0.5) * 0.06 : 0
-  );
+  const manekiSway = isDancing ? danceBeatPhase * 0.5 : elapsedSec * (isExcited ? 10 : 3.2);
+  const manekiTilt = isDancing ? Math.sin(danceBeatPhase * 0.5) * 0.06 : 0;
+  if (ownerTier !== 'NONE') {
+    const dim = MANEKI_ROYAL_CROWN_SPECS.DIMS[ownerTier];
+    drawRoyalCrownGraphic(ctx, 0, MANEKI_ROYAL_CROWN_SPECS.OFFSET_Y, ownerTier, {
+      width: dim.width,
+      height: dim.height,
+      tiltRad: manekiTilt,
+      sparklePhase: manekiSway,
+      showSparkles: false,
+    });
+  } else {
+    drawThemeCharacterHat(
+      ctx,
+      hatVariant,
+      'maneki',
+      0,
+      0,
+      manekiSway,
+      null,
+      manekiTilt
+    );
+  }
 
   ctx.restore();
 

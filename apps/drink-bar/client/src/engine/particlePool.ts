@@ -16,7 +16,9 @@ export type ParticleKind =
   | 'heart'
   | 'star'
   | 'wave_trail'
-  | 'note';
+  | 'note'
+  /** Ninja mini smoke puff (a chibi "💨" cloud that swells and fades). */
+  | 'smoke';
 export type ParticleTag = 'brew' | 'dance';
 export type CupStationId = 1 | 2;
 
@@ -159,7 +161,7 @@ export class DrinkBarParticlePool {
   }
 
   public spawnDanceParticle(
-    kind: 'heart' | 'sparkle' | 'star' | 'wave_trail' | 'note' | 'confetti',
+    kind: 'heart' | 'sparkle' | 'star' | 'wave_trail' | 'note' | 'confetti' | 'smoke',
     x: number,
     y: number,
     vx: number,
@@ -186,8 +188,10 @@ export class DrinkBarParticlePool {
     p.life = maxLife;
     p.maxLife = maxLife;
     p.color = color;
-    p.rotation = kind === 'wave_trail' ? Math.atan2(vy, vx) : (Math.random() - 0.5) * 0.35;
-    p.vRot = kind === 'wave_trail' ? 0 : (Math.random() - 0.5) * 2.4;
+    // Trails and smoke point along their flight (the smoke's speed dashes trail behind it)
+    const isDirected = kind === 'wave_trail' || kind === 'smoke';
+    p.rotation = isDirected ? Math.atan2(vy, vx) : (Math.random() - 0.5) * 0.35;
+    p.vRot = isDirected ? 0 : (Math.random() - 0.5) * 2.4;
   }
 
   public clearDanceParticles(): void {
@@ -487,6 +491,10 @@ export class DrinkBarParticlePool {
       } else if (p.kind === 'wave_trail') {
         p.vx *= 0.92;
         p.vy *= 0.92;
+      } else if (p.kind === 'smoke') {
+        // Puffs out fast, then drifts and slowly rises
+        p.vx *= 0.88;
+        p.vy = p.vy * 0.88 - 10 * dtSec;
       } else if (p.kind === 'star') {
         p.vx *= 0.95;
         p.vy *= 0.95;
@@ -540,6 +548,8 @@ export class DrinkBarParticlePool {
         drawPastelWaveTrail(ctx, p.x, p.y, p.size, p.rotation, p.color, alpha);
       } else if (p.kind === 'note') {
         drawMusicNoteParticle(ctx, p.x, p.y, p.size, p.rotation, p.color);
+      } else if (p.kind === 'smoke') {
+        drawSmokePuff(ctx, p.x, p.y, p.size * (1.7 - alpha * 0.7), p.rotation, p.color, alpha);
       } else {
         ctx.translate(p.x, p.y);
         ctx.rotate(p.rotation);
@@ -621,6 +631,39 @@ function drawPastelWaveTrail(
   ctx.ellipse(0, 0, size * 1.8, size * 0.55, 0, 0, Math.PI * 2);
   ctx.fillStyle = color;
   ctx.fill();
+}
+
+/** Chibi smoke cloud: three outlined lobes with a soft core, plus two short speed dashes ("💨"). */
+function drawSmokePuff(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  size: number,
+  rotation: number,
+  color: string,
+  alpha: number
+): void {
+  ctx.translate(cx, cy);
+  ctx.rotate(rotation);
+  ctx.globalAlpha = alpha * 0.85;
+  ctx.fillStyle = color;
+  ctx.strokeStyle = 'rgba(59, 40, 32, 0.45)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.arc(-size * 0.55, size * 0.12, size * 0.62, 0, Math.PI * 2);
+  ctx.moveTo(size * 0.25 + size * 0.78, 0);
+  ctx.arc(size * 0.25, 0, size * 0.78, 0, Math.PI * 2);
+  ctx.moveTo(size * 0.95 + size * 0.5, size * 0.2);
+  ctx.arc(size * 0.95, size * 0.2, size * 0.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(-size * 1.35, -size * 0.25);
+  ctx.lineTo(-size * 2.0, -size * 0.25);
+  ctx.moveTo(-size * 1.3, size * 0.45);
+  ctx.lineTo(-size * 1.8, size * 0.45);
+  ctx.lineCap = 'round';
+  ctx.stroke();
 }
 
 function drawMusicNoteParticle(

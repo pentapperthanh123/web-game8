@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import {
+  DANCE_TEST_TEMPO,
   DEFAULT_MISHAP_RATE,
   DIALOGUE_RULES,
   DRINK_BAR_STORAGE_KEYS,
@@ -621,7 +622,8 @@ export interface DrinkBarStore extends DrinkBarLiveState {
   triggerTurboBoost: () => void;
   clearHonoraryOwner: () => void;
   processSocial: (user: ViewerProfile, kind: SocialActionKind) => void;
-  triggerTikTokDance: (tier?: GiftTier, danceStyle?: DanceStyle) => void;
+  /** `tempoScale` (test preview, e.g. 1.3) plays this one dance and its music faster. */
+  triggerTikTokDance: (tier?: GiftTier, danceStyle?: DanceStyle, tempoScale?: number) => void;
   restockRecipe: (recipeId: RecipeId, addMl?: number) => void;
   restockAll: () => void;
   setDefaultCapacity: (capacityMl: number) => void;
@@ -667,6 +669,11 @@ function saveStoredUnlockedUsers(userIds: readonly string[]): void {
   } catch {
     // Ignore localStorage errors
   }
+}
+
+function clampDanceTestTempo(scale: number): number {
+  if (!Number.isFinite(scale)) return 1;
+  return Math.max(DANCE_TEST_TEMPO.MIN_SCALE, Math.min(DANCE_TEST_TEMPO.MAX_SCALE, scale));
 }
 
 function clampMishapRate(ratePercent: number): number {
@@ -907,11 +914,9 @@ function resolveRestoredActiveDrink(drink: ActiveDrink | null, now: number): Act
 function resolveRestoredBartenderMood(
   saved: Partial<DrinkBarLiveState>,
   restoredActive: ActiveDrink | null,
-  hasActiveDance: boolean,
   now: number
 ): BartenderMood {
   const savedMood = saved.bartenderMood ?? 'IDLE';
-  if (hasActiveDance) return 'TIKTOK_DANCE';
   if (savedMood === 'TIKTOK_DANCE') return restoredActive ? 'BREWING' : 'IDLE';
   if (savedMood === 'CHEERING' && (saved.waveUntil ?? 0) <= now) {
     return restoredActive ? 'BREWING' : 'IDLE';
@@ -944,12 +949,16 @@ function loadPersistedLiveState(fallback: DrinkBarLiveState): DrinkBarLiveState 
         ...(fallback.unlockedToppingUserIds ?? []),
       ])
     ).slice(-GAMEPLAY_LIMITS.UNLOCKED_USERS_MAX_TRACKED);
-    const hasActiveDance = typeof saved.danceUntil === 'number' && saved.danceUntil > now;
+    // A dance cut off by the reload is not resumed (its music, style and start time are not restored); the wave and
+    // thank-you speech that run until the dance's end go with it
+    const savedDanceUntil = typeof saved.danceUntil === 'number' ? saved.danceUntil : 0;
+    const wasDancing = savedDanceUntil > now;
     const hasActiveSpeech =
-      Boolean(saved.bartenderSpeech) && (saved.bartenderSpeech?.expiresAt ?? 0) > now;
+      Boolean(saved.bartenderSpeech) &&
+      (saved.bartenderSpeech?.expiresAt ?? 0) > now &&
+      !(wasDancing && saved.bartenderSpeech?.expiresAt === savedDanceUntil);
     const existingPendingDances = Array.isArray(saved.pendingDances) ? saved.pendingDances : [];
     const interruptedDanceStyle =
-      !hasActiveDance &&
       typeof saved.pendingDanceSpeechUntil === 'number' &&
       saved.pendingDanceSpeechUntil > now
         ? saved.danceStyle
@@ -990,9 +999,10 @@ function loadPersistedLiveState(fallback: DrinkBarLiveState): DrinkBarLiveState 
       inventory: reconcileInventorySlots(saved.inventory, mergedConfig.defaultCapacityMl),
       todayDoneCount: typeof saved.todayDoneCount === 'number' ? saved.todayDoneCount : 0,
       sessionVipCount: typeof saved.sessionVipCount === 'number' ? saved.sessionVipCount : 0,
-      bartenderMood: resolveRestoredBartenderMood(saved, restoredActive, hasActiveDance, now),
+      bartenderMood: resolveRestoredBartenderMood(saved, restoredActive, now),
       bartenderSpeech: hasActiveSpeech ? saved.bartenderSpeech : null,
-      danceUntil: hasActiveDance ? saved.danceUntil : 0,
+      danceUntil: 0,
+      waveUntil: wasDancing && saved.waveUntil === savedDanceUntil ? 0 : (saved.waveUntil ?? fallback.waveUntil),
       pendingDanceSpeechUntil: 0,
       pendingDances: recoveredPendingList,
       vipLeaderboard: Array.isArray(saved.vipLeaderboard) ? saved.vipLeaderboard : [],
@@ -1901,13 +1911,16 @@ export const useDrinkBarStore = create<DrinkBarStore>((set, get) => {
       runSideEffects(state, effects);
     },
 
-    triggerTikTokDance: (tier = 'MEDIUM', danceStyle) => {
+    triggerTikTokDance: (tier = 'MEDIUM', danceStyle, tempoScale = 1) => {
       const now = Date.now();
+      const safeTempoScale = clampDanceTestTempo(tempoScale);
+      if (danceStyle) drinkBarAudio.setNextDanceTestTempo(danceStyle, safeTempoScale);
       const { state, effects } = triggerManualTikTokDance(
         get().getSnapshot(),
         tier,
         now,
-        danceStyle
+        danceStyle,
+        danceStyle ? safeTempoScale : 1
       );
       commitLiveState(state, effects);
       runSideEffects(state, effects, () => get().activatePendingDance());

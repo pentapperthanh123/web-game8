@@ -1,3 +1,5 @@
+import { DRINK_BAR_PALETTE } from '@shared/config';
+import type { HonoraryOwnerTier } from '@shared/types';
 import type {
   ThemeAmbientParticleVariant,
   ThemeCharacterHatVariant,
@@ -388,4 +390,227 @@ export function stepThemeAmbientParticles(
     activeParticleVariant = variant;
   }
   AMBIENT_PARTICLE_HANDLERS[variant]?.stepAndDraw(ctx, dtSec, elapsedSec);
+}
+
+// -----------------------------------------------------------------------------
+// 4. Shared "Hoàng Gia Pastel" Royal Owner Crown & Palette Spec
+// -----------------------------------------------------------------------------
+
+export type RoyalOwnerSkinTier = 'NONE' | HonoraryOwnerTier;
+
+export interface RoyalOwnerPaletteSpec {
+  capeFill: string;
+  capeShade: string;
+  capeTrim: string;
+  capeGold: string;
+  apronFill: string;
+  apronLace: string;
+  apronTrim: string;
+  apronBow: string;
+  beretFill: string;
+  beretHighlight: string;
+  beretBand: string;
+  crownFill: string;
+  crownHighlight: string;
+  crownGem: string;
+  crownSideGem: string;
+  crownPoints: 3 | 5;
+  crownWidth: number;
+  crownHeight: number;
+  hasSparkles: boolean;
+}
+
+export const ROYAL_OWNER_PALETTES: Record<HonoraryOwnerTier, RoyalOwnerPaletteSpec> = {
+  HONORARY: {
+    capeFill: '#E87A96',
+    capeShade: '#C95A78',
+    capeTrim: '#FFF6E8',
+    capeGold: '#F4C857',
+    apronFill: '#FFF8EC',
+    apronLace: '#FFE7B3',
+    apronTrim: '#E6B03C',
+    apronBow: '#E85D75',
+    beretFill: '#E87A96',
+    beretHighlight: 'rgba(255, 232, 240, 0.42)',
+    beretBand: '#F8D57E',
+    crownFill: '#FFD64F',
+    crownHighlight: '#FFF3B0',
+    crownGem: '#FF6B9E',
+    crownSideGem: '#7FD8FF',
+    crownPoints: 3,
+    crownWidth: 30,
+    crownHeight: 15,
+    hasSparkles: false,
+  },
+  OWNER: {
+    capeFill: '#B83354',
+    capeShade: '#8F223E',
+    capeTrim: '#FFF9F0',
+    capeGold: '#FFD24A',
+    apronFill: '#FFF6E3',
+    apronLace: '#FFD97D',
+    apronTrim: '#D99B26',
+    apronBow: '#C93B5B',
+    beretFill: '#B83354',
+    beretHighlight: 'rgba(255, 200, 214, 0.36)',
+    beretBand: '#FFD24A',
+    crownFill: '#FFD24A',
+    crownHighlight: '#FFF6BD',
+    crownGem: '#FF3E6C',
+    crownSideGem: '#8EE3FF',
+    crownPoints: 5,
+    crownWidth: 34,
+    crownHeight: 18,
+    hasSparkles: true,
+  },
+};
+
+const CROWN_TIMING = {
+  GLINT_RAD_PER_SEC: 4.5,
+  OUTLINE_MIN: 1.8,
+  OUTLINE_RATIO: 0.08,
+} as const;
+
+export interface RoyalCrownOptions {
+  width?: number;
+  height?: number;
+  tiltRad?: number;
+  sparklePhase?: number;
+  showSparkles?: boolean;
+}
+
+/**
+ * Traces and paints a 3-point (`HONORARY`) or 5-point (`OWNER`) chibi royal gold crown
+ * centered horizontally at `baseX` with its bottom rim resting at `baseY`.
+ */
+export function drawRoyalCrownGraphic(
+  ctx: CanvasRenderingContext2D,
+  baseX: number,
+  baseY: number,
+  tier: HonoraryOwnerTier,
+  options: RoyalCrownOptions = {}
+): void {
+  const spec = ROYAL_OWNER_PALETTES[tier];
+  const width = options.width ?? spec.crownWidth;
+  const height = options.height ?? spec.crownHeight;
+  const halfW = width * 0.5;
+  const outlineW = Math.max(CROWN_TIMING.OUTLINE_MIN, width * CROWN_TIMING.OUTLINE_RATIO);
+  const points = spec.crownPoints;
+  const showSparkles = options.showSparkles ?? spec.hasSparkles;
+
+  ctx.save();
+  ctx.translate(baseX, baseY);
+  if (options.tiltRad) ctx.rotate(options.tiltRad);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+
+  // Crown silhouette path (3 points for HONORARY, 5 points for OWNER)
+  ctx.beginPath();
+  ctx.moveTo(-halfW, 0);
+  if (points === 5) {
+    ctx.lineTo(-halfW * 1.06, -height * 0.74);
+    ctx.lineTo(-halfW * 0.62, -height * 0.42);
+    ctx.lineTo(-halfW * 0.36, -height * 0.92);
+    ctx.lineTo(-halfW * 0.14, -height * 0.48);
+    ctx.lineTo(0, -height * 1.08);
+    ctx.lineTo(halfW * 0.14, -height * 0.48);
+    ctx.lineTo(halfW * 0.36, -height * 0.92);
+    ctx.lineTo(halfW * 0.62, -height * 0.42);
+    ctx.lineTo(halfW * 1.06, -height * 0.74);
+  } else {
+    ctx.lineTo(-halfW * 0.98, -height * 0.8);
+    ctx.lineTo(-halfW * 0.46, -height * 0.38);
+    ctx.lineTo(0, -height * 1.02);
+    ctx.lineTo(halfW * 0.46, -height * 0.38);
+    ctx.lineTo(halfW * 0.98, -height * 0.8);
+  }
+  ctx.lineTo(halfW, 0);
+  ctx.quadraticCurveTo(0, height * 0.18, -halfW, 0);
+  ctx.closePath();
+
+  ctx.fillStyle = spec.crownFill;
+  ctx.fill();
+  ctx.lineWidth = outlineW;
+  ctx.strokeStyle = DRINK_BAR_PALETTE.OUTLINE;
+  ctx.stroke();
+
+  // Inner warm gold rim band near the base
+  ctx.beginPath();
+  ctx.moveTo(-halfW * 0.84, -height * 0.14);
+  ctx.quadraticCurveTo(0, -height * 0.02, halfW * 0.84, -height * 0.14);
+  ctx.lineWidth = Math.max(1.4, height * 0.14);
+  ctx.strokeStyle = spec.crownHighlight;
+  ctx.stroke();
+
+  // Pearl-gold tips along crown peaks
+  const tipRadius = Math.max(1.3, width * 0.068);
+  const tipCoords: ReadonlyArray<readonly [number, number]> =
+    points === 5
+      ? [
+          [-halfW * 1.06, -height * 0.74],
+          [-halfW * 0.36, -height * 0.92],
+          [0, -height * 1.08],
+          [halfW * 0.36, -height * 0.92],
+          [halfW * 1.06, -height * 0.74],
+        ]
+      : [
+          [-halfW * 0.98, -height * 0.8],
+          [0, -height * 1.02],
+          [halfW * 0.98, -height * 0.8],
+        ];
+  ctx.fillStyle = spec.crownHighlight;
+  ctx.strokeStyle = DRINK_BAR_PALETTE.OUTLINE;
+  ctx.lineWidth = Math.max(1.2, outlineW * 0.72);
+  for (let i = 0; i < tipCoords.length; i += 1) {
+    const [tx, ty] = tipCoords[i];
+    ctx.beginPath();
+    ctx.arc(tx, ty, tipRadius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // Side pearl/aqua gems + faceted ruby/rose center jewel
+  const gemR = Math.max(1.8, height * 0.19);
+  ctx.fillStyle = spec.crownSideGem;
+  for (const side of [-1, 1] as const) {
+    ctx.beginPath();
+    ctx.arc(side * halfW * 0.54, -height * 0.24, gemR * 0.72, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.arc(0, -height * 0.34, gemR, 0, Math.PI * 2);
+  ctx.fillStyle = spec.crownGem;
+  ctx.fill();
+  ctx.stroke();
+
+  // Optional 4-point mini star sparkles beside crown for top tier ('OWNER')
+  if (showSparkles) {
+    const phase = options.sparklePhase ?? 0;
+    const sparkleAlpha = 0.55 + 0.45 * Math.sin(phase * CROWN_TIMING.GLINT_RAD_PER_SEC);
+    const sparkleR = Math.max(2.6, height * 0.24);
+    ctx.save();
+    ctx.globalAlpha *= sparkleAlpha;
+    ctx.fillStyle = spec.crownHighlight;
+    for (const [sx, sy, mult] of [
+      [-halfW * 1.28, -height * 0.95, 1],
+      [halfW * 1.24, -height * 0.78, 0.78],
+    ] as const) {
+      const r = sparkleR * mult;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy - r);
+      ctx.lineTo(sx + r * 0.32, sy - r * 0.32);
+      ctx.lineTo(sx + r, sy);
+      ctx.lineTo(sx + r * 0.32, sy + r * 0.32);
+      ctx.lineTo(sx, sy + r);
+      ctx.lineTo(sx - r * 0.32, sy + r * 0.32);
+      ctx.lineTo(sx - r, sy);
+      ctx.lineTo(sx - r * 0.32, sy - r * 0.32);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  ctx.restore();
 }

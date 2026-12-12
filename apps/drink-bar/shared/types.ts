@@ -764,6 +764,8 @@ export interface DrinkBarAdminActionPayload {
   toppingId?: ToppingId;
   danceTier?: GiftTier;
   danceStyle?: DanceStyle;
+  /** Test preview speed of a TRIGGER_TIKTOK_DANCE (1 = normal, 1.3 = 30% faster music and moves). */
+  danceTempoScale?: number;
   baristaExpression?: BaristaExpression;
   mishapRatePercent?: number;
   mishapKind?: MishapKind | 'random';

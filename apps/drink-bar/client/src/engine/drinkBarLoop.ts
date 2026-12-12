@@ -1,6 +1,13 @@
 import { getMessages } from '@shared/i18n';
+import type { RoyalOwnerSkinTier } from './themeDecorRegistry';
 import { startBackgroundTicker, type BackgroundTickerHandle } from '@shared/backgroundTicker';
-import { FROG_MASCOT, GAMEPLAY_LIMITS, STAGE_METRICS } from '@shared/config';
+import {
+  FROG_MASCOT,
+  GAMEPLAY_LIMITS,
+  LANG_LA_DANCE,
+  resolveHonoraryOwnerTier,
+  STAGE_METRICS,
+} from '@shared/config';
 import { DEFAULT_DRINK_BAR_THEME_ID, getDrinkBarTheme } from '@shared/themes';
 import { sharedTtsPlayer } from '@shared/ttsPlayer';
 import { sharedSoundEngine } from '@shared/soundEngine';
@@ -22,6 +29,7 @@ import type {
   ActiveDrink,
   DanceStyle,
   DrinkBarLiveState,
+  HonoraryOwner,
   IdleBaristaPhase,
   RecipePipelineType,
   SfxKind,
@@ -100,6 +108,7 @@ import {
   resetDanceJointTransition,
   resolveShakerMachineFillRatio,
   resolveTargetBaristaX,
+  setBaristaOwnerOutfit,
   setBaristaPartyOutfit,
   setBaristaTheme,
   setDanceShoutTexts,
@@ -125,7 +134,6 @@ import {
   drawGiftArrivalFlash,
   drawGiftSpectacleBackdrop,
   drawGiftSpectacleConfetti,
-  drawGiftSpectacleFrame,
   isPartySpectacleActive,
   resolveGiftShakeOffset,
 } from './drawGiftSpectacle';
@@ -135,6 +143,14 @@ import { drawGiftIconRain } from './giftIconRain';
 const SOFT_LIKE_DANCE_STYLE = 'heart_sway' as const;
 /** Cupid routine key = dance start (ms) * stride + routine index: a number, so no per-frame strings. */
 const CUPID_ROUTINE_KEY_STRIDE = 64;
+
+function resolveActiveOwnerTier(
+  owner: HonoraryOwner | null | undefined,
+  nowEpoch: number
+): RoyalOwnerSkinTier {
+  if (!owner || nowEpoch >= owner.until) return 'NONE';
+  return owner.tier ?? resolveHonoraryOwnerTier(owner.coins ?? 0);
+}
 
 const PIPELINE_STEP2_PREP_SFX_MAP: Record<RecipePipelineType, SfxKind> = {
   matcha: 'chasen',
@@ -309,6 +325,11 @@ export class DrinkBarCanvasLoop {
   private prevDanceStartedAt = 0;
   private prevDanceBeatIndex = -1;
   private danceFrameCounter = 0;
+  /** Ảo thuật Ninja hand positions of the previous frame (trail speed); NaN = no previous frame yet. */
+  private ninjaPrevLeftX = Number.NaN;
+  private ninjaPrevLeftY = 0;
+  private ninjaPrevRightX = Number.NaN;
+  private ninjaPrevRightY = 0;
   /** Beat- and pose-synced dance SFX director (handles all active & parked dances, zero allocations). */
   private readonly danceSfxDirector = new DanceSfxDirector();
   /** Bound SFX dispatcher passed to `danceSfxDirector.step` without allocating a closure per frame. */
@@ -398,6 +419,7 @@ export class DrinkBarCanvasLoop {
     themeId: DEFAULT_DRINK_BAR_THEME_ID,
     activeMenuCategory: DRINK_CATEGORIES[0].id,
     activeBulletinPair: null,
+    ownerTier: 'NONE',
   };
 
   constructor(canvas: HTMLCanvasElement, backdropCanvas: HTMLCanvasElement | null = null) {
@@ -516,6 +538,8 @@ export class DrinkBarCanvasLoop {
         resetDanceJointTransition();
         this.danceSfxDirector.reset();
         this.prevDanceBeatIndex = -1;
+        this.ninjaPrevLeftX = Number.NaN;
+        this.ninjaPrevRightX = Number.NaN;
       }
       this.prevDanceStyle = state.danceStyle;
       this.prevDanceStartedAt = state.danceStartedAt;
@@ -530,6 +554,8 @@ export class DrinkBarCanvasLoop {
       this.prevDanceStyle = null;
       this.prevDanceStartedAt = 0;
       this.prevDanceBeatIndex = -1;
+      this.ninjaPrevLeftX = Number.NaN;
+      this.ninjaPrevRightX = Number.NaN;
     }
     this.wasDancing = isDancing;
 
@@ -722,6 +748,7 @@ export class DrinkBarCanvasLoop {
     this.baristaWalkVelocity = dtSec > 0 ? (this.baristaPosX - prevBaristaX) / dtSec : 0;
 
     // Update reusable equipment state snapshot in-place (zero per-frame allocations)
+    this.equipmentState.ownerTier = resolveActiveOwnerTier(state.honoraryOwner, nowEpoch);
     this.equipmentState.hasQueuedGuests =
       Boolean(state.activeSlots[0]) ||
       state.vipQueue.length + state.normalQueue.length + state.departingGuests.length > 0;
@@ -1012,6 +1039,7 @@ export class DrinkBarCanvasLoop {
     // Layer 1b: big-gift show light & gift arrival micro-flash behind the barista
     drawGiftSpectacleBackdrop(ctx, state.giftSpectacle, nowEpoch, this.elapsedSec);
     drawGiftArrivalFlash(ctx, state.lastGiftEvent, nowEpoch);
+    setBaristaOwnerOutfit(this.equipmentState.ownerTier);
     setBaristaPartyOutfit(isPartySpectacleActive(state.giftSpectacle, nowEpoch));
     setBaristaTheme(this.equipmentState.themeId);
 
@@ -1103,7 +1131,6 @@ export class DrinkBarCanvasLoop {
     // Layer 7: big-gift party confetti & real gift icon rain in front of everything
     drawGiftSpectacleConfetti(ctx, state.giftSpectacle, nowEpoch, this.elapsedSec);
     drawGiftIconRain(ctx, state.lastGiftEvent, nowEpoch);
-    drawGiftSpectacleFrame(ctx, state.giftSpectacle, nowEpoch, this.elapsedSec);
   }
 
   private emitStationAmbientParticles(
@@ -1293,7 +1320,8 @@ export class DrinkBarCanvasLoop {
     }
 
     if (dance.style === 'lang_la') {
-      // Làng Lá draws its own leaves / smoke / shuriken in drawBartender
+      // Leaves / chakra rings / poof are drawn in drawBartender; pooled trails and mini smoke come from here
+      this.emitNinjaVfx(dance, isNewBeat);
       return;
     }
     if (dance.style === 'hay_hay') {
@@ -1371,6 +1399,59 @@ export class DrinkBarCanvasLoop {
         '#F7C95B'
       );
     }
+  }
+
+  /**
+   * Ảo thuật Ninja: faint wind / chakra streaks behind a hand that snaps fast (every other frame) and a mini
+   * smoke puff from both hands on beats that open with a big pose change (`ninjaSmokeCue`). All pooled.
+   */
+  private emitNinjaVfx(dance: DanceMotion, isNewBeat: boolean): void {
+    const L = LANG_LA_DANCE;
+    if (dance.ninjaSnap > 0 && this.danceFrameCounter % 2 === 0) {
+      this.emitNinjaTrail(dance.leftHandX, dance.leftHandY, this.ninjaPrevLeftX, this.ninjaPrevLeftY, 0);
+      this.emitNinjaTrail(dance.rightHandX, dance.rightHandY, this.ninjaPrevRightX, this.ninjaPrevRightY, 1);
+    }
+    this.ninjaPrevLeftX = dance.leftHandX;
+    this.ninjaPrevLeftY = dance.leftHandY;
+    this.ninjaPrevRightX = dance.rightHandX;
+    this.ninjaPrevRightY = dance.rightHandY;
+
+    if (!isNewBeat || !dance.ninjaSmokeCue) return;
+    for (let i = 0; i < L.SMOKE_PUFFS_PER_HAND * 2; i += 1) {
+      const isLeft = i % 2 === 0;
+      // Out and mostly up, away from the body
+      const lift = 0.35 + (Math.random() - 0.5) * 1.1;
+      const speed = L.SMOKE_SPEED_PX * (0.7 + Math.random() * 0.6);
+      drinkParticles.spawnDanceParticle(
+        'smoke',
+        isLeft ? dance.leftHandX : dance.rightHandX,
+        isLeft ? dance.leftHandY : dance.rightHandY,
+        (isLeft ? -1 : 1) * Math.cos(lift) * speed,
+        -Math.sin(lift) * speed,
+        L.SMOKE_SIZE_PX * (0.8 + Math.random() * 0.4),
+        L.SMOKE_LIFE_SEC,
+        '#F4F1EC'
+      );
+    }
+  }
+
+  /** One streak behind a hand, pointing back along its motion, only when it moves fast enough. */
+  private emitNinjaTrail(x: number, y: number, prevX: number, prevY: number, colorOffset: number): void {
+    const L = LANG_LA_DANCE;
+    if (Number.isNaN(prevX)) return;
+    const dx = x - prevX;
+    const dy = y - prevY;
+    if (Math.hypot(dx, dy) < L.TRAIL_MIN_SPEED_PX) return;
+    drinkParticles.spawnDanceParticle(
+      'wave_trail',
+      x - dx * 0.5,
+      y - dy * 0.5,
+      dx * 0.6,
+      dy * 0.6,
+      L.TRAIL_SIZE_PX,
+      L.TRAIL_LIFE_SEC,
+      L.TRAIL_COLORS[((this.danceFrameCounter >> 1) + colorOffset) % L.TRAIL_COLORS.length]
+    );
   }
 
   private emitUniversalBeatNotesAndFinale(dance: DanceMotion, cx: number): void {

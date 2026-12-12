@@ -487,7 +487,7 @@ export class DrinkBarCoreReceiver {
         store.clearHonoraryOwner();
         break;
       case 'TRIGGER_TIKTOK_DANCE':
-        store.triggerTikTokDance(payload.danceTier, payload.danceStyle);
+        store.triggerTikTokDance(payload.danceTier, payload.danceStyle, payload.danceTempoScale);
         break;
       case 'SET_BREW_PROGRESS':
         if (typeof payload.progress === 'number') {

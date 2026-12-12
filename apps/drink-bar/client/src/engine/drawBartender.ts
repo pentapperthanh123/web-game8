@@ -1,4 +1,4 @@
-import { LANG_LA_DANCE } from '@shared/config';
+import { DANCE_LEG_RIG, LANG_LA_DANCE } from '@shared/config';
 import { resolveCachedAvatarImage } from './avatarImageCache';
 import { drinkParticles } from './particlePool';
 import { DANCE_CATALOG, DANCE_CUES, getDanceRoutineMs } from '@shared/danceCatalog';
@@ -148,6 +148,7 @@ import {
   DANCE_KEY_POSES,
   DANCE_MOVE_TUNING,
   mirrorKeyPose,
+  type BeatDanceFrame,
   type DanceFace,
   type DanceKeyPose,
   type DanceMotion,
@@ -161,6 +162,15 @@ import {
   type LangLaFrameOutput,
   type SignatureMoveMutableState,
 } from './danceProfiles';
+import { createAptFrame, evaluateAptChoreography } from './danceApt';
+import { createCowboyFrame, evaluateCowboyChoreography } from './danceCowboy';
+import {
+  copyDanceLegFrame,
+  createDanceLegFrame,
+  mirrorDanceLegFrame,
+  resetDanceLegFrame,
+  smoothDanceLegFrame,
+} from './danceLegRig';
 import {
   drawChibiHand,
   drawDanceHand,
@@ -180,7 +190,13 @@ import {
 } from './drawDanceEffects';
 import { drawTalkingMouth } from './talkingMouth';
 import { drawLangLaLeafStorm } from './drawLangLaLeaves';
-import { drawThemeCharacterHat } from './themeDecorRegistry';
+import {
+  drawRoyalCrownGraphic,
+  drawThemeCharacterHat,
+  ROYAL_OWNER_PALETTES,
+  type RoyalOwnerPaletteSpec,
+  type RoyalOwnerSkinTier,
+} from './themeDecorRegistry';
 import { DEFAULT_DRINK_BAR_THEME_ID, getDrinkBarTheme, type DrinkBarThemeId } from '@shared/themes';
 
 export type { DanceMotion } from './danceChoreography';
@@ -205,8 +221,13 @@ const PARTY_OUTFIT = {
   CROWN_HALF_WIDTH: 15,
 } as const;
 
-const baristaOutfit: { isParty: boolean; themeId: DrinkBarThemeId } = {
+const baristaOutfit: {
+  isParty: boolean;
+  ownerTier: RoyalOwnerSkinTier;
+  themeId: DrinkBarThemeId;
+} = {
   isParty: false,
+  ownerTier: 'NONE',
   themeId: DEFAULT_DRINK_BAR_THEME_ID,
 };
 
@@ -214,8 +235,308 @@ export function setBaristaPartyOutfit(isParty: boolean): void {
   baristaOutfit.isParty = isParty;
 }
 
+export function setBaristaOwnerOutfit(ownerTier: RoyalOwnerSkinTier): void {
+  baristaOutfit.ownerTier = ownerTier;
+}
+
 export function setBaristaTheme(themeId: DrinkBarThemeId): void {
   baristaOutfit.themeId = themeId;
+}
+
+function getRoyalOwnerPalette(): RoyalOwnerPaletteSpec | null {
+  if (baristaOutfit.ownerTier === 'NONE') return null;
+  return ROYAL_OWNER_PALETTES[baristaOutfit.ownerTier];
+}
+
+interface ResolvedApronColors {
+  apronFill: string;
+  apronTrim: string;
+  apronBow: string;
+  hasFurTrim: boolean;
+  royalPalette: RoyalOwnerPaletteSpec | null;
+}
+
+function resolveBaristaApronColors(): ResolvedApronColors {
+  const royalPalette = getRoyalOwnerPalette();
+  if (royalPalette) {
+    return {
+      apronFill: royalPalette.apronFill,
+      apronTrim: royalPalette.apronTrim,
+      apronBow: royalPalette.apronBow,
+      hasFurTrim: false,
+      royalPalette,
+    };
+  }
+  if (baristaOutfit.isParty) {
+    return {
+      apronFill: PARTY_OUTFIT.APRON,
+      apronTrim: PARTY_OUTFIT.APRON_TRIM,
+      apronBow: PARTY_OUTFIT.APRON,
+      hasFurTrim: false,
+      royalPalette: null,
+    };
+  }
+  const themePalette = getBaristaTheme().palette;
+  return {
+    apronFill: themePalette.apronFill,
+    apronTrim: themePalette.apronTrim,
+    apronBow: themePalette.apronBow,
+    hasFurTrim: themePalette.apronHasFurTrim,
+    royalPalette: null,
+  };
+}
+
+const ROYAL_HEADWEAR = {
+  BERET_TILT_RAD: -0.06,
+  BERET_CY: -33,
+  BERET_RX: 40,
+  BERET_RY: 18,
+  CROWN_BASE_Y: -46,
+  FRONT_CAPE_TOP_Y: 4,
+  FRONT_CAPE_BOTTOM_Y: 62,
+  BACK_CAPE_TOP_Y: -40,
+  BACK_CAPE_BOTTOM_Y: 22,
+} as const;
+
+/** Front shoulder cape draped cleanly behind the shirt torso and arms. */
+function drawRoyalFrontShoulderCape(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  torsoY: number,
+  palette: RoyalOwnerPaletteSpec
+): void {
+  const topY = torsoY + ROYAL_HEADWEAR.FRONT_CAPE_TOP_Y;
+  const botY = torsoY + ROYAL_HEADWEAR.FRONT_CAPE_BOTTOM_Y;
+  ctx.save();
+  ctx.lineWidth = OUTLINE_W;
+  ctx.strokeStyle = DRINK_BAR_PALETTE.OUTLINE;
+  ctx.lineJoin = 'round';
+
+  // Flared velvet cloak shoulders peeking beside torso
+  ctx.beginPath();
+  ctx.moveTo(cx - 26, topY - 2);
+  ctx.quadraticCurveTo(cx - 49, torsoY + 12, cx - 50, botY - 8);
+  ctx.quadraticCurveTo(cx - 42, botY + 3, cx - 32, botY - 4);
+  ctx.lineTo(cx + 32, botY - 4);
+  ctx.quadraticCurveTo(cx + 42, botY + 3, cx + 50, botY - 8);
+  ctx.quadraticCurveTo(cx + 49, torsoY + 12, cx + 26, topY - 2);
+  ctx.closePath();
+  ctx.fillStyle = palette.capeFill;
+  ctx.fill();
+  ctx.stroke();
+
+  // Inner plush cream/ermine shoulder mantle collar
+  ctx.beginPath();
+  ctx.moveTo(cx - 24, topY - 4);
+  ctx.quadraticCurveTo(cx - 43, torsoY + 4, cx - 41, torsoY + 20);
+  ctx.quadraticCurveTo(cx - 28, torsoY + 23, cx - 22, torsoY + 14);
+  ctx.lineTo(cx + 22, torsoY + 14);
+  ctx.quadraticCurveTo(cx + 28, torsoY + 23, cx + 41, torsoY + 20);
+  ctx.quadraticCurveTo(cx + 43, torsoY + 4, cx + 24, topY - 4);
+  ctx.closePath();
+  ctx.fillStyle = palette.capeTrim;
+  ctx.fill();
+  ctx.stroke();
+
+  // Subtle gold trim piping along the outer cape shoulder contour
+  ctx.beginPath();
+  ctx.moveTo(cx - 45, torsoY + 24);
+  ctx.quadraticCurveTo(cx - 47, botY - 12, cx - 40, botY - 4);
+  ctx.moveTo(cx + 45, torsoY + 24);
+  ctx.quadraticCurveTo(cx + 47, botY - 12, cx + 40, botY - 4);
+  ctx.lineWidth = 2.2;
+  ctx.strokeStyle = palette.capeGold;
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** Back-view short royal shoulder cape sitting above the swaying waist bow. */
+function drawRoyalBackShoulderCape(
+  ctx: CanvasRenderingContext2D,
+  palette: RoyalOwnerPaletteSpec
+): void {
+  const topY = ROYAL_HEADWEAR.BACK_CAPE_TOP_Y;
+  const botY = ROYAL_HEADWEAR.BACK_CAPE_BOTTOM_Y;
+  ctx.save();
+  ctx.lineWidth = OUTLINE_W;
+  ctx.strokeStyle = DRINK_BAR_PALETTE.OUTLINE;
+  ctx.lineJoin = 'round';
+
+  // Velvet cape drape across the upper back
+  ctx.beginPath();
+  ctx.moveTo(-25, topY + 2);
+  ctx.quadraticCurveTo(-45, topY + 12, -44, botY - 4);
+  ctx.quadraticCurveTo(-22, botY + 5, 0, botY + 2);
+  ctx.quadraticCurveTo(22, botY + 5, 44, botY - 4);
+  ctx.quadraticCurveTo(45, topY + 12, 25, topY + 2);
+  ctx.closePath();
+  ctx.fillStyle = palette.capeFill;
+  ctx.fill();
+  ctx.stroke();
+
+  // Gold filigree border just inside cape hem
+  ctx.beginPath();
+  ctx.moveTo(-39, botY - 6);
+  ctx.quadraticCurveTo(0, botY + 1, 39, botY - 6);
+  ctx.lineWidth = 2.1;
+  ctx.strokeStyle = palette.capeGold;
+  ctx.stroke();
+
+  // Subtle velvet drape pleat shades
+  ctx.beginPath();
+  ctx.moveTo(-16, topY + 18);
+  ctx.lineTo(-22, botY - 8);
+  ctx.moveTo(16, topY + 18);
+  ctx.lineTo(22, botY - 8);
+  ctx.lineWidth = 1.8;
+  ctx.strokeStyle = palette.capeShade;
+  ctx.stroke();
+
+  // Plush scalloped ermine fur collar across shoulders
+  ctx.lineWidth = OUTLINE_W;
+  ctx.strokeStyle = DRINK_BAR_PALETTE.OUTLINE;
+  ctx.beginPath();
+  ctx.moveTo(-26, topY);
+  ctx.quadraticCurveTo(-41, topY + 7, -37, topY + 19);
+  ctx.quadraticCurveTo(-18, topY + 25, 0, topY + 20);
+  ctx.quadraticCurveTo(18, topY + 25, 37, topY + 19);
+  ctx.quadraticCurveTo(41, topY + 7, 26, topY);
+  ctx.quadraticCurveTo(0, topY + 6, -26, topY);
+  ctx.closePath();
+  ctx.fillStyle = palette.capeTrim;
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** Scalloped hem trim clipped flush inside the apron bottom contour. */
+function drawApronScallopedHem(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  torsoY: number,
+  fillStyle: string,
+  strokeStyle: string,
+  lineWidth: number
+): void {
+  ctx.save();
+  roundedRectPath(ctx, cx - 29, torsoY + 25, 58, 74, 13);
+  ctx.clip();
+  const hemY = torsoY + 89;
+  ctx.beginPath();
+  ctx.moveTo(cx - 31, torsoY + 102);
+  ctx.lineTo(cx - 31, hemY + 1);
+  ctx.quadraticCurveTo(cx - 21, hemY - 4, cx - 12, hemY + 1);
+  ctx.quadraticCurveTo(cx, hemY - 4, cx + 12, hemY + 1);
+  ctx.quadraticCurveTo(cx + 21, hemY - 4, cx + 31, hemY + 1);
+  ctx.lineTo(cx + 31, torsoY + 102);
+  ctx.closePath();
+  ctx.fillStyle = fillStyle;
+  ctx.fill();
+  ctx.lineWidth = lineWidth;
+  ctx.strokeStyle = strokeStyle;
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** Gold strap buttons + royal crown emblem pin for Hoàng Gia Pastel apron. */
+function drawRoyalApronChestAccents(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  torsoY: number,
+  palette: RoyalOwnerPaletteSpec
+): void {
+  ctx.save();
+  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = DRINK_BAR_PALETTE.OUTLINE;
+  ctx.fillStyle = palette.capeGold;
+  for (const bx of [cx - 17, cx + 17] as const) {
+    ctx.beginPath();
+    ctx.arc(bx, torsoY + 28, 3.0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+  // Mini royal badge pin on upper-left chest
+  ctx.beginPath();
+  ctx.arc(cx - 16.5, torsoY + 39, 5.2, 0, Math.PI * 2);
+  ctx.fillStyle = palette.capeGold;
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx - 16.5, torsoY + 39, 2.3, 0, Math.PI * 2);
+  ctx.fillStyle = palette.crownGem;
+  ctx.fill();
+  ctx.restore();
+}
+
+/** Plush velvet beret + gold headband + jeweled 3/5-point royal crown (front & back). */
+function drawRoyalPastelHeadwear(
+  ctx: CanvasRenderingContext2D,
+  palette: RoyalOwnerPaletteSpec,
+  tier: Exclude<RoyalOwnerSkinTier, 'NONE'>,
+  sparklePhase: number,
+  isBackView: boolean
+): void {
+  const R = ROYAL_HEADWEAR;
+  // Hair dome under headwear so forehead bangs / back head blend smoothly
+  ctx.beginPath();
+  ctx.arc(0, -10, 36.5, Math.PI * 1.04, Math.PI * 1.96, false);
+  ctx.closePath();
+  ctx.fillStyle = '#4B3227';
+  ctx.fill();
+  ctx.lineWidth = OUTLINE_W;
+  ctx.strokeStyle = DRINK_BAR_PALETTE.OUTLINE;
+  ctx.stroke();
+
+  const tilt = isBackView ? -R.BERET_TILT_RAD : R.BERET_TILT_RAD;
+  ctx.save();
+  ctx.rotate(tilt);
+
+  // Soft velvet royal beret crown
+  ctx.beginPath();
+  ctx.ellipse(0, R.BERET_CY, R.BERET_RX, R.BERET_RY, 0, 0, Math.PI * 2);
+  ctx.fillStyle = palette.beretFill;
+  ctx.fill();
+  ctx.lineWidth = OUTLINE_W;
+  ctx.strokeStyle = DRINK_BAR_PALETTE.OUTLINE;
+  ctx.stroke();
+
+  // Gentle pastel puff sheen along top-left
+  ctx.beginPath();
+  ctx.ellipse(-10, R.BERET_CY - 7, 17, 5, -0.15, 0, Math.PI * 2);
+  ctx.fillStyle = palette.beretHighlight;
+  ctx.fill();
+
+  // Golden beret headband rim curving cleanly above forehead / back head
+  ctx.beginPath();
+  ctx.moveTo(-36.5, -18.5);
+  ctx.quadraticCurveTo(0, -25, 36.5, -18.5);
+  ctx.lineTo(35.5, -13);
+  ctx.quadraticCurveTo(0, -19.5, -35.5, -13);
+  ctx.closePath();
+  ctx.fillStyle = palette.beretBand;
+  ctx.fill();
+  ctx.lineWidth = 2.0;
+  ctx.strokeStyle = DRINK_BAR_PALETTE.OUTLINE;
+  ctx.stroke();
+
+  if (isBackView) {
+    // Dainty ruby jewel clasp on the back beret band
+    ctx.beginPath();
+    ctx.arc(0, -18.5, 3.3, 0, Math.PI * 2);
+    ctx.fillStyle = palette.crownGem;
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // Jeweled royal crown perched centered on the beret
+  drawRoyalCrownGraphic(ctx, 0, R.CROWN_BASE_Y, tier, {
+    width: palette.crownWidth,
+    height: palette.crownHeight,
+    tiltRad: -tilt * 0.35,
+    sparklePhase,
+  });
+
+  ctx.restore();
 }
 
 function getBaristaTheme() {
@@ -1030,6 +1351,9 @@ const WIDE_REACH_DANCE_STYLES: ReadonlySet<DanceStyle> = new Set<DanceStyle>([
   'apt',
 ]);
 
+/** Dances evaluated one key per beat, drawn with articulated legs (planted feet, knees, hops and kicks). */
+const BEAT_LEVEL_DANCE_STYLES: ReadonlySet<DanceStyle> = new Set<DanceStyle>(['lang_la', 'cuoi_ngua', 'apt']);
+
 const PARTY_HYPE_CHOREO = {
   BEAT_HZ: 138 / 60,
   CYCLE_BEATS: 8,
@@ -1166,7 +1490,13 @@ const reusableDanceMotion: DanceMotion = {
   ninjaCloneSeal: 0,
   ninjaPoof: 0,
   ninjaPhase3Sec: 0,
+  ninjaSnap: 0,
+  ninjaSmokeCue: false,
+  danceLegs: createDanceLegFrame(),
 };
+
+/** Articulated leg targets of this frame (smoothed into reusableDanceMotion.danceLegs). */
+const reusableDanceLegTarget = createDanceLegFrame();
 
 const reusableTargetMotion = {
   swayX: 0,
@@ -1364,8 +1694,16 @@ const reusableLangLaOut: LangLaFrameOutput = {
   ninjaCloneSeal: 0,
   ninjaPoof: 0,
   ninjaPhase3Sec: 0,
+  ninjaSnap: 0,
+  ninjaSmokeCue: false,
+  legs: createDanceLegFrame(),
   leftHandShape: 'round',
   rightHandShape: 'round',
+  face: 'happy',
+  poseCount: 0,
+  countFrac: 0,
+  leftHandPop: 0,
+  rightHandPop: 0,
   turnScaleX: 1,
   spinProgress: -1,
   bodyLeanRad: 0,
@@ -1379,8 +1717,10 @@ const reusableLangLaOut: LangLaFrameOutput = {
   leftHandY: 0,
   rightHandX: 0,
   rightHandY: 0,
-  elbowOutX: 12,
-  elbowDownY: 14,
+  leftElbowBiasX: -14,
+  leftElbowBiasY: 12,
+  rightElbowBiasX: 14,
+  rightElbowBiasY: 12,
 };
 
 const reusableMoveState: SignatureMoveMutableState = {
@@ -1393,42 +1733,64 @@ const reusableMoveState: SignatureMoveMutableState = {
   hipLean: 0,
   leftHandPop: 0,
   rightHandPop: 0,
-  customLegWave: null,
   customBobPulse: null,
 };
 
-/**
- * "Vũ Điệu Làng Lá": delegates to modular BPM-locked choreography in danceProfiles.ts.
- */
-function populateLangLaTargets(
-  clock: DanceBeatClock,
-  amp: number
-): void {
-  evaluateLangLaChoreography(clock, BARISTA_CENTER_X, BARISTA_TORSO_Y, amp, reusableLangLaOut);
+const reusableCowboyOut: BeatDanceFrame = createCowboyFrame();
+const reusableAptOut: BeatDanceFrame = createAptFrame();
+
+/** Copies a beat-level dance frame (Ảo thuật Ninja, Vũ Điệu Cao Bồi, Tháp Tay Funky) into this frame's motion targets. */
+function applyBeatDanceFrame(frame: BeatDanceFrame): void {
   reusableDanceMotion.showCenterHeart = false;
+  copyDanceLegFrame(frame.legs, reusableDanceLegTarget);
+  reusableDanceMotion.leftHandShape = frame.leftHandShape;
+  reusableDanceMotion.rightHandShape = frame.rightHandShape;
+  reusableDanceMotion.face = frame.face;
+  reusableDanceMotion.poseCount = frame.poseCount;
+  reusableDanceMotion.countFrac = frame.countFrac;
+  reusableDanceMotion.leftHandPop = frame.leftHandPop;
+  reusableDanceMotion.rightHandPop = frame.rightHandPop;
+  reusableDanceMotion.spinProgress = frame.spinProgress;
+  reusableTargetMotion.turnScaleX = frame.turnScaleX;
+  reusableTargetMotion.peekDir = 0;
+  reusableTargetMotion.bodyLeanRad = frame.bodyLeanRad;
+  reusableTargetMotion.swayX = frame.swayX;
+  reusableTargetMotion.bounceY = frame.bounceY;
+  reusableTargetMotion.headTiltRad = frame.headTiltRad;
+  reusableTargetMotion.hipShakeX = frame.hipShakeX;
+  reusableTargetMotion.hipTiltRad = frame.hipTiltRad;
+  reusableTargetMotion.legBeatOffset = frame.legBeatOffset;
+  setHandTargets(frame.leftHandX, frame.leftHandY, frame.rightHandX, frame.rightHandY);
+  reusableTargetMotion.leftElbowBiasX = frame.leftElbowBiasX;
+  reusableTargetMotion.leftElbowBiasY = frame.leftElbowBiasY;
+  reusableTargetMotion.rightElbowBiasX = frame.rightElbowBiasX;
+  reusableTargetMotion.rightElbowBiasY = frame.rightElbowBiasY;
+}
+
+/**
+ * "Ảo thuật Ninja" (style `lang_la`): delegates to the beat-level choreography in danceProfiles.ts.
+ */
+function populateLangLaTargets(clock: DanceBeatClock, amp: number): void {
+  evaluateLangLaChoreography(clock, BARISTA_CENTER_X, BARISTA_TORSO_Y, amp, reusableLangLaOut);
+  applyBeatDanceFrame(reusableLangLaOut);
   reusableDanceMotion.ninjaPhase = reusableLangLaOut.ninjaPhase;
   reusableDanceMotion.ninjaCloneSeal = reusableLangLaOut.ninjaCloneSeal;
   reusableDanceMotion.ninjaPoof = reusableLangLaOut.ninjaPoof;
   reusableDanceMotion.ninjaPhase3Sec = reusableLangLaOut.ninjaPhase3Sec;
-  reusableDanceMotion.leftHandShape = reusableLangLaOut.leftHandShape;
-  reusableDanceMotion.rightHandShape = reusableLangLaOut.rightHandShape;
-  reusableDanceMotion.spinProgress = reusableLangLaOut.spinProgress;
-  reusableTargetMotion.turnScaleX = reusableLangLaOut.turnScaleX;
-  reusableTargetMotion.peekDir = 0;
-  reusableTargetMotion.bodyLeanRad = reusableLangLaOut.bodyLeanRad;
-  reusableTargetMotion.swayX = reusableLangLaOut.swayX;
-  reusableTargetMotion.bounceY = reusableLangLaOut.bounceY;
-  reusableTargetMotion.headTiltRad = reusableLangLaOut.headTiltRad;
-  reusableTargetMotion.hipShakeX = reusableLangLaOut.hipShakeX;
-  reusableTargetMotion.hipTiltRad = reusableLangLaOut.hipTiltRad;
-  reusableTargetMotion.legBeatOffset = reusableLangLaOut.legBeatOffset;
-  setHandTargets(
-    reusableLangLaOut.leftHandX,
-    reusableLangLaOut.leftHandY,
-    reusableLangLaOut.rightHandX,
-    reusableLangLaOut.rightHandY
-  );
-  setElbowBias(reusableLangLaOut.elbowOutX, reusableLangLaOut.elbowDownY);
+  reusableDanceMotion.ninjaSnap = reusableLangLaOut.ninjaSnap;
+  reusableDanceMotion.ninjaSmokeCue = reusableLangLaOut.ninjaSmokeCue;
+}
+
+/** "Vũ Điệu Cao Bồi" (style `cuoi_ngua`): delegates to the beat-level choreography in danceCowboy.ts. */
+function populateCowboyTargets(clock: DanceBeatClock, amp: number): void {
+  evaluateCowboyChoreography(clock, BARISTA_CENTER_X, BARISTA_TORSO_Y, amp, reusableCowboyOut);
+  applyBeatDanceFrame(reusableCowboyOut);
+}
+
+/** "Tháp Tay Funky" (style `apt`): delegates to the beat-level choreography in danceApt.ts. */
+function populateAptTargets(clock: DanceBeatClock, amp: number): void {
+  evaluateAptChoreography(clock, BARISTA_CENTER_X, BARISTA_TORSO_Y, amp, reusableAptOut);
+  applyBeatDanceFrame(reusableAptOut);
 }
 
 /** Rotates the canvas around the hips by the dance's forward lean (shared by the body and arm layers). */
@@ -1446,9 +1808,9 @@ function lerpNum(a: number, b: number, t: number): number {
 }
 
 /**
- * Key-pose dances (Bắn Tim, Hây Hây, Chồng Tay APT, Cưỡi Ngựa, Vũ Đạo Idol + the parked ones): one pose per
+ * Key-pose dances (Bắn Tim, Hây Hây, Vũ Đạo Idol + the parked ones): one pose per
  * count (2 beats) with a smooth glide between them, plus on-beat knee bounce, hip sway, leg kicks, the signature
- * micro-move of each pose (Pikki thumbs, APT fist stack, lasso, wotagei, bow draw...), hand shapes and faces.
+ * micro-move of each pose (Pikki thumbs, fist stack, wotagei, bow draw...), hand shapes and faces.
  */
 function populatePatternDanceTargets(
   style: DanceStyle,
@@ -1491,8 +1853,8 @@ function populatePatternDanceTargets(
   let hipLean = lerpNum(prev.hipLean, cur.hipLean, g);
   const kick = lerpNum(prev.kick, cur.kick, g);
   const crouch = lerpNum(prev.crouch, cur.crouch, g);
-  const isDoubleTime = cur.move === 'run' || cur.move === 'gallop' || cur.move === 'lasso';
-  let stepWave = isDoubleTime ? doubleSin : beatSin;
+  const isDoubleTime = cur.move === 'run';
+  const stepWave = isDoubleTime ? doubleSin : beatSin;
   let bobPulse = isDoubleTime ? Math.abs(doubleSin) : clock.downbeatSnap;
 
   let turnScaleX = cur.back ? -1 : 1;
@@ -1522,7 +1884,6 @@ function populatePatternDanceTargets(
   reusableMoveState.hipLean = hipLean;
   reusableMoveState.leftHandPop = 0;
   reusableMoveState.rightHandPop = 0;
-  reusableMoveState.customLegWave = null;
   reusableMoveState.customBobPulse = null;
 
   const handledSignature = applySignatureMoveMotion(
@@ -1544,7 +1905,6 @@ function populatePatternDanceTargets(
     hipLean = reusableMoveState.hipLean;
     if (reusableMoveState.leftHandPop > 0) motion.leftHandPop = reusableMoveState.leftHandPop;
     if (reusableMoveState.rightHandPop > 0) motion.rightHandPop = reusableMoveState.rightHandPop;
-    if (reusableMoveState.customLegWave !== null) stepWave = reusableMoveState.customLegWave;
     if (reusableMoveState.customBobPulse !== null) bobPulse = reusableMoveState.customBobPulse;
   } else {
     const isLeftHigher = ly < ry;
@@ -1759,6 +2119,7 @@ function mirrorDanceTargets(motion: DanceMotion): void {
   t.legBeatOffset = -t.legBeatOffset;
   t.peekDir = -t.peekDir;
   t.bodyLeanRad = -t.bodyLeanRad;
+  mirrorDanceLegFrame(reusableDanceLegTarget);
   const leftShape = motion.leftHandShape;
   motion.leftHandShape = motion.rightHandShape;
   motion.rightHandShape = leftShape;
@@ -1790,6 +2151,8 @@ export function stepDanceKinematics(
   motion.ninjaCloneSeal = 0;
   motion.ninjaPoof = 0;
   motion.ninjaPhase3Sec = 0;
+  motion.ninjaSnap = 0;
+  motion.ninjaSmokeCue = false;
   const variant = resolveDanceVariant(danceStyle, isDancing ? danceStartedAt : 0);
   motion.isMirrored = variant.isMirrored;
   motion.accentColors = variant.accentColors;
@@ -1812,6 +2175,7 @@ export function stepDanceKinematics(
     motion.legBeatOffset = 0;
     motion.peekDir = 0;
     motion.bodyLeanRad = 0;
+    resetDanceLegFrame(motion.danceLegs);
     return motion;
   }
 
@@ -1863,6 +2227,10 @@ export function stepDanceKinematics(
     reusableTargetMotion.peekDir = 0;
   } else if (danceStyle === 'lang_la') {
     populateLangLaTargets(clock, amp);
+  } else if (danceStyle === 'cuoi_ngua') {
+    populateCowboyTargets(clock, amp);
+  } else if (danceStyle === 'apt') {
+    populateAptTargets(clock, amp);
   } else if (danceStyle === 'party_hype') {
     // 138 BPM EDM/Phonk: crisp beat-locked front pumps + spin turn + back hip/booty shake
     populatePartyHypeTargets(danceLocalSec, beatPhase, halfBeatSin, beatSin, beatCos, amp);
@@ -1874,7 +2242,7 @@ export function stepDanceKinematics(
   // Clamp wrist targets strictly within anatomical shoulder reach & counter boundary
   const isTurnScaled =
     danceStyle === 'party_hype' ||
-    danceStyle === 'lang_la' ||
+    BEAT_LEVEL_DANCE_STYLES.has(danceStyle) ||
     DANCE_KEY_POSES[danceStyle] !== undefined;
   const shoulderSpan = 36 * (isTurnScaled ? reusableTargetMotion.turnScaleX : 1);
   const targetLeftShoulderX = BARISTA_CENTER_X + reusableTargetMotion.swayX - shoulderSpan;
@@ -1927,6 +2295,7 @@ export function stepDanceKinematics(
   motion.legBeatOffset += (t.legBeatOffset - motion.legBeatOffset) * smoothAlpha;
   motion.peekDir += (t.peekDir - motion.peekDir) * smoothAlpha;
   motion.bodyLeanRad += (t.bodyLeanRad - motion.bodyLeanRad) * smoothAlpha * 0.6;
+  if (BEAT_LEVEL_DANCE_STYLES.has(danceStyle)) smoothDanceLegFrame(motion.danceLegs, reusableDanceLegTarget, smoothAlpha);
   motion.isBackFacing = motion.turnScaleX < 0;
   if (motion.heartArchCubic.enabled) writeHeartArchFromHands(motion);
 
@@ -2549,8 +2918,8 @@ function drawBackTurnedPartyHypeBarista(
   ctx.strokeStyle = 'rgba(59, 40, 32, 0.28)';
   ctx.stroke();
 
-  // Crisscross themed apron back straps
-  const backPalette = getBaristaTheme().palette;
+  // Royal shoulder cape + crisscross themed apron back straps
+  const backColors = resolveBaristaApronColors();
   for (let i = 0; i < BACK_APRON_STRAP_SEGMENTS.length; i += 1) {
     const seg = BACK_APRON_STRAP_SEGMENTS[i];
     ctx.beginPath();
@@ -2560,15 +2929,18 @@ function drawBackTurnedPartyHypeBarista(
     ctx.strokeStyle = DRINK_BAR_PALETTE.OUTLINE;
     ctx.stroke();
     ctx.lineWidth = 7.4;
-    ctx.strokeStyle = baristaOutfit.isParty ? PARTY_OUTFIT.APRON_TRIM : backPalette.apronTrim;
+    ctx.strokeStyle = backColors.apronTrim;
     ctx.stroke();
+  }
+  if (backColors.royalPalette) {
+    drawRoyalBackShoulderCape(ctx, backColors.royalPalette);
   }
 
   // Waist apron band
   ctx.lineWidth = OUTLINE_W;
   ctx.strokeStyle = DRINK_BAR_PALETTE.OUTLINE;
   roundedRectPath(ctx, -36, 26, 72, 9.5, 4.5);
-  ctx.fillStyle = baristaOutfit.isParty ? PARTY_OUTFIT.APRON : backPalette.apronFill;
+  ctx.fillStyle = backColors.apronFill;
   ctx.fill();
   ctx.stroke();
 
@@ -2577,7 +2949,7 @@ function drawBackTurnedPartyHypeBarista(
   ctx.translate(dance.hipShakeX * 0.14, 31);
   ctx.rotate(dance.hipTiltRad * 0.55);
 
-  ctx.fillStyle = baristaOutfit.isParty ? PARTY_OUTFIT.APRON_TRIM : backPalette.apronTrim;
+  ctx.fillStyle = backColors.apronTrim;
   ctx.beginPath();
   ctx.moveTo(-4, 2);
   ctx.lineTo(-16, 24);
@@ -2593,7 +2965,7 @@ function drawBackTurnedPartyHypeBarista(
   ctx.fill();
   ctx.stroke();
 
-  ctx.fillStyle = baristaOutfit.isParty ? PARTY_OUTFIT.APRON : backPalette.apronBow;
+  ctx.fillStyle = backColors.apronBow;
   ctx.beginPath();
   ctx.moveTo(0, 0);
   ctx.quadraticCurveTo(-20, -12, -18, 4);
@@ -2678,8 +3050,11 @@ function drawBackTurnedPartyHypeBarista(
   ctx.lineWidth = 2.0;
   ctx.stroke();
 
-  // Replace uniform cap completely with the active theme's character hat when configured
-  if (hasBaristaThemeHat()) {
+  // Replace uniform cap (and theme hat when Royal Owner skin is active)
+  const backRoyalPalette = getRoyalOwnerPalette();
+  if (backRoyalPalette && baristaOutfit.ownerTier !== 'NONE') {
+    drawRoyalPastelHeadwear(ctx, backRoyalPalette, baristaOutfit.ownerTier, dance.beatPhase * 0.5, true);
+  } else if (hasBaristaThemeHat()) {
     drawThemeCharacterHat(
       ctx,
       getBaristaHatVariant(),
@@ -2737,6 +3112,128 @@ function drawBackTurnedPartyHypeBarista(
   }
 
   ctx.restore();
+}
+
+/** Front-facing legs behind the counter: stride when walking, beat hop / kick while dancing. */
+function drawBaristaStandingLegs(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  torsoY: number,
+  dance: DanceMotion | null,
+  walkStride: number
+): void {
+  const isDanceLegHop = Boolean(dance && dance.isDancing);
+  const legHopL = isDanceLegHop ? Math.max(0, dance!.legBeatOffset) : Math.max(0, walkStride) * 4.5;
+  const legHopR = isDanceLegHop ? Math.max(0, -dance!.legBeatOffset) : Math.max(0, -walkStride) * 4.5;
+  const leftLegY = torsoY + 100 - legHopL;
+  const rightLegY = torsoY + 100 - legHopR;
+  const legW = 14;
+  const legH = 54;
+  ctx.strokeStyle = DRINK_BAR_PALETTE.OUTLINE;
+  ctx.lineWidth = OUTLINE_W;
+
+  // Left leg + cozy cream sock cuff
+  roundedRectPath(ctx, cx - 22 - walkStride * 2.5, leftLegY, legW, legH, 6);
+  ctx.fillStyle = BARISTA_SKIN;
+  ctx.fill();
+  ctx.stroke();
+  roundedRectPath(ctx, cx - 22 - walkStride * 2.5, leftLegY + 26, legW, legH - 26, 5);
+  ctx.fillStyle = '#FFF9FA';
+  ctx.fill();
+  ctx.stroke();
+
+  // Right leg + cozy cream sock cuff
+  roundedRectPath(ctx, cx + 8 + walkStride * 2.5, rightLegY, legW, legH, 6);
+  ctx.fillStyle = BARISTA_SKIN;
+  ctx.fill();
+  ctx.stroke();
+  roundedRectPath(ctx, cx + 8 + walkStride * 2.5, rightLegY + 26, legW, legH - 26, 5);
+  ctx.fillStyle = '#FFF9FA';
+  ctx.fill();
+  ctx.stroke();
+}
+
+/**
+ * Articulated dance legs (front view; Ảo thuật Ninja, Vũ Điệu Cao Bồi, Tháp Tay Funky): the hips ride with the body (sway, bounce,
+ * skirt swing) while the feet stand on the floor behind the counter unless lifted, so the knees bow out / knock in,
+ * the legs lean as the weight shifts and a hop or kick lifts them (leg moves: danceProfiles NINJA_LEG_STYLES,
+ * danceCowboy COWBOY_LEG_MOVES, danceApt APT_LEG_MOVES). Drawn before the skirt: the skirt always covers the thighs, even with a knee
+ * raised (crane, trot hop), and the shins show under the hem.
+ */
+function drawArticulatedDanceLegs(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  torsoY: number,
+  dance: DanceMotion
+): void {
+  const R = DANCE_LEG_RIG;
+  const legs = dance.danceLegs;
+  const hipX = cx + dance.hipShakeX * 0.6;
+  const hipY = torsoY + R.HIP_DY;
+  const floorY = BARISTA_TORSO_Y + R.FLOOR_DY;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const footLX = BARISTA_CENTER_X + legs.footLX;
+  const footRX = BARISTA_CENTER_X + legs.footRX;
+  drawArticulatedLeg(ctx, -1, hipX - R.HIP_HALF_SPAN_PX, hipY, footLX, floorY, legs.liftL, legs.kneeOutL, legs.kneeUpL);
+  drawArticulatedLeg(ctx, 1, hipX + R.HIP_HALF_SPAN_PX, hipY, footRX, floorY, legs.liftR, legs.kneeOutR, legs.kneeUpR);
+}
+
+/** Knee bend of a leg standing at rest height (straight down), subtracted so only a crouch adds bend. */
+const LEG_REST_BEND_PX = Math.sqrt(
+  Math.max(0, DANCE_LEG_RIG.SEGMENT_PX ** 2 - ((DANCE_LEG_RIG.FLOOR_DY - DANCE_LEG_RIG.HIP_DY) * 0.5) ** 2)
+);
+
+/**
+ * One leg as hip -> knee -> foot strokes: outlined skin, then the cream sock from just under the knee. `side` is
+ * -1 for the screen-left leg; `kneeOut` pushes the knee away from the body center (- = in). When the hips sink
+ * toward the planted foot the knee bends further its way (two-segment IK), so every knee dip shows in the legs.
+ */
+function drawArticulatedLeg(
+  ctx: CanvasRenderingContext2D,
+  side: number,
+  hipX: number,
+  hipY: number,
+  footX: number,
+  floorY: number,
+  lift: number,
+  kneeOut: number,
+  kneeUp: number
+): void {
+  const R = DANCE_LEG_RIG;
+  const footY = floorY - lift;
+  const halfReach = Math.hypot(footX - hipX, floorY - hipY) * 0.5;
+  const seg = R.SEGMENT_PX;
+  const bend = halfReach < seg ? Math.sqrt(seg * seg - halfReach * halfReach) : 0;
+  const bendDir = Math.max(-1, Math.min(1, kneeOut / R.BEND_DIR_PX));
+  const crouchBend =
+    Math.min(R.MAX_CROUCH_BEND_PX, Math.max(0, bend - LEG_REST_BEND_PX)) * bendDir * R.CROUCH_KNEE_GAIN;
+  const kneeX = (hipX + footX) * 0.5 + side * (kneeOut + crouchBend);
+  const kneeY = (hipY + footY) * 0.5 - kneeUp;
+  const sockX = kneeX + (footX - kneeX) * R.SOCK_START;
+  const sockY = kneeY + (footY - kneeY) * R.SOCK_START;
+  const outlineW = R.WIDTH_PX + OUTLINE_W * 2;
+
+  ctx.beginPath();
+  ctx.moveTo(hipX, hipY);
+  ctx.lineTo(kneeX, kneeY);
+  ctx.lineTo(footX, footY);
+  ctx.strokeStyle = DRINK_BAR_PALETTE.OUTLINE;
+  ctx.lineWidth = outlineW;
+  ctx.stroke();
+  ctx.strokeStyle = BARISTA_SKIN;
+  ctx.lineWidth = R.WIDTH_PX;
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(sockX, sockY);
+  ctx.lineTo(footX, footY);
+  ctx.strokeStyle = DRINK_BAR_PALETTE.OUTLINE;
+  ctx.lineWidth = outlineW;
+  ctx.stroke();
+  ctx.strokeStyle = '#FFF9FA';
+  ctx.lineWidth = R.WIDTH_PX;
+  ctx.stroke();
 }
 
 function drawCentralBaristaTorsoAndHead(
@@ -2797,35 +3294,12 @@ function drawCentralBaristaTorsoAndHead(
   ctx.stroke();
 
   // 1. Cute legs behind the counter (animated stride when walking, beat hop / kick while dancing)
-  const isDanceLegHop = Boolean(dance && dance.isDancing);
-  const legHopL = isDanceLegHop ? Math.max(0, dance!.legBeatOffset) : Math.max(0, walkStride) * 4.5;
-  const legHopR = isDanceLegHop ? Math.max(0, -dance!.legBeatOffset) : Math.max(0, -walkStride) * 4.5;
-  const leftLegY = torsoY + 100 - legHopL;
-  const rightLegY = torsoY + 100 - legHopR;
-  const legW = 14;
-  const legH = 54;
+  // (Ảo thuật Ninja, Vũ Điệu Cao Bồi: articulated legs with planted feet instead)
+  const hasArticulatedLegs = Boolean(dance && dance.isDancing && BEAT_LEVEL_DANCE_STYLES.has(dance.style));
+  if (hasArticulatedLegs) drawArticulatedDanceLegs(ctx, cx, torsoY, dance!);
+  else drawBaristaStandingLegs(ctx, cx, torsoY, dance, walkStride);
   ctx.strokeStyle = DRINK_BAR_PALETTE.OUTLINE;
   ctx.lineWidth = OUTLINE_W;
-
-  // Left leg + cozy cream sock cuff
-  roundedRectPath(ctx, cx - 22 - walkStride * 2.5, leftLegY, legW, legH, 6);
-  ctx.fillStyle = BARISTA_SKIN;
-  ctx.fill();
-  ctx.stroke();
-  roundedRectPath(ctx, cx - 22 - walkStride * 2.5, leftLegY + 26, legW, legH - 26, 5);
-  ctx.fillStyle = '#FFF9FA';
-  ctx.fill();
-  ctx.stroke();
-
-  // Right leg + cozy cream sock cuff
-  roundedRectPath(ctx, cx + 8 + walkStride * 2.5, rightLegY, legW, legH, 6);
-  ctx.fillStyle = BARISTA_SKIN;
-  ctx.fill();
-  ctx.stroke();
-  roundedRectPath(ctx, cx + 8 + walkStride * 2.5, rightLegY + 26, legW, legH - 26, 5);
-  ctx.fillStyle = '#FFF9FA';
-  ctx.fill();
-  ctx.stroke();
 
   // 2. Flared cocoa café skirt framing the waist and legs; while dancing it swings with the hips
   const isHipSwinging = Boolean(dance && dance.isDancing);
@@ -2858,7 +3332,13 @@ function drawCentralBaristaTorsoAndHead(
   ctx.strokeStyle = DRINK_BAR_PALETTE.OUTLINE;
   ctx.lineWidth = OUTLINE_W;
 
-  // 3. Well-proportioned raglan white shirt torso
+  // 3. Optional royal shoulder cape (behind torso), raglan white shirt & royal apron
+  const apronColors = resolveBaristaApronColors();
+  const { apronFill, apronTrim, royalPalette } = apronColors;
+  if (royalPalette) {
+    drawRoyalFrontShoulderCape(ctx, cx, torsoY, royalPalette);
+  }
+
   ctx.beginPath();
   ctx.moveTo(cx - 25, torsoY);
   ctx.quadraticCurveTo(cx - 44, torsoY + 6, cx - 42, torsoY + 34);
@@ -2871,34 +3351,15 @@ function drawCentralBaristaTorsoAndHead(
   ctx.fill();
   ctx.stroke();
 
-  // 4. Themed barista apron overlapping skirt waist (gold during a big-gift party, festive red + fur hem in Noel)
-  const outfitPalette = getBaristaTheme().palette;
-  const apronFill = baristaOutfit.isParty ? PARTY_OUTFIT.APRON : outfitPalette.apronFill;
-  const apronTrim = baristaOutfit.isParty ? PARTY_OUTFIT.APRON_TRIM : outfitPalette.apronTrim;
+  // 4. Themed barista apron overlapping skirt waist (Royal Pastel, party gold, or active theme)
   roundedRectPath(ctx, cx - 29, torsoY + 25, 58, 74, 13);
   ctx.fillStyle = apronFill;
   ctx.fill();
 
-  // Cozy scalloped white fur trim clipped flush inside the apron bottom contour during Noel
-  if (outfitPalette.apronHasFurTrim && !baristaOutfit.isParty) {
-    ctx.save();
-    roundedRectPath(ctx, cx - 29, torsoY + 25, 58, 74, 13);
-    ctx.clip();
-    const hemY = torsoY + 89;
-    ctx.beginPath();
-    ctx.moveTo(cx - 31, torsoY + 102);
-    ctx.lineTo(cx - 31, hemY + 1);
-    ctx.quadraticCurveTo(cx - 21, hemY - 4, cx - 12, hemY + 1);
-    ctx.quadraticCurveTo(cx, hemY - 4, cx + 12, hemY + 1);
-    ctx.quadraticCurveTo(cx + 21, hemY - 4, cx + 31, hemY + 1);
-    ctx.lineTo(cx + 31, torsoY + 102);
-    ctx.closePath();
-    ctx.fillStyle = '#FFFDF9';
-    ctx.fill();
-    ctx.lineWidth = 1.9;
-    ctx.strokeStyle = DRINK_BAR_PALETTE.OUTLINE;
-    ctx.stroke();
-    ctx.restore();
+  if (royalPalette) {
+    drawApronScallopedHem(ctx, cx, torsoY, royalPalette.apronLace, royalPalette.apronTrim, 1.8);
+  } else if (apronColors.hasFurTrim) {
+    drawApronScallopedHem(ctx, cx, torsoY, '#FFFDF9', DRINK_BAR_PALETTE.OUTLINE, 1.9);
   }
 
   roundedRectPath(ctx, cx - 29, torsoY + 25, 58, 74, 13);
@@ -2915,8 +3376,10 @@ function drawCentralBaristaTorsoAndHead(
   ctx.fill();
   ctx.stroke();
 
-  // Coffee-leaf pin (or golden holiday holly/star pin in Noel) on apron chest
-  if (outfitPalette.apronHasFurTrim) {
+  // Chest badge pin (Royal crown pin > Holiday star pin > Coffee leaf)
+  if (royalPalette) {
+    drawRoyalApronChestAccents(ctx, cx, torsoY, royalPalette);
+  } else if (apronColors.hasFurTrim) {
     ctx.beginPath();
     ctx.arc(cx - 17, torsoY + 38, 4.8, 0, Math.PI * 2);
     ctx.fillStyle = '#F7C95B';
@@ -2946,11 +3409,17 @@ function drawCentralBaristaTorsoAndHead(
   ctx.lineTo(cx + 10, torsoY + 58);
   ctx.stroke();
   ctx.setLineDash([]);
+  if (royalPalette) {
+    ctx.beginPath();
+    ctx.arc(cx, torsoY + 65.5, 2.3, 0, Math.PI * 2);
+    ctx.fillStyle = royalPalette.crownGem;
+    ctx.fill();
+  }
   ctx.strokeStyle = DRINK_BAR_PALETTE.OUTLINE;
   ctx.lineWidth = OUTLINE_W;
 
   // Neck bow tie
-  ctx.fillStyle = outfitPalette.apronBow;
+  ctx.fillStyle = apronColors.apronBow;
   ctx.beginPath();
   ctx.moveTo(cx, torsoY + 12);
   ctx.lineTo(cx - 11, torsoY + 6);
@@ -2966,10 +3435,16 @@ function drawCentralBaristaTorsoAndHead(
   ctx.fill();
   ctx.stroke();
   ctx.beginPath();
-  ctx.arc(cx, torsoY + 11.5, 4.2, 0, Math.PI * 2);
-  ctx.fillStyle = '#F7C95B';
+  ctx.arc(cx, torsoY + 11.5, royalPalette ? 4.8 : 4.2, 0, Math.PI * 2);
+  ctx.fillStyle = royalPalette ? royalPalette.capeGold : '#F7C95B';
   ctx.fill();
   ctx.stroke();
+  if (royalPalette) {
+    ctx.beginPath();
+    ctx.arc(cx, torsoY + 11.5, 2.2, 0, Math.PI * 2);
+    ctx.fillStyle = royalPalette.crownGem;
+    ctx.fill();
+  }
 
   // Head + Chibi Face + Energetic Barista Baseball Cap
   ctx.save();
@@ -3001,8 +3476,11 @@ function drawCentralBaristaTorsoAndHead(
   ctx.fill();
   ctx.stroke();
 
-  // Headwear: replace the brown uniform cap with the active theme's character hat when configured
-  if (hasBaristaThemeHat()) {
+  // Headwear: Royal Pastel beret + crown > theme hat > uniform cap
+  if (royalPalette && baristaOutfit.ownerTier !== 'NONE') {
+    const sparklePhase = dance && dance.isDancing ? dance.beatPhase * 0.5 : elapsedSec;
+    drawRoyalPastelHeadwear(ctx, royalPalette, baristaOutfit.ownerTier, sparklePhase, false);
+  } else if (hasBaristaThemeHat()) {
     // Cozy hair dome beneath the brim so there is no gap above the bangs
     ctx.beginPath();
     ctx.arc(0, -10, 36.5, Math.PI * 1.04, Math.PI * 1.96, false);

@@ -2,7 +2,14 @@ import { BARISTA_LIP_SYNC } from './baristaVoice';
 import { BgmShuffleBag } from './bgmShuffle';
 import { GAMEPLAY_LIMITS, GIFT_STINGER_RULES, LANG_LA_DANCE, SFX_LEVELS, SFX_SAMPLES } from './config';
 import { GIFT_STINGER_IDS, GIFT_STINGERS } from './giftStingers';
-import { DANCE_BEATS_PER_COUNT, DANCE_CATALOG, DANCE_CATALOG_MAP, DANCE_CUES, getDanceRoutineMs } from './danceCatalog';
+import {
+  DANCE_BEATS_PER_COUNT,
+  DANCE_CATALOG,
+  DANCE_CATALOG_MAP,
+  DANCE_CUES,
+  getDanceRoutineMs,
+  isBeatInRanges,
+} from './danceCatalog';
 import { resolveDanceVariant, type DanceVariant } from './danceVariant';
 import { isDanceSfxKind, playDanceSfx } from './danceSfxSynth';
 import { GIFT_OVERLAY_SFX_MIN_INTERVAL_MS, playGiftOverlaySfx, type GiftOverlaySfxKind } from './giftOverlaySfxSynth';
@@ -247,6 +254,10 @@ export class WebAudioSoundEngine {
   private lastSparkleStingerAtMs = 0;
   private activeDanceMusicStyle: DanceStyle | null = null;
   private danceMusicStartCtxSec = 0;
+  /** Playback speed of the dance music now playing (1 = normal; test mode can run a dance faster). */
+  private activeDanceTempoScale = 1;
+  /** Test mode: speed of the next dance jingle of this style (used once), see setNextDanceTestTempo. */
+  private pendingDanceTestTempo: { style: DanceStyle; scale: number } | null = null;
   /** Pitch factor applied by the tonal synth helpers while a dance track is being scheduled (variant key change). */
   private danceKeyScale = 1;
   private activeMusicNodes: AudioNode[] = [];
@@ -1903,13 +1914,21 @@ export class WebAudioSoundEngine {
   }
 
   /**
-   * Elapsed playback time (seconds) anchored directly to AudioContext.currentTime so dance
+   * Test mode: the next dance jingle of `style` plays at `scale` x speed (music, beat clock and length), so a
+   * routine can be checked against its music faster than normal. Used once; 1 clears it.
+   */
+  public setNextDanceTestTempo(style: DanceStyle, scale: number): void {
+    this.pendingDanceTestTempo = scale === 1 ? null : { style, scale };
+  }
+
+  /**
+   * Elapsed playback time (seconds of music) anchored directly to AudioContext.currentTime so dance
    * beat phases stay sample-locked to the real music track instead of drifting with wall-clock jitter.
    */
   public getDanceAudioCurrentTimeSec(style?: DanceStyle): number | null {
     if (!this.ctx || !this.isDanceMusicPlaying || this.danceMusicStartCtxSec <= 0) return null;
     if (style && this.activeDanceMusicStyle !== style) return null;
-    return Math.max(0, this.ctx.currentTime - this.danceMusicStartCtxSec);
+    return Math.max(0, (this.ctx.currentTime - this.danceMusicStartCtxSec) * this.activeDanceTempoScale);
   }
 
   private playDanceJingle(style: DanceStyle, variant: DanceVariant, danceDurationMs?: number): boolean {
@@ -1924,20 +1943,27 @@ export class WebAudioSoundEngine {
     trackGain.connect(this.musicGain);
     this.activeTrackGain = trackGain;
 
+    // Test mode may speed this one dance up (music, beat clock and length together)
+    const tempoScale = this.pendingDanceTestTempo?.style === style ? this.pendingDanceTestTempo.scale : 1;
+    if (tempoScale !== 1) this.pendingDanceTestTempo = null;
+
     // Cut & fade out audio right when the single dance choreography routine ends (no looping to fill long MP3s)
     const entry = DANCE_CATALOG_MAP[style];
     const customTrack = this.danceTrackBuffers.get(style);
     const startOffsetSec = entry.musicStartSec ?? 0;
     const routineMs = getDanceRoutineMs(style);
     // Whole routines only (a big gift dances twice), so the music always stops on the routine's last bar
-    const routineCount = danceDurationMs ? Math.max(1, Math.round(danceDurationMs / routineMs)) : 1;
+    const routineCount = danceDurationMs ? Math.max(1, Math.round((danceDurationMs * tempoScale) / routineMs)) : 1;
+    /** Music seconds; at a test tempo they play in `totalSec / tempoScale` real seconds. */
     const totalSec = (routineMs * routineCount) / 1000;
+    const realTotalSec = totalSec / tempoScale;
     const now = ctx.currentTime + 0.015;
     const beatSec = 60 / entry.bpm;
 
     this.isDanceMusicPlaying = true;
     this.activeDanceMusicStyle = style;
     this.danceMusicStartCtxSec = now;
+    this.activeDanceTempoScale = tempoScale;
     this.syncBgmGain();
     if (this.danceDuckEndTimer) {
       clearTimeout(this.danceDuckEndTimer);
@@ -1947,8 +1973,9 @@ export class WebAudioSoundEngine {
       this.isDanceMusicPlaying = false;
       this.activeDanceMusicStyle = null;
       this.danceMusicStartCtxSec = 0;
+      this.activeDanceTempoScale = 1;
       this.syncBgmGain();
-    }, Math.ceil((totalSec + 0.1) * 1000));
+    }, Math.ceil((realTotalSec + 0.1) * 1000));
 
     // A bundled or dropped-in mp3 for this dance wins over the built-in synth track
     if (customTrack) {
@@ -1957,6 +1984,7 @@ export class WebAudioSoundEngine {
         loopStartSec: entry.loopStartSec,
         loopEndSec: entry.loopEndSec,
         gainLevel: entry.musicGain ?? 1,
+        playbackRate: tempoScale,
       });
       return true;
     }
@@ -1964,11 +1992,11 @@ export class WebAudioSoundEngine {
     // Built-in synth track in this dance's variant key, plus the variant's own drum fills / shaker
     this.danceKeyScale = Math.pow(2, variant.keyShiftSemitones / 12);
     try {
-      this.scheduleSynthDanceTrack(ctx, style, now, totalSec, beatSec);
+      this.scheduleSynthDanceTrack(ctx, style, now, realTotalSec, beatSec / tempoScale);
     } finally {
       this.danceKeyScale = 1;
     }
-    this.scheduleDanceVariantLayer(ctx, variant, now, totalSec, beatSec);
+    this.scheduleDanceVariantLayer(ctx, variant, now, realTotalSec, beatSec / tempoScale);
     return true;
   }
 
@@ -2064,6 +2092,7 @@ export class WebAudioSoundEngine {
   /**
    * Plays a custom dance mp3 for the dance's length, starting on a beat (`startOffsetSec`) and looping a
    * bar-aligned region when the file is shorter. Fades out over the last beat so it ends with the last move.
+   * `totalSec` / `beatSec` are music seconds; `playbackRate` (test tempo) plays them faster in real time.
    */
   private scheduleCustomDanceTrack(
     ctx: AudioContext,
@@ -2071,14 +2100,21 @@ export class WebAudioSoundEngine {
     now: number,
     totalSec: number,
     beatSec: number,
-    options: { startOffsetSec?: number; loopStartSec?: number; loopEndSec?: number; gainLevel?: number }
+    options: {
+      startOffsetSec?: number;
+      loopStartSec?: number;
+      loopEndSec?: number;
+      gainLevel?: number;
+      playbackRate?: number;
+    }
   ): void {
     const dest = this.getMusicDestination();
     if (!dest) return;
-    const { startOffsetSec = 0, gainLevel = 1 } = options;
+    const { startOffsetSec = 0, gainLevel = 1, playbackRate = 1 } = options;
     const source = ctx.createBufferSource();
     const fade = ctx.createGain();
     source.buffer = buffer;
+    source.playbackRate.value = playbackRate;
     const safeOffset =
       startOffsetSec > 0 && startOffsetSec < Math.max(0, buffer.duration - 0.5)
         ? startOffsetSec
@@ -2090,14 +2126,15 @@ export class WebAudioSoundEngine {
       source.loopStart = loopStart;
       source.loopEnd = loopEnd;
     }
-    const fadeSec = Math.min(beatSec, totalSec);
+    const realTotalSec = totalSec / playbackRate;
+    const fadeSec = Math.min(beatSec, totalSec) / playbackRate;
     fade.gain.setValueAtTime(gainLevel, now);
-    fade.gain.setValueAtTime(gainLevel, now + Math.max(0, totalSec - fadeSec));
-    fade.gain.linearRampToValueAtTime(0.0001, now + totalSec);
+    fade.gain.setValueAtTime(gainLevel, now + Math.max(0, realTotalSec - fadeSec));
+    fade.gain.linearRampToValueAtTime(0.0001, now + realTotalSec);
     source.connect(fade);
     fade.connect(dest);
     source.start(now, safeOffset);
-    source.stop(now + totalSec + 0.05);
+    source.stop(now + realTotalSec + 0.05);
     this.trackMusicNode(source);
   }
 
@@ -2658,9 +2695,10 @@ export class WebAudioSoundEngine {
   }
 
   /**
-   * "Cưỡi Ngựa" (Gangnam-style horse dance) — 132 BPM electro-house: four-on-the-floor, pumping offbeat bass and a
-   * saw stab riff. Cues follow DANCE_CUES.HORSE: clip-clop gallop woodblocks while trotting, a swish per lasso turn,
-   * a glint chime when the sunglasses go on and a double "HEY!" on the finale.
+   * "Vũ Điệu Cao Bồi" (Gangnam-style horse dance) — 132 BPM electro-house: four-on-the-floor, pumping offbeat bass
+   * and a saw stab riff (fallback when the bundled mp3 is missing). Cues follow DANCE_CUES.HORSE: clip-clop gallop
+   * woodblocks while trotting, a swish per lasso turn, a glint chime on the sunglasses and "HEY!" on the fist, the
+   * side kicks and the final pose.
    */
   private scheduleHorseRideTrack(ctx: AudioContext, now: number, totalSec: number, beatSec: number): void {
     const Q = DANCE_CUES.HORSE;
@@ -2668,10 +2706,13 @@ export class WebAudioSoundEngine {
     const eighthSec = beatSec * 0.5;
     const totalBeats = Math.max(4, Math.floor(totalSec / beatSec));
 
+    const routineBeats = DANCE_CATALOG_MAP.cuoi_ngua.routineBeats;
+
     this.scheduleMusicPercussion(ctx, now, 3400, 0.16, 0.14);
     for (let b = 0; b < totalBeats; b += 1) {
       const t = now + b * beatSec;
-      const count = Math.floor(b / B);
+      const routineBeat = b % routineBeats;
+      const count = Math.floor(routineBeat / B);
       const bar = Math.floor(b / 4);
       const chord = HORSE_CHORDS[bar % HORSE_CHORDS.length];
       const root = HORSE_BASS_ROOTS[bar % HORSE_BASS_ROOTS.length];
@@ -2686,46 +2727,47 @@ export class WebAudioSoundEngine {
         }
       }
 
-      const isTrotting =
-        (Q.GALLOP_COUNTS as readonly number[]).includes(count) || (Q.LASSO_COUNTS as readonly number[]).includes(count);
-      if (isTrotting) {
+      const isLasso = isBeatInRanges(Q.LASSO_BEATS, routineBeat);
+      if (isLasso || isBeatInRanges(Q.GALLOP_BEATS, routineBeat)) {
         for (const [share, pitch] of HORSE_GALLOP_HITS) {
           this.schedulePhonkCowbell(ctx, t + share * beatSec, pitch, 0.07, 0.05);
         }
       }
-      if ((Q.LASSO_COUNTS as readonly number[]).includes(count)) {
+      if (isLasso) {
         this.schedulePopChirp(ctx, t, 400, 900, 0.05, beatSec * 0.8);
       }
       if ((Q.SHADES_COUNTS as readonly number[]).includes(count) && b % B === 0) {
         this.scheduleMusicTone(ctx, t + beatSec * 0.4, 2637.02, 'sine', 0.1, 0.3);
         this.scheduleMusicTone(ctx, t + beatSec * 0.4 + 0.06, 3135.96, 'sine', 0.08, 0.35);
       }
-      if ((Q.HEY_COUNTS as readonly number[]).includes(count)) {
-        if (b % B === 0) this.scheduleMusicPercussion(ctx, t, 3800, 0.2, 0.25);
+      const isHeyBeat =
+        ((Q.HEY_COUNTS as readonly number[]).includes(count) && b % B === 0) ||
+        ((Q.KICK_COUNTS as readonly number[]).includes(count) && b % B === 1) ||
+        (count === Q.FINALE_COUNT && b % B === 1);
+      if (isHeyBeat) {
+        this.scheduleMusicPercussion(ctx, t, 3800, 0.2, 0.25);
         this.scheduleVocalHey(ctx, t + 0.005, b % B === 0 ? 220.0 : 246.94);
       }
     }
   }
 
   /**
-   * "Chồng Tay APT" (APT. hand-stack game) — 148 BPM pop-punk: palm-muted power chords on 8ths, driving 8th bass,
-   * kick on 1 & 3, snare on 2 & 4. Cues follow DANCE_CUES.APT: a rising chime per stacked fist (floors 1-4),
-   * "HEY!" shouts with a crash on the fists-up, a tom fill under the head shake, a big chord on the arm cross,
-   * a "pew" on the point and a ringing final chord.
+   * "Tháp Tay Funky" (APT. hand-stack dance) — 148 BPM pop-punk: palm-muted power chords on 8ths, driving 8th bass,
+   * kick on 1 & 3, snare on 2 & 4. Cues follow DANCE_CUES.APT routine beats: a rising chime per floor of the fist
+   * tower, "HEY!" shouts with a crash, a tom fill every two beats of the hair whip, a "pew" on the point and on the
+   * kisses, and a ringing final chord.
    */
   private scheduleAptTrack(ctx: AudioContext, now: number, totalSec: number, beatSec: number): void {
     const Q = DANCE_CUES.APT;
-    const B = DANCE_BEATS_PER_COUNT;
     const eighthSec = beatSec * 0.5;
     const sixteenthSec = beatSec * 0.25;
     const totalBeats = Math.max(4, Math.floor(totalSec / beatSec));
-    const stackCounts = Q.STACK_COUNTS as readonly number[];
+    const routineBeats = DANCE_CATALOG_MAP.apt.routineBeats;
 
     this.scheduleMusicPercussion(ctx, now, 3800, 0.18, 0.2);
     for (let b = 0; b < totalBeats; b += 1) {
       const t = now + b * beatSec;
-      const count = Math.floor(b / B);
-      const beatInCount = b % B;
+      const routineBeat = b % routineBeats;
       const root = APT_ROOTS[Math.floor(b / 4) % APT_ROOTS.length];
       const powerChord = [root * 2, root * 3, root * 4];
 
@@ -2738,30 +2780,28 @@ export class WebAudioSoundEngine {
         this.scheduleMusicPercussion(ctx, te, 6800, 0.07, 0.03);
       }
 
-      if (stackCounts.includes(count)) {
-        const isFirstStackCount = !stackCounts.includes(count - 1);
-        const floor = (isFirstStackCount ? 0 : B) + beatInCount;
-        this.scheduleKotoPluck(ctx, t, APT_FLOOR_CHIMES[floor % APT_FLOOR_CHIMES.length], 0.16, beatSec * 0.8);
+      if (isBeatInRanges(Q.STACK_BEATS, routineBeat)) {
+        this.scheduleKotoPluck(ctx, t, APT_FLOOR_CHIMES[routineBeat % APT_FLOOR_CHIMES.length], 0.16, beatSec * 0.8);
         this.scheduleMusicPercussion(ctx, t, 2000, 0.14, 0.06);
       }
-      if ((Q.SHOUT_COUNTS as readonly number[]).includes(count)) {
-        if (beatInCount === 0) this.scheduleMusicPercussion(ctx, t, 3800, 0.2, 0.28);
-        this.scheduleVocalHey(ctx, t + 0.005, beatInCount === 0 ? 233.08 : 261.63);
+      if (isBeatInRanges(Q.SHOUT_BEATS, routineBeat)) {
+        this.scheduleMusicPercussion(ctx, t, 3800, 0.2, 0.28);
+        this.scheduleVocalHey(ctx, t + 0.005, 233.08);
       }
-      if ((Q.HEAD_SHAKE_COUNTS as readonly number[]).includes(count)) {
+      if (isBeatInRanges(Q.WHIP_BEATS, routineBeat) && routineBeat % 2 === 1) {
         for (let s16 = 0; s16 < 4; s16 += 1) {
           this.scheduleKickDrum(ctx, t + s16 * sixteenthSec, 260 - s16 * 30, 120, 0.12, 0.09);
         }
       }
-      if ((Q.CROSS_COUNTS as readonly number[]).includes(count) && beatInCount === 0) {
-        this.scheduleBrassStab(ctx, t, powerChord, beatSec * 0.9);
-      }
-      if ((Q.POINT_COUNTS as readonly number[]).includes(count) && beatInCount === 0) {
+      if (isBeatInRanges(Q.KISS_BEATS, routineBeat) || routineBeat === Q.POINT_BEATS[0][0]) {
         this.schedulePopChirp(ctx, t, 1800, 900, 0.09, 0.12);
       }
-      if (count === Q.FINALE_COUNT && beatInCount === 0) {
+      if (routineBeat === Q.FOLD_BEATS[0][0] || routineBeat === Q.FLEX_BEATS[0][0]) {
+        this.scheduleBrassStab(ctx, t, powerChord, beatSec * 0.9);
+      }
+      if (routineBeat === Q.FINALE_BEAT) {
         this.scheduleMusicPercussion(ctx, t, 3800, 0.22, 0.35);
-        this.scheduleBrassStab(ctx, t, powerChord, beatSec * B * 0.9);
+        this.scheduleBrassStab(ctx, t, powerChord, beatSec * 2 * 0.9);
       }
     }
   }
@@ -2976,6 +3016,7 @@ export class WebAudioSoundEngine {
     this.isDanceMusicPlaying = false;
     this.activeDanceMusicStyle = null;
     this.danceMusicStartCtxSec = 0;
+    this.activeDanceTempoScale = 1;
     this.syncBgmGain();
     if (this.activeTrackGain && this.ctx) {
       try {

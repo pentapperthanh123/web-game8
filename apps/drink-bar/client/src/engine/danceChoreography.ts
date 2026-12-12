@@ -17,8 +17,22 @@ export type DanceHandShape =
   | 'bow'
   | 'clone_seal';
 
-/** Dance face drawn over the normal excited face. */
-export type DanceFace = 'happy' | 'idol' | 'wink' | 'deadpan' | 'shades' | 'pout' | 'blush';
+/** Dance face drawn over the normal excited face ('focus' = cool, focused ninja gaze with a smirk). */
+export type DanceFace =
+  | 'happy'
+  | 'idol'
+  | 'wink'
+  | 'deadpan'
+  | 'shades'
+  | 'pout'
+  | 'blush'
+  | 'focus'
+  /** Eyes closed, pursed "3" kiss lips, a little heart floating off them. */
+  | 'kissy'
+  /** "> <" squeezed eyes and a big open laugh. */
+  | 'giggle'
+  /** Big shiny eyes (two highlights each) and a small "ω" cat smile. */
+  | 'sparkle';
 
 /** Micro-move layered on a held pose, on the music beat. */
 export type PoseMove =
@@ -41,10 +55,6 @@ export type PoseMove =
   /** APT.: the lower fist jumps on top of the other one on the second beat. */
   | 'stack'
   | 'head_shake'
-  /** Gangnam: the raised hand circles a lasso once per beat. */
-  | 'lasso'
-  /** Gangnam: double-time trot, the reins bounce on every half beat. */
-  | 'gallop'
   /** Wotagei: both light sticks sweep side to side overhead. */
   | 'wota'
   /** Wotagei "romance": light sticks circle in opposite directions. */
@@ -127,20 +137,6 @@ const IDOL_WOTA_SWEEP = styled(pose(-40, -62, 40, -62, 9, 0.4, 0, 0, 0.8, 'wota'
   leftHand: 'lightstick', rightHand: 'lightstick', face: 'wink',
 });
 const IDOL_WOTA_CIRCLE = styled(IDOL_WOTA_SWEEP, { move: 'wota_circle', face: 'happy' });
-
-// --- Cưỡi Ngựa ("Gangnam Style" horse dance) ---------------------------------------------------------------
-const HORSE_REINS = styled(pose(12, 40, -12, 46, 7, 0.3, 0, 0, 1, 'gallop'), FISTS);
-const HORSE_LASSO = styled(pose(-8, 42, 26, -80, 7, 0.3, 0.3, -0.06, 1, 'lasso'), { ...FISTS, face: 'wink' });
-
-// --- Chồng Tay APT ("APT." hand-stack game) -------------------------------------------------------------------
-const APT_STACK_LOW = styled(pose(-3, 52, 3, 36, 5, 0.4, 0, 0, 0.5, 'stack'), FISTS);
-const APT_STACK_HIGH = styled(pose(-3, 20, 3, 4, 6, 0.4, 0, 0, 0.5, 'stack'), FISTS);
-const APT_SHOUT = styled(pose(-52, -66, 52, -66, 14, 0, 0, 0, 1, 'punch'), { ...FISTS, face: 'wink' });
-const APT_HEAD_SHAKE = styled(pose(-42, 56, 42, 56, 4, 1, 0, 0, 0.4, 'head_shake'), { face: 'happy' });
-const APT_CROSS = styled(pose(26, 32, -26, 28, 6, 0.3, 0, 0.08, 0.5), FISTS);
-const APT_POINT = styled(pose(-42, 56, 56, -12, 6, 0.5, 0.5, 0.1, 0.5, 'point'), {
-  rightHand: 'v_sign', face: 'wink',
-});
 
 /** Left-right mirror of a key pose (hands, hand shapes, lean and tilt swap sides). */
 export function mirrorKeyPose(p: DanceKeyPose): DanceKeyPose {
@@ -291,87 +287,6 @@ export const DANCE_KEY_POSES: Partial<Record<DanceStyle, readonly DanceKeyPose[]
       leftHand: 'v_sign', rightHand: 'finger_heart', face: 'idol',
     }),
   ],
-  // Cưỡi Ngựa (Gangnam Style): 32 unique counts (64 beats = 29.01s), zero repeated loops!
-  cuoi_ngua: [
-    HORSE_REINS,
-    styled(HORSE_REINS, { hipLean: 0.45, tilt: 0.08 }),
-    HORSE_LASSO,
-    styled(HORSE_REINS, { hipLean: -0.45, tilt: -0.08 }),
-    styled(pose(-42, 56, 30, -26, 4, 0.6, 0.5, 0.08, 0.3), { rightHand: 'fist', face: 'shades' }),
-    styled(HORSE_REINS, { face: 'shades' }),
-    styled(HORSE_LASSO, { face: 'shades' }),
-    styled(pose(-58, -68, 58, -68, 14, 0, 0, 0, 1, 'punch'), { ...FISTS, face: 'shades' }),
-    // Club / Runway / Elevator Section (counts 8..19)
-    styled(pose(-42, 56, 56, 4, 6, 0.6, 0.6, 0.14, 0.7, 'wag'), { face: 'shades' }),
-    styled(pose(-56, 4, 42, 56, 6, 0.6, -0.6, -0.14, 0.7, 'wag'), { face: 'shades' }),
-    styled(pose(14, 52, -14, 56, 8, 0.4, 0, 0, 0.9, 'gallop', false, 9), { ...FISTS, face: 'happy' }),
-    styled(pose(-14, 34, 14, 34, 5, 0.9, 0, 0.06, 0.4, 'shimmy'), { ...FISTS, face: 'shades' }),
-    styled(pose(-42, 56, 42, 56, 5, 1, 0, 0, 0.4, 'none', true), { ...FISTS, face: 'wink' }),
-    styled(pose(-52, 8, 52, 8, 6, 0, 0, 0, 0.8, 'spin'), { ...FISTS, face: 'shades' }),
-    styled(pose(22, 34, -22, 46, 7, 0.5, 0.3, 0.06, 1, 'gallop'), { ...FISTS, face: 'shades' }),
-    styled(pose(-26, -80, 8, 42, 7, 0.3, -0.3, 0.06, 1, 'lasso'), { ...FISTS, face: 'wink' }),
-    styled(pose(-50, -10, 50, -10, 6, 0.5, 0, 0, 0.5, 'point'), {
-      leftHand: 'v_sign', rightHand: 'v_sign', face: 'shades',
-    }),
-    styled(HORSE_REINS, { bounce: 11, face: 'shades' }),
-    styled(HORSE_LASSO, { bounce: 10, face: 'shades' }),
-    styled(pose(-60, -70, 60, -70, 14, 0, 0, 0, 1, 'punch'), { ...FISTS, face: 'shades' }),
-    // Encore Rodeo & Disco Breakdown (counts 20..31 — fills full 29.01s cleanly!)
-    styled(pose(14, 48, -14, 54, 9, 0.4, 0, 0, 1, 'gallop', false, 8), { ...FISTS, face: 'shades' }),
-    styled(HORSE_LASSO, { bounce: 9, face: 'shades' }),
-    styled(pose(-26, -80, 8, 42, 9, 0.3, -0.45, -0.06, 1, 'lasso'), { ...FISTS, face: 'wink' }),
-    styled(pose(-18, 30, 18, 30, 6, 1, 0, 0.08, 0.5, 'shimmy'), { ...FISTS, face: 'shades' }),
-    styled(pose(-40, 56, 48, -74, 7, 0.5, 0.55, 0.12, 0.7, 'wag'), { rightHand: 'point', face: 'shades' }),
-    styled(pose(-48, -74, 40, 56, 7, 0.5, -0.55, -0.12, 0.7, 'wag'), { leftHand: 'point', face: 'shades' }),
-    styled(HANDS_ON_HIPS_BACK, { bounce: 6, move: 'shimmy', face: 'wink' }),
-    styled(pose(26, 30, -26, 36, 8, 0.4, 0, 0.06, 1, 'gallop'), { ...FISTS, face: 'shades' }),
-    styled(pose(-56, 4, 56, 4, 7, 0, 0, 0, 0.85, 'spin'), { ...FISTS, face: 'shades' }),
-    styled(HORSE_REINS, { bounce: 11, hipLean: 0.55, tilt: 0.1, face: 'wink' }),
-    styled(pose(-52, -12, 52, -12, 7, 0.6, 0, 0, 0.5, 'point'), {
-      leftHand: 'v_sign', rightHand: 'v_sign', face: 'shades',
-    }),
-    styled(pose(-62, -74, 62, -74, 16, 0, 0, 0, 1, 'punch'), { ...FISTS, face: 'shades' }),
-  ],
-  // Chống Tay APT: 24 unique counts (48 beats = 19.5s), zero repeated loops!
-  apt: [
-    APT_STACK_LOW,
-    APT_STACK_HIGH,
-    APT_SHOUT,
-    APT_HEAD_SHAKE,
-    APT_CROSS,
-    APT_POINT,
-    // Chorus Party Groove (counts 6..11 — fresh moves!)
-    styled(pose(-18, -58, 42, -58, 7, 0.7, 0.5, 0.1, 0.6, 'clap'), { face: 'wink' }),
-    styled(pose(-16, 28, 16, 28, 5, 0.8, 0, 0, 0.5, 'roll'), { ...FISTS, face: 'happy' }),
-    styled(HANDS_ON_HIPS_BACK, { bounce: 6, face: 'wink' }),
-    styled(pose(-54, -10, 54, -10, 6, 0, 0, 0, 0.7, 'spin'), { ...FISTS, face: 'happy' }),
-    styled(pose(-36, -64, 36, 34, 8, 0.5, -0.4, -0.08, 0.6, 'punch'), { ...FISTS, face: 'blush' }),
-    styled(pose(-32, 26, 32, 26, 6, 0.7, 0, 0, 0.5, 'flick'), {
-      leftHand: 'finger_heart', rightHand: 'finger_heart', face: 'wink',
-    }),
-    // Second Verse Climber & Crowd Sway (counts 12..17)
-    styled(pose(3, 52, -3, 36, 6, 0.5, -0.3, 0, 0.6, 'stack'), FISTS),
-    styled(pose(3, 20, -3, 4, 9, 0.5, 0.3, 0, 0.7, 'stack'), FISTS),
-    styled(APT_SHOUT, { bounce: 15, face: 'happy' }),
-    styled(pose(-40, -64, 40, -64, 6, 0.9, 0, 0, 0.5, 'wiper'), {
-      leftHand: 'palm', rightHand: 'palm', face: 'happy',
-    }),
-    styled(pose(-26, 28, 26, 32, 6, 0.4, -0.3, -0.08, 0.5), FISTS),
-    styled(pose(-52, -8, 52, -8, 7, 0.5, 0, 0, 0.6, 'point'), {
-      leftHand: 'v_sign', rightHand: 'v_sign', face: 'blush',
-    }),
-    // Grand Finale Bridge (counts 18..23)
-    styled(pose(-24, 36, 24, 36, 5, 0.9, 0, 0, 0.4, 'shimmy', false, 6), { ...FISTS, face: 'wink' }),
-    styled(pose(-26, -72, 26, -72, 8, 0.6, 0, 0, 0.6, 'clap'), {
-      leftHand: 'palm', rightHand: 'palm', face: 'happy',
-    }),
-    styled(APT_SHOUT, { bounce: 16, face: 'wink' }),
-    styled(APT_HEAD_SHAKE, { bounce: 6, hipLean: 0.4 }),
-    APT_CROSS,
-    styled(pose(-44, -76, 44, -76, 14, 0.3, 0, 0, 1, 'pump'), {
-      leftHand: 'palm', rightHand: 'palm', face: 'wink',
-    }),
-  ],
   // Mèo Meo (parked): cat paws by the cheeks, paw swipes, cat ears wiggle, booty wiggle, paws under the chin
   meo_meo: [
     pose(-52, -22, 52, -22, 5, 0.5, -0.4, -0.18, 0.3),
@@ -471,6 +386,55 @@ export interface HeartArchCubic {
   endRy: number;
 }
 
+/**
+ * Articulated dance legs (Ảo thuật Ninja, Vũ Điệu Cao Bồi), front view, screen sides. The hips ride with the body;
+ * the feet stand on the floor behind the counter (`foot*X`: px from the barista center line) unless lifted by
+ * `lift*` px; each knee sits off the hip-foot midpoint by `kneeOut*` px (+ = away from the body center, bow-legged;
+ * - = knock-kneed) and `kneeUp*` px higher.
+ */
+export interface DanceLegFrame {
+  footLX: number;
+  footRX: number;
+  kneeOutL: number;
+  kneeOutR: number;
+  liftL: number;
+  liftR: number;
+  kneeUpL: number;
+  kneeUpR: number;
+}
+
+/**
+ * One frame of a beat-level dance (Ảo thuật Ninja, Vũ Điệu Cao Bồi): body, hands (absolute canvas px), shapes and
+ * legs, written by the dance's evaluator and copied into the motion targets by drawBartender.
+ */
+export interface BeatDanceFrame {
+  legs: DanceLegFrame;
+  leftHandShape: DanceHandShape;
+  rightHandShape: DanceHandShape;
+  face: DanceFace;
+  poseCount: number;
+  countFrac: number;
+  leftHandPop: number;
+  rightHandPop: number;
+  turnScaleX: number;
+  spinProgress: number;
+  bodyLeanRad: number;
+  swayX: number;
+  bounceY: number;
+  headTiltRad: number;
+  hipShakeX: number;
+  hipTiltRad: number;
+  legBeatOffset: number;
+  leftHandX: number;
+  leftHandY: number;
+  rightHandX: number;
+  rightHandY: number;
+  leftElbowBiasX: number;
+  leftElbowBiasY: number;
+  rightElbowBiasX: number;
+  rightElbowBiasY: number;
+}
+
 export interface DanceMotion {
   isDancing: boolean;
   style: DanceStyle;
@@ -511,10 +475,16 @@ export interface DanceMotion {
   hipTiltRad: number;
   legBeatOffset: number;
   peekDir: number;
-  /** Whole-body forward lean (rad) around the hips (Làng Lá ninja run). */
+  /** Whole-body side lean (rad) around the hips (+ = top toward screen-right). */
   bodyLeanRad: number;
-  /** Làng Lá phase: 0 = not this dance, 1 = hand seals, 2 = ninja run, 3 = poof + clones. */
+  /** Ảo thuật Ninja phase: 0 = not this dance, 1 = moves before the poof, 2 = ninja run (unused), 3 = poof + clones. */
   ninjaPhase: number;
+  /** Ảo thuật Ninja: 0..1 progress of the arm snap into the next beat's pose, 0 while a pose is held. */
+  ninjaSnap: number;
+  /** Ảo thuật Ninja: the current beat opened with a big pose change (mini smoke puff cue). */
+  ninjaSmokeCue: boolean;
+  /** Articulated leg pose (Ảo thuật Ninja, Vũ Điệu Cao Bồi), mutated in place each frame. */
+  danceLegs: DanceLegFrame;
   /** 0..1 while the shadow-clone "+" seal is held right before the poof (end of phase 2), else 0. */
   ninjaCloneSeal: number;
   /** Phase-3 smoke poof progress (0..1); >= 1 once the headband and clones are out. */

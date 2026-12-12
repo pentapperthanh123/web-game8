@@ -1,4 +1,4 @@
-import { DANCE_BEATS_PER_COUNT, DANCE_CATALOG_MAP, DANCE_CUES } from '@shared/danceCatalog';
+import { DANCE_BEATS_PER_COUNT, DANCE_CATALOG_MAP, DANCE_CUES, isBeatInRanges } from '@shared/danceCatalog';
 import type { DanceSfxKind, SfxKind } from '@shared/types';
 import type { DanceMotion } from './danceChoreography';
 
@@ -6,7 +6,6 @@ type PlaySfxFn = (kind: SfxKind, pitchScale?: number) => void;
 
 const APT_FLOOR_PITCH_SCALES: readonly number[] = [0.92, 1.04, 1.18, 1.34];
 const SHADES_GLINT_AT = 0.35;
-const APT_CROSS_FLASH_AT = 0.3;
 const CROWD_CADENCE = {
   MIN_ROUTINE_COUNTS: 4,
   OPEN_CHEER_COUNT: 3,
@@ -30,7 +29,7 @@ export class DanceSfxDirector {
   private hasPlayedChakraCharge = false;
   private lastCupidReleaseBeat = -1;
   private lastShadesGlintCount = -1;
-  private lastAptCrossCount = -1;
+  private lastHorseSpinCount = -1;
   private lastPhase3Beat = -1;
 
   public reset(): void {
@@ -39,7 +38,7 @@ export class DanceSfxDirector {
     this.hasPlayedChakraCharge = false;
     this.lastCupidReleaseBeat = -1;
     this.lastShadesGlintCount = -1;
-    this.lastAptCrossCount = -1;
+    this.lastHorseSpinCount = -1;
     this.lastPhase3Beat = -1;
   }
 
@@ -168,17 +167,18 @@ export class DanceSfxDirector {
     }
 
     if (
-      dance.style === 'apt' &&
-      includesCount(DANCE_CUES.APT.CROSS_COUNTS, count) &&
-      dance.countFrac >= APT_CROSS_FLASH_AT &&
-      this.lastAptCrossCount !== absCount
+      dance.style === 'cuoi_ngua' &&
+      count === DANCE_CUES.HORSE.SPIN_COUNT &&
+      dance.countFrac >= DANCE_CUES.HORSE.SPIN_AT &&
+      this.lastHorseSpinCount !== absCount
     ) {
-      this.lastAptCrossCount = absCount;
-      playSfx('dance_glint_shine', 0.9);
+      this.lastHorseSpinCount = absCount;
+      playSfx('dance_spin_magic', 1.06);
     }
   }
 
   private stepLangLa(dance: Readonly<DanceMotion>, isNewBeat: boolean, playSfx: PlaySfxFn): void {
+    const Q = DANCE_CUES.LANGLA;
     if (dance.ninjaPhase === 3 && this.lastNinjaPhase !== 3) {
       playSfx('smoke_poof', 1);
       this.lastPhase3Beat = dance.beatIndex;
@@ -188,25 +188,42 @@ export class DanceSfxDirector {
     if (dance.ninjaCloneSeal > 0 && !this.hasPlayedChakraCharge) {
       this.hasPlayedChakraCharge = true;
       playSfx('dance_chakra_charge', 1);
-    } else if (dance.ninjaCloneSeal === 0 && dance.ninjaPhase === 1) {
+    } else if (dance.ninjaCloneSeal === 0 && dance.poseCount < Q.PRAYER_SEAL_COUNT) {
       this.hasPlayedChakraCharge = false;
     }
 
     if (!isNewBeat) return;
+    const count = dance.poseCount;
+    const beatInCount = dance.beatIndex % DANCE_BEATS_PER_COUNT;
 
-    if (dance.ninjaPhase === 1) {
-      playSfx('dance_clap', dance.beatIndex % 2 === 0 ? 0.96 : 1.12);
+    // Signature hits first (one sound per beat), then a soft whoosh on the other big snaps (smoke puff beats)
+    if (count === Q.X_CROSS_COUNT && beatInCount === Q.X_CROSS_BEAT) {
+      playSfx('dance_clap', 1.04);
       return;
     }
-    if (dance.ninjaPhase === 2 && dance.ninjaCloneSeal === 0) {
-      playSfx('dance_swish', dance.beatIndex % 2 === 0 ? 1.05 : 1.22);
+    if (beatInCount === 0) {
+      if (count === Q.POINT_COUNT) {
+        playSfx('dance_shuriken', 1.08);
+        return;
+      }
+      if (count === Q.THRUST_COUNT) {
+        playSfx('dance_punch_whoosh', 1.06);
+        return;
+      }
+      if (includesCount(Q.PALM_STRIKE_COUNTS, count)) {
+        playSfx('dance_punch_whoosh', 0.94);
+        return;
+      }
+      if (count === Q.SALUTE_COUNT) {
+        playSfx('dance_sparkle', 1.05);
+        return;
+      }
+    }
+    if (count === Q.FINALE_COUNT && beatInCount === 1) {
+      playSfx('dance_sparkle', 1.16);
       return;
     }
-    if (dance.ninjaPhase === 3 && dance.beatIndex > this.lastPhase3Beat) {
-      const offset = dance.beatIndex - this.lastPhase3Beat;
-      const kind: DanceSfxKind = offset % 2 === 1 ? 'dance_shuriken' : 'dance_punch_whoosh';
-      playSfx(kind, offset === 1 ? 1.08 : 1);
-    }
+    if (dance.ninjaSmokeCue) playSfx('dance_swish', 1);
   }
 
   private onCupidBeat(count: number, beatInCount: number, playSfx: PlaySfxFn): void {
@@ -316,51 +333,65 @@ export class DanceSfxDirector {
     }
   }
 
+  /** Vũ Điệu Cao Bồi: hoof clops on the trot, lasso swish / crack, "Hey!", kicks and the final pose. */
   private onHorseRideBeat(count: number, beatInCount: number, playSfx: PlaySfxFn): void {
     const Q = DANCE_CUES.HORSE;
-    if (includesCount(Q.GALLOP_COUNTS, count)) {
+    const routineBeat = count * DANCE_BEATS_PER_COUNT + beatInCount;
+    if (isBeatInRanges(Q.GALLOP_BEATS, routineBeat)) {
       playSfx('dance_hoof_clop', beatInCount === 0 ? 0.98 : 1.08);
       return;
     }
-    if (includesCount(Q.LASSO_COUNTS, count)) {
-      if (beatInCount === 0) {
-        playSfx('dance_swish', 1.08);
-      } else {
-        playSfx('dance_whip_crack', 1);
-      }
-      return;
-    }
-    if (includesCount(Q.SPIN_COUNTS, count) && beatInCount === 0) {
-      playSfx('dance_spin_magic', 1.06);
+    if (isBeatInRanges(Q.LASSO_BEATS, routineBeat)) {
+      playSfx(beatInCount === 0 ? 'dance_swish' : 'dance_whip_crack', beatInCount === 0 ? 1.08 : 1);
       return;
     }
     if (includesCount(Q.HEY_COUNTS, count) && beatInCount === 0) {
       playSfx('dance_confetti_pop', 1);
+      return;
+    }
+    if (isBeatInRanges(Q.RIDE_BEATS, routineBeat) && beatInCount === 0) {
+      playSfx('dance_hoof_clop', 0.9);
+      return;
+    }
+    if (includesCount(Q.KICK_COUNTS, count) && beatInCount === 1) {
+      playSfx('dance_swish', 1.15);
+      return;
+    }
+    if (count === Q.FINALE_COUNT) {
+      playSfx(beatInCount === 0 ? 'dance_swish' : 'dance_confetti_pop', beatInCount === 0 ? 0.92 : 1.08);
     }
   }
 
   private onAptBeat(count: number, beatInCount: number, playSfx: PlaySfxFn): void {
     const Q = DANCE_CUES.APT;
-    if (includesCount(Q.STACK_COUNTS, count)) {
-      const isFirstStack = !includesCount(Q.STACK_COUNTS, count - 1);
-      const floorIdx = (isFirstStack ? 0 : DANCE_BEATS_PER_COUNT) + beatInCount;
-      playSfx('dance_stack_slap', APT_FLOOR_PITCH_SCALES[floorIdx % APT_FLOOR_PITCH_SCALES.length]);
+    const routineBeat = count * DANCE_BEATS_PER_COUNT + beatInCount;
+    if (isBeatInRanges(Q.STACK_BEATS, routineBeat)) {
+      // One slap per new floor of the fist tower, pitched up floor by floor
+      playSfx('dance_stack_slap', APT_FLOOR_PITCH_SCALES[routineBeat % APT_FLOOR_PITCH_SCALES.length]);
       return;
     }
-    if (includesCount(Q.SHOUT_COUNTS, count) && beatInCount === 0) {
+    if (isBeatInRanges(Q.SHOUT_BEATS, routineBeat)) {
       playSfx('dance_confetti_pop', 1.05);
       return;
     }
-    if (includesCount(Q.HEAD_SHAKE_COUNTS, count) && beatInCount === 0) {
-      playSfx('dance_wobble_shake', 1);
+    if (isBeatInRanges(Q.KISS_BEATS, routineBeat)) {
+      playSfx('dance_heart_pop', routineBeat === Q.FINALE_BEAT ? 1 : 1.15);
       return;
     }
-    if (includesCount(Q.POINT_COUNTS, count) && beatInCount === 0) {
+    if (routineBeat === Q.FOLD_BEATS[0][0]) {
+      playSfx('dance_glint_shine', 0.9);
+      return;
+    }
+    if (isBeatInRanges(Q.WHIP_BEATS, routineBeat) && beatInCount === 1) {
+      playSfx('dance_swish', routineBeat % 4 === 1 ? 1.12 : 1);
+      return;
+    }
+    if (routineBeat === Q.CHEEK_BEATS[0][0] || routineBeat === Q.POINT_BEATS[0][0]) {
       playSfx('dance_sparkle', 1.15);
       return;
     }
-    if (count === Q.FINALE_COUNT && beatInCount === 0) {
-      playSfx('dance_confetti_pop', 1.14);
+    if (routineBeat === Q.SHRUG_BEATS[0][0]) {
+      playSfx('dance_wobble_shake', 1);
     }
   }
 

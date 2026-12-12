@@ -8,6 +8,7 @@ import {
 import { canRecipeTakeFlavorShot, formatFlavorMixName } from './flavors';
 import { resolveGiftCheerDurationMs, resolveGiftRewardRung } from './giftStingers';
 import {
+  CHAT_DANCE_TRIGGER,
   DEFAULT_DRINK_BAR_CONFIG,
   DIALOGUE_RULES,
   GAMEPLAY_LIMITS,
@@ -36,6 +37,7 @@ import { DEFAULT_DRINK_BAR_THEME_ID, type DrinkBarThemeId } from './themes';
 import { pickBonusTopping, rollMishapForOrder } from './mishaps';
 import {
   formatDrinkOrderLabel,
+  formatChatKeywordDanceSpeech,
   formatLikeMilestoneDanceSpeech,
   formatToppingFollowAddHint,
   formatBrewingActiveReminderSpeech,
@@ -739,6 +741,8 @@ interface UserChatSpamRecord {
   lastReminderAt: number;
   lastFollowHintAt: number;
   lastBanterAt: number;
+  /** Last free dance this viewer started with a chat keyword (CHAT_DANCE_TRIGGER). */
+  lastChatDanceAt: number;
   lastTexts: string[];
   lastTextAt: number;
   switchCount: number;
@@ -907,6 +911,7 @@ function getOrCreateSpamRecord(userId: string): UserChatSpamRecord {
     lastReminderAt: 0,
     lastFollowHintAt: 0,
     lastBanterAt: 0,
+    lastChatDanceAt: 0,
     lastTexts: [],
     lastTextAt: 0,
     switchCount: 0,
@@ -1165,6 +1170,13 @@ export function applyChatToState(
         },
       },
     };
+  }
+
+  if (!parsed.isOrderIntent && !isQuickRandomOrder) {
+    const danceState = tryStartChatKeywordDance(nextState, user, normalizedChatText, spamRecord, now);
+    if (danceState) {
+      return { state: danceState, effects: { burstKind: 'like', sfxToPlay: 'dance_jingle' } };
+    }
   }
 
   const isAlreadyQueued = isUserAlreadyInQueue(nextState, userId);
@@ -2026,6 +2038,49 @@ function isGiftDanceRunning(state: DrinkBarLiveState, now: number): boolean {
 
 function isGiftDanceBusy(state: DrinkBarLiveState, now: number): boolean {
   return isGiftDanceRunning(state, now) || (state.pendingDances?.length ?? 0) > 0;
+}
+
+/** True when the chat names a CHAT_DANCE_TRIGGER keyword as whole word(s) (text already lowercase, no accents). */
+function matchesChatDanceKeyword(normalizedText: string): boolean {
+  const padded = ` ${normalizedText.replace(/[^a-z0-9]+/g, ' ').trim()} `;
+  return CHAT_DANCE_TRIGGER.KEYWORDS.some((keyword) => padded.includes(` ${keyword} `));
+}
+
+/**
+ * Free chat keyword (CHAT_DANCE_TRIGGER) -> a short room dance started like a like milestone: no gift, no
+ * donor spotlight, and a gift dance still takes over. Ignored while any dance plays or waits, within the global
+ * cooldown after the last dance ended, and within the viewer's own cooldown. Returns null when nothing starts.
+ */
+function tryStartChatKeywordDance(
+  state: DrinkBarLiveState,
+  user: ViewerProfile,
+  normalizedText: string,
+  spamRecord: UserChatSpamRecord,
+  now: number
+): DrinkBarLiveState | null {
+  const rules = CHAT_DANCE_TRIGGER;
+  if (!matchesChatDanceKeyword(normalizedText)) return null;
+  if (now < state.danceUntil + rules.GLOBAL_COOLDOWN_MS || isGiftDanceBusy(state, now)) return null;
+  if (spamRecord.lastChatDanceAt > 0 && now - spamRecord.lastChatDanceAt < rules.USER_COOLDOWN_MS) return null;
+  spamRecord.lastChatDanceAt = now;
+  const style = rules.STYLE;
+  const danceUntil = now + getDanceDurationMs(style);
+  return {
+    ...state,
+    bartenderMood: 'TIKTOK_DANCE',
+    bartenderSpeech: {
+      text: formatChatKeywordDanceSpeech(user.nickname, style, state.config.language, GAMEPLAY_LIMITS.SPEECH_MAX_CHARS),
+      expiresAt: danceUntil,
+    },
+    waveUntil: danceUntil,
+    danceUntil,
+    danceStartedAt: now,
+    danceTier: resolveTierForDanceStyle(style),
+    danceStyle: style,
+    danceSource: 'like',
+    danceDonorUserId: null,
+    lastEventAt: now,
+  };
 }
 
 /** Turbo Brew Mode: the 100-heart milestone (and the admin turbo test button). */
@@ -3169,15 +3224,20 @@ export function triggerManualRushFatigue(
   };
 }
 
+/**
+ * Admin / test-mode dance. `tempoScale` > 1 (test preview) shortens the dance by the same factor the
+ * sound engine speeds its music up (see `setNextDanceTestTempo`), so the routine still ends on its last bar.
+ */
 export function triggerManualTikTokDance(
   state: DrinkBarLiveState,
   tier: GiftTier = 'MEDIUM',
   now: number,
-  requestedStyle?: DanceStyle
+  requestedStyle?: DanceStyle,
+  tempoScale = 1
 ): QueueTransitionResult {
   const effectiveTier = requestedStyle ? resolveTierForDanceStyle(requestedStyle) : tier;
   const effectiveStyle = requestedStyle ?? resolveDanceStyleForTier(effectiveTier);
-  const danceDurationMs = getDanceDurationMs(effectiveStyle);
+  const danceDurationMs = Math.round(getDanceDurationMs(effectiveStyle) / tempoScale);
   const thanksText = formatShortThanks(
     'TikTok Dance',
     state.config.language,

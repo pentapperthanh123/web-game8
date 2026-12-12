@@ -22,10 +22,8 @@ const SPECTACLE_FX = {
   CONFETTI_SWAY_PX: 30,
   CONFETTI_W: 9,
   CONFETTI_H: 5,
-  /** Star night (rank 4+): night tint, twinkling stars and layered fireworks over the upper stage. */
+  /** Star night (rank 4+): twinkling stars and layered fireworks over the upper stage (no dark veil). */
   STAR_RANK: 4,
-  NIGHT_TINT: '#1B1446',
-  NIGHT_TINT_ALPHA: 0.22,
   STAR_COUNT: 48,
   STAR_COLOR: '#FFF6C8',
   STAR_AREA_H_SHARE: 0.44,
@@ -36,13 +34,6 @@ const SPECTACLE_FX = {
   FIREWORK_SPARKS: 20,
   FIREWORK_RADIUS_PX: 84,
   FIREWORK_COLORS: ['#FFD24A', '#FF7EB6', '#70D6FF', '#C9A7F5'],
-  /** Legend (rank 5): pulsing gold frame + corner sparkles around the whole stage. */
-  LEGEND_RANK: 5,
-  FRAME_COLOR: '#FFD24A',
-  FRAME_WIDTH_PX: 10,
-  FRAME_PULSE_HZ: 0.9,
-  CORNER_STAR_INSET_PX: 22,
-  CORNER_STAR_R: 12,
   /** Micro-flash centered behind the counter on every gift arrival (1+ coins). */
   FLASH_CENTER_X: 360,
   FLASH_CENTER_Y: 488,
@@ -242,14 +233,11 @@ export function drawGiftArrivalFlash(
   ctx.restore();
 }
 
-/** Night tint, twinkling stars and soft fireworks over the upper stage (behind the barista). */
+/** Twinkling stars and soft fireworks over the upper stage (keeps the cafe wall and boards bright). */
 function drawStarNight(ctx: CanvasRenderingContext2D, alpha: number, elapsedSec: number): void {
   const F = SPECTACLE_FX;
   const areaH = STAGE_METRICS.HEIGHT * F.STAR_AREA_H_SHARE;
   ctx.save();
-  ctx.globalAlpha = alpha * F.NIGHT_TINT_ALPHA;
-  ctx.fillStyle = F.NIGHT_TINT;
-  ctx.fillRect(0, 0, STAGE_METRICS.WIDTH, areaH);
 
   ctx.fillStyle = F.STAR_COLOR;
   for (let i = 0; i < F.STAR_COUNT; i += 1) {
@@ -291,51 +279,6 @@ function drawStarNight(ctx: CanvasRenderingContext2D, alpha: number, elapsedSec:
         ctx.fill();
       }
     }
-  }
-  ctx.restore();
-}
-
-function drawFourPointStar(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, color: string): void {
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.moveTo(x, y - r);
-  ctx.quadraticCurveTo(x, y, x + r, y);
-  ctx.quadraticCurveTo(x, y, x, y + r);
-  ctx.quadraticCurveTo(x, y, x - r, y);
-  ctx.quadraticCurveTo(x, y, x, y - r);
-  ctx.closePath();
-  ctx.fill();
-}
-
-/** Legend: pulsing gold frame + 4-corner twinkling sparkle stars around the whole stage. */
-export function drawGiftSpectacleFrame(
-  ctx: CanvasRenderingContext2D,
-  spectacle: GiftSpectacle | null | undefined,
-  now: number,
-  elapsedSec: number
-): void {
-  const alpha = resolveSpectacleAlpha(spectacle, now);
-  if (alpha <= 0 || !spectacle || resolveSpectacleRank(spectacle) < SPECTACLE_FX.LEGEND_RANK) return;
-  const F = SPECTACLE_FX;
-  const pulse = 0.62 + 0.38 * Math.sin(elapsedSec * Math.PI * 2 * F.FRAME_PULSE_HZ);
-  ctx.save();
-  ctx.globalAlpha = alpha * pulse;
-  ctx.strokeStyle = F.FRAME_COLOR;
-  ctx.lineWidth = F.FRAME_WIDTH_PX;
-  const inset = F.FRAME_WIDTH_PX * 0.5;
-  ctx.strokeRect(inset, inset, STAGE_METRICS.WIDTH - F.FRAME_WIDTH_PX, STAGE_METRICS.HEIGHT - F.FRAME_WIDTH_PX);
-
-  const corners: readonly [number, number][] = [
-    [F.CORNER_STAR_INSET_PX, F.CORNER_STAR_INSET_PX + 80],
-    [STAGE_METRICS.WIDTH - F.CORNER_STAR_INSET_PX, F.CORNER_STAR_INSET_PX + 80],
-    [F.CORNER_STAR_INSET_PX, STAGE_METRICS.SAFE_CHAT_START_Y - F.CORNER_STAR_INSET_PX],
-    [STAGE_METRICS.WIDTH - F.CORNER_STAR_INSET_PX, STAGE_METRICS.SAFE_CHAT_START_Y - F.CORNER_STAR_INSET_PX],
-  ];
-  for (let i = 0; i < corners.length; i += 1) {
-    const [cx, cy] = corners[i];
-    const starScale = 0.72 + 0.38 * Math.sin(elapsedSec * 4.4 + i * 1.4);
-    ctx.globalAlpha = alpha * (0.75 + 0.25 * starScale);
-    drawFourPointStar(ctx, cx, cy, F.CORNER_STAR_R * starScale, '#FFF6C8');
   }
   ctx.restore();
 }

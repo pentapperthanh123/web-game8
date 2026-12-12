@@ -1,5 +1,5 @@
 import { DRINK_BAR_PALETTE, FROG_MASCOT, STAGE_METRICS } from '@shared/config';
-import { DANCE_CUES } from '@shared/danceCatalog';
+import { DANCE_BEATS_PER_COUNT, DANCE_CUES, isBeatInRanges } from '@shared/danceCatalog';
 import type { DanceFace, DanceMotion } from './danceChoreography';
 import { drawDanceSparkleStar, drawFloatingHeart, drawShoutBubble } from './drawDanceHands';
 import { getCupidAim, resolveCupidAimAngle } from './cupidTargets';
@@ -34,10 +34,20 @@ const HORSE_FX = {
   DUST: 'rgba(230, 205, 170, 0.9)',
   LOOP_RX: 30,
   LOOP_RY: 9,
+  /** The lasso rope shows while the raised hand is this far above the head center (px). */
+  LASSO_MIN_RAISE_PX: 20,
+  /** The "HEY!" bubble floats at least this far above the head center (px). */
+  SHOUT_ABOVE_HEAD_PX: 56,
 } as const;
 
 const APT_FX = {
   FLOOR_COLORS: ['#FF4F8B', '#FFD23F', '#3DDBD9', '#9B7BFF'],
+  HEART_COLORS: ['#FF5E8E', '#FF8FB1', '#FFB3C7'],
+  /** Hearts rising beside the head while the palms are pillowed on a cheek, and in the finale burst. */
+  CHEEK_HEARTS: 3,
+  FINALE_HEARTS: 6,
+  /** "FUNK!" bubble: never lower than this far above the head center. */
+  SHOUT_ABOVE_HEAD_PX: 56,
 } as const;
 
 const STAGE_FX_LAYOUT = {
@@ -106,6 +116,123 @@ function fillOpenSmile(ctx: CanvasRenderingContext2D, width: number): void {
   ctx.stroke();
 }
 
+/**
+ * Ninja focus eye: a flat upper lid over a dark half-moon pupil, with a small eyeliner flick at the outer
+ * corner. Reads cool and focused, never angry (no slanted brows). `side` -1 = screen-left eye.
+ */
+function drawFocusEye(ctx: CanvasRenderingContext2D, side: -1 | 1): void {
+  const x = side * FACE.EYE_X;
+  ctx.beginPath();
+  ctx.ellipse(x, FACE.EYE_Y + 0.6, 4.9, 4.4, 0, 0, Math.PI, false);
+  ctx.closePath();
+  ctx.fillStyle = OUTLINE;
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(x + side * 1.7, FACE.EYE_Y + 2.4, 1.25, 0, Math.PI * 2);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(x - side * 5.8, FACE.EYE_Y + 0.6);
+  ctx.lineTo(x + side * 5.8, FACE.EYE_Y + 0.6);
+  ctx.lineTo(x + side * 8.4, FACE.EYE_Y - 1.8);
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = OUTLINE;
+  ctx.stroke();
+}
+
+/** Confident one-sided smirk. */
+function strokeSmirk(ctx: CanvasRenderingContext2D): void {
+  ctx.beginPath();
+  ctx.moveTo(-4.5, FACE.MOUTH_Y + 0.8);
+  ctx.quadraticCurveTo(1, FACE.MOUTH_Y + 3.6, 5.5, FACE.MOUTH_Y - 1.2);
+  ctx.lineWidth = 2.3;
+  ctx.strokeStyle = OUTLINE;
+  ctx.stroke();
+}
+
+/** Tháp Tay Funky cute faces: the floating kiss heart and the laugh mouth. */
+const CUTE_FACE = {
+  KISS_HEART_COLOR: '#FF5E8E',
+  /** The kiss heart floats up and fades over this many seconds, then starts again. */
+  KISS_HEART_LOOP_SEC: 0.9,
+  KISS_HEART_RISE_PX: 14,
+  TONGUE: '#FF9BB0',
+} as const;
+
+/** Big round shiny eye: dark iris, a large and a small highlight (`side` -1 = screen-left eye). */
+function drawShinyEye(ctx: CanvasRenderingContext2D, side: -1 | 1, twinkle: number): void {
+  const x = side * FACE.EYE_X;
+  ctx.beginPath();
+  ctx.ellipse(x, FACE.EYE_Y, 5.4, 6.2, 0, 0, Math.PI * 2);
+  ctx.fillStyle = OUTLINE;
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(x - 1.8, FACE.EYE_Y - 2.2, 2.2 + twinkle * 0.3, 0, Math.PI * 2);
+  ctx.arc(x + 1.9, FACE.EYE_Y + 2.1, 1.1, 0, Math.PI * 2);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fill();
+}
+
+/** Small "ω" cat smile. */
+function strokeCatSmile(ctx: CanvasRenderingContext2D): void {
+  ctx.beginPath();
+  ctx.moveTo(-6.5, FACE.MOUTH_Y - 0.5);
+  ctx.quadraticCurveTo(-3.3, FACE.MOUTH_Y + 4.5, 0, FACE.MOUTH_Y);
+  ctx.quadraticCurveTo(3.3, FACE.MOUTH_Y + 4.5, 6.5, FACE.MOUTH_Y - 0.5);
+  ctx.lineWidth = 2.3;
+  ctx.strokeStyle = OUTLINE;
+  ctx.stroke();
+}
+
+/** Pursed "3" kiss lips, slightly to screen-right, with a little heart floating up off them. */
+function drawKissLips(ctx: CanvasRenderingContext2D, elapsedSec: number): void {
+  const x = 2;
+  ctx.beginPath();
+  ctx.moveTo(x - 2, FACE.MOUTH_Y - 4);
+  ctx.quadraticCurveTo(x + 3.5, FACE.MOUTH_Y - 3, x, FACE.MOUTH_Y);
+  ctx.quadraticCurveTo(x + 3.5, FACE.MOUTH_Y + 3, x - 2, FACE.MOUTH_Y + 4);
+  ctx.lineWidth = 2.4;
+  ctx.strokeStyle = OUTLINE;
+  ctx.stroke();
+  const t = (elapsedSec % CUTE_FACE.KISS_HEART_LOOP_SEC) / CUTE_FACE.KISS_HEART_LOOP_SEC;
+  ctx.save();
+  ctx.globalAlpha *= t < 0.75 ? 1 : (1 - t) * 4;
+  drawFloatingHeart(ctx, x + 12 + t * 4, FACE.MOUTH_Y - 2 - t * CUTE_FACE.KISS_HEART_RISE_PX, 4 + t * 2.5, CUTE_FACE.KISS_HEART_COLOR);
+  ctx.restore();
+}
+
+/** "> <" squeezed laughing eyes. */
+function strokeSqueezedEyes(ctx: CanvasRenderingContext2D): void {
+  ctx.beginPath();
+  ctx.moveTo(-19, 2);
+  ctx.lineTo(-10, 5.5);
+  ctx.lineTo(-19, 9);
+  ctx.stroke();
+  strokeWinkEye(ctx);
+}
+
+/** Big open laugh: wide "D" mouth with a little tongue. */
+function fillLaughMouth(ctx: CanvasRenderingContext2D): void {
+  ctx.beginPath();
+  ctx.moveTo(-7.5, FACE.MOUTH_Y - 1);
+  ctx.lineTo(7.5, FACE.MOUTH_Y - 1);
+  ctx.quadraticCurveTo(7.5, FACE.MOUTH_Y + 9, 0, FACE.MOUTH_Y + 9);
+  ctx.quadraticCurveTo(-7.5, FACE.MOUTH_Y + 9, -7.5, FACE.MOUTH_Y - 1);
+  ctx.closePath();
+  ctx.fillStyle = FACE.MOUTH;
+  ctx.fill();
+  ctx.save();
+  ctx.clip();
+  ctx.beginPath();
+  ctx.ellipse(0, FACE.MOUTH_Y + 8.5, 4.6, 3.4, 0, 0, Math.PI * 2);
+  ctx.fillStyle = CUTE_FACE.TONGUE;
+  ctx.fill();
+  ctx.restore();
+  ctx.lineWidth = 2.2;
+  ctx.strokeStyle = OUTLINE;
+  ctx.stroke();
+}
+
 /** Big sparkly eye with a pink star in the pupil (the "Idol" star eye). */
 function drawStarEye(ctx: CanvasRenderingContext2D, x: number, twinkle: number): void {
   ctx.beginPath();
@@ -169,7 +296,8 @@ export function drawSunglasses(ctx: CanvasRenderingContext2D, scale = 1): void {
 
 /**
  * Signature dance faces in head-local coordinates (eyes at ±14, 5; mouth at 0, 14): Idol star eye + wink,
- * wink, Pikki Pikki deadpan, Gangnam sunglasses smirk, Cupid broken-heart pout, self-hug blush.
+ * wink, Pikki Pikki deadpan, Gangnam sunglasses smirk, Cupid broken-heart pout, self-hug blush, ninja focus,
+ * Tháp Tay Funky kiss / giggle / sparkle.
  */
 export function drawDanceFace(
   ctx: CanvasRenderingContext2D,
@@ -255,6 +383,31 @@ export function drawDanceFace(
       strokeHappyEye(ctx, -FACE.EYE_X);
       strokeHappyEye(ctx, FACE.EYE_X);
       if (!drawTalkingMouth(ctx, mouthOpen, elapsedSec)) fillOpenSmile(ctx, 5);
+      break;
+    case 'focus':
+      // Ảo thuật Ninja: focused, cool gaze and a smirk while the hand seals and strikes land
+      fillBlush(ctx, FACE.BLUSH, 0.9);
+      drawFocusEye(ctx, -1);
+      drawFocusEye(ctx, 1);
+      if (!drawTalkingMouth(ctx, mouthOpen, elapsedSec)) strokeSmirk(ctx);
+      break;
+    case 'kissy':
+      // Tháp Tay Funky: eyes closed, "3" kiss with a heart floating off it
+      fillBlush(ctx, FACE.IDOL_BLUSH, 1.2);
+      strokeHappyEye(ctx, -FACE.EYE_X);
+      strokeHappyEye(ctx, FACE.EYE_X);
+      if (!drawTalkingMouth(ctx, mouthOpen, elapsedSec)) drawKissLips(ctx, elapsedSec);
+      break;
+    case 'giggle':
+      fillBlush(ctx, FACE.IDOL_BLUSH, 1.3);
+      strokeSqueezedEyes(ctx);
+      if (!drawTalkingMouth(ctx, mouthOpen, elapsedSec)) fillLaughMouth(ctx);
+      break;
+    case 'sparkle':
+      fillBlush(ctx, FACE.IDOL_BLUSH, 1.1);
+      drawShinyEye(ctx, -1, Math.sin(elapsedSec * 8));
+      drawShinyEye(ctx, 1, Math.sin(elapsedSec * 8 + 1.2));
+      if (!drawTalkingMouth(ctx, mouthOpen, elapsedSec)) strokeCatSmile(ctx);
       break;
     default:
       break;
@@ -650,11 +803,10 @@ export function drawIdolEffects(ctx: CanvasRenderingContext2D, dance: DanceMotio
   }
 }
 
-/** Little dust clouds under the trotting feet (left / right alternate on every half beat). */
+/** Little dust clouds kicked up by each trot landing (one hop per beat, left / right alternating). */
 function drawGallopDust(ctx: CanvasRenderingContext2D, cx: number, dance: DanceMotion): void {
-  const halfBeat = dance.beatFrac < 0.5 ? 0 : 1;
-  const t = (dance.beatFrac * 2) % 1;
-  const side = (dance.beatIndex + halfBeat) % 2 === 0 ? -1 : 1;
+  const t = dance.beatFrac;
+  const side = dance.beatIndex % 2 === 0 ? -1 : 1;
   const baseY = STAGE_METRICS.COUNTER_TOP_Y - 4;
   ctx.save();
   ctx.globalAlpha *= 1 - t;
@@ -699,7 +851,7 @@ function drawLasso(ctx: CanvasRenderingContext2D, dance: DanceMotion): void {
   ctx.restore();
 }
 
-/** Cưỡi Ngựa ("Gangnam Style") overlays: trot dust, spinning lasso, sunglasses glint, "HEY!" burst. */
+/** Vũ Điệu Cao Bồi ("Gangnam Style") overlays: trot dust, spinning lasso, sunglasses glint, "HEY!" bursts. */
 export function drawHorseRideEffects(
   ctx: CanvasRenderingContext2D,
   dance: DanceMotion,
@@ -709,114 +861,141 @@ export function drawHorseRideEffects(
 ): void {
   const Q = DANCE_CUES.HORSE;
   const count = dance.poseCount;
-  if (isCount(Q.GALLOP_COUNTS, count) || isCount(Q.LASSO_COUNTS, count)) {
+  const beatInCount = dance.beatIndex % DANCE_BEATS_PER_COUNT;
+  const routineBeat = count * DANCE_BEATS_PER_COUNT + beatInCount;
+  const isLasso = isBeatInRanges(Q.LASSO_BEATS, routineBeat);
+  if (isLasso || isBeatInRanges(Q.GALLOP_BEATS, routineBeat) || isBeatInRanges(Q.RIDE_BEATS, routineBeat)) {
     drawGallopDust(ctx, cx, dance);
   }
-  if (isCount(Q.LASSO_COUNTS, count) && dance.countFrac > 0.15) {
+  // The rope only while the lasso hand is up over the head
+  if (isLasso && Math.min(dance.leftHandY, dance.rightHandY) < headY - HORSE_FX.LASSO_MIN_RAISE_PX) {
     drawLasso(ctx, dance);
   }
   if (isCount(Q.SHADES_COUNTS, count) && dance.countFrac > 0.35) {
     const glint = Math.sin(Math.min(1, (dance.countFrac - 0.35) / 0.4) * Math.PI);
     drawDanceSparkleStar(ctx, cx - 16, headY - 4, 2 + glint * 7, '#FFFFFF');
   }
-  if (isCount(Q.HEY_COUNTS, count)) {
+  const isHeyBeat =
+    (isCount(Q.HEY_COUNTS, count) && beatInCount === 0) ||
+    (isCount(Q.KICK_COUNTS, count) && beatInCount === 1) ||
+    (count === Q.FINALE_COUNT && beatInCount === 1);
+  if (isHeyBeat) {
     const pop = 1 - dance.beatFrac;
     ctx.save();
     ctx.globalAlpha *= Math.min(1, pop * 1.6);
-    drawShoutBubble(ctx, cx, Math.min(dance.leftHandY, dance.rightHandY) - 30 - dance.beatFrac * 10, 0.9 + pop * 0.3, shout, '#FFE066', '#E8335E');
+    // Over the raised fist, never lower than over the hat (the kicks keep the hands low)
+    const bubbleY = Math.min(dance.leftHandY, dance.rightHandY, headY - HORSE_FX.SHOUT_ABOVE_HEAD_PX) - 30;
+    drawShoutBubble(ctx, cx, bubbleY - dance.beatFrac * 10, 0.9 + pop * 0.3, shout, '#FFE066', '#E8335E');
+    ctx.restore();
+  }
+}
+
+/** Floor number popping beside the top fist of the tower (the "apateu" stacking game). */
+function drawAptFloorBadge(ctx: CanvasRenderingContext2D, dance: DanceMotion, floor: number, pop: number): void {
+  const isTopLeft = dance.leftHandY < dance.rightHandY;
+  const topX = isTopLeft ? dance.leftHandX : dance.rightHandX;
+  const topY = Math.min(dance.leftHandY, dance.rightHandY);
+  const color = APT_FX.FLOOR_COLORS[(floor - 1) % APT_FX.FLOOR_COLORS.length];
+  ctx.save();
+  ctx.globalAlpha *= Math.min(1, pop * 2);
+  ctx.beginPath();
+  ctx.arc(topX, topY, 12 + (1 - pop) * 14, 0, Math.PI * 2);
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = color;
+  ctx.stroke();
+  const bx = topX + 34;
+  const by = topY - 6 - (1 - pop) * 8;
+  ctx.beginPath();
+  ctx.arc(bx, by, 11 + pop * 2, 0, Math.PI * 2);
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.lineWidth = 2.2;
+  ctx.strokeStyle = OUTLINE;
+  ctx.stroke();
+  ctx.font = '900 14px "Fredoka", "Nunito", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#FFFDF9';
+  ctx.lineWidth = 3;
+  ctx.strokeText(String(floor), bx, by + 1);
+  ctx.fillText(String(floor), bx, by + 1);
+  ctx.restore();
+}
+
+/** Motion arcs on the side the head (hair) is whipping toward. */
+function drawAptWhipArcs(ctx: CanvasRenderingContext2D, dance: DanceMotion, cx: number, headY: number, pop: number): void {
+  const side = dance.headTiltRad < 0 ? -1 : 1;
+  ctx.save();
+  ctx.globalAlpha *= Math.min(1, pop * 1.5);
+  ctx.strokeStyle = OUTLINE;
+  ctx.lineWidth = 2.4;
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 2; i += 1) {
+    const r = 46 + i * 8;
+    ctx.beginPath();
+    ctx.arc(cx, headY - 4, r, side < 0 ? Math.PI - 0.4 : -0.4, side < 0 ? Math.PI + 0.3 : 0.3);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** Small hearts rising from (x, y), staggered over the beat. */
+function drawAptRisingHearts(ctx: CanvasRenderingContext2D, x: number, y: number, count: number, beatFrac: number, spread: number): void {
+  for (let i = 0; i < count; i += 1) {
+    const t = (beatFrac + i / count) % 1;
+    ctx.save();
+    ctx.globalAlpha *= t < 0.7 ? 1 : (1 - t) / 0.3;
+    const hx = x + Math.sin((t + i) * Math.PI * 2) * 6 + (i - (count - 1) / 2) * spread;
+    drawFloatingHeart(ctx, hx, y - t * 34, 5 + t * 3, APT_FX.HEART_COLORS[i % APT_FX.HEART_COLORS.length]);
     ctx.restore();
   }
 }
 
 /**
- * Chồng Tay APT overlays: floor numbers popping beside the top fist as the fists stack up (the "apateu" game),
- * "APT!" bursts, head-shake motion arcs, an X flash on the crossed arms, sparkles off the pointing finger.
+ * Tháp Tay Funky overlays (DANCE_CUES.APT routine beats): floor numbers beside the top fist of the tower, motion
+ * arcs on the hair whip, "FUNK!" bursts, hearts by the pillowed cheek, sparkles on the flexed fists and the pointing
+ * finger, a heart burst on the finale.
  */
 export function drawAptEffects(ctx: CanvasRenderingContext2D, dance: DanceMotion, cx: number, headY: number, shout: string): void {
   const Q = DANCE_CUES.APT;
-  const count = dance.poseCount;
+  const beatInCount = dance.beatIndex % DANCE_BEATS_PER_COUNT;
+  const routineBeat = dance.poseCount * DANCE_BEATS_PER_COUNT + beatInCount;
   const pop = 1 - dance.beatFrac;
-  if (isCount(Q.STACK_COUNTS, count)) {
-    const isTopLeft = dance.leftHandY < dance.rightHandY;
-    const topX = isTopLeft ? dance.leftHandX : dance.rightHandX;
-    const topY = Math.min(dance.leftHandY, dance.rightHandY);
-    // Floors 1..4 over the two stacking counts (one new floor per beat)
-    const isFirstStackCount = !isCount(Q.STACK_COUNTS, count - 1);
-    const floor = (isFirstStackCount ? 1 : 3) + Math.floor(dance.countFrac * 2);
-    const color = APT_FX.FLOOR_COLORS[(floor - 1) % APT_FX.FLOOR_COLORS.length];
-    ctx.save();
-    ctx.globalAlpha *= Math.min(1, pop * 2);
-    ctx.beginPath();
-    ctx.arc(topX, topY, 12 + (1 - pop) * 14, 0, Math.PI * 2);
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = color;
-    ctx.stroke();
-    const bx = topX + 34;
-    const by = topY - 6 - (1 - pop) * 8;
-    ctx.beginPath();
-    ctx.arc(bx, by, 11 + pop * 2, 0, Math.PI * 2);
-    ctx.fillStyle = color;
-    ctx.fill();
-    ctx.lineWidth = 2.2;
-    ctx.strokeStyle = OUTLINE;
-    ctx.stroke();
-    ctx.font = '900 14px "Fredoka", "Nunito", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#FFFDF9';
-    ctx.lineWidth = 3;
-    ctx.strokeText(String(floor), bx, by + 1);
-    ctx.fillText(String(floor), bx, by + 1);
-    ctx.restore();
+  if (isBeatInRanges(Q.STACK_BEATS, routineBeat)) {
+    drawAptFloorBadge(ctx, dance, (routineBeat % APT_FX.FLOOR_COLORS.length) + 1, pop);
     return;
   }
-  if (isCount(Q.SHOUT_COUNTS, count)) {
+  if (isBeatInRanges(Q.SHOUT_BEATS, routineBeat)) {
     ctx.save();
     ctx.globalAlpha *= Math.min(1, pop * 1.6);
-    drawShoutBubble(ctx, cx, Math.min(dance.leftHandY, dance.rightHandY) - 32 - dance.beatFrac * 10, 0.9 + pop * 0.3, shout, '#FFD23F', '#E0306E');
+    const bubbleY = Math.min(dance.leftHandY, dance.rightHandY, headY - APT_FX.SHOUT_ABOVE_HEAD_PX) - 30;
+    drawShoutBubble(ctx, cx, bubbleY - dance.beatFrac * 10, 0.9 + pop * 0.3, shout, '#FFD23F', '#E0306E');
     ctx.restore();
     return;
   }
-  if (isCount(Q.HEAD_SHAKE_COUNTS, count)) {
-    ctx.save();
-    ctx.strokeStyle = OUTLINE;
-    ctx.lineWidth = 2.4;
-    ctx.lineCap = 'round';
-    for (const side of [-1, 1] as const) {
-      for (let i = 0; i < 2; i += 1) {
-        ctx.beginPath();
-        ctx.arc(cx, headY - 4, 48 + i * 8, side < 0 ? Math.PI - 0.35 : -0.35, side < 0 ? Math.PI + 0.35 : 0.35);
-        ctx.stroke();
-      }
-    }
-    ctx.restore();
+  if (isBeatInRanges(Q.WHIP_BEATS, routineBeat)) {
+    drawAptWhipArcs(ctx, dance, cx, headY, pop);
     return;
   }
-  if (isCount(Q.CROSS_COUNTS, count) && dance.countFrac > 0.3) {
-    const t = Math.min(1, (dance.countFrac - 0.3) / 0.3);
-    ctx.save();
-    ctx.globalAlpha *= 1 - Math.max(0, dance.countFrac - 0.75) * 4;
-    ctx.lineCap = 'round';
-    const midX = (dance.leftHandX + dance.rightHandX) / 2;
-    const midY = (dance.leftHandY + dance.rightHandY) / 2 - 4;
-    const r = 18 + t * 22;
-    for (const [w, color] of [[7, OUTLINE], [4, '#FFD23F']] as const) {
-      ctx.lineWidth = w;
-      ctx.strokeStyle = color;
-      ctx.beginPath();
-      ctx.moveTo(midX - r, midY - r);
-      ctx.lineTo(midX - r * 0.55, midY - r * 0.55);
-      ctx.moveTo(midX + r, midY - r);
-      ctx.lineTo(midX + r * 0.55, midY - r * 0.55);
-      ctx.stroke();
-    }
-    ctx.restore();
+  if (isBeatInRanges(Q.CHEEK_BEATS, routineBeat)) {
+    const side = dance.headTiltRad < 0 ? -1 : 1;
+    drawAptRisingHearts(ctx, cx + side * 52, headY - 20, APT_FX.CHEEK_HEARTS, dance.beatFrac, 10);
     return;
   }
-  if (isCount(Q.POINT_COUNTS, count)) {
-    const pointX = dance.isMirrored ? dance.leftHandX - 22 : dance.rightHandX + 22;
-    const pointY = dance.isMirrored ? dance.leftHandY : dance.rightHandY;
-    drawDanceSparkleStar(ctx, pointX, pointY - 14, 3 + pop * 4, '#FFD23F');
+  if (isBeatInRanges(Q.FLEX_BEATS, routineBeat)) {
+    drawDanceSparkleStar(ctx, dance.leftHandX - 12, dance.leftHandY - 14, 3 + pop * 4, '#FFD23F');
+    drawDanceSparkleStar(ctx, dance.rightHandX + 12, dance.rightHandY - 14, 3 + pop * 4, '#FFD23F');
+    return;
+  }
+  if (isBeatInRanges(Q.POINT_BEATS, routineBeat)) {
+    const isLeftPointing = dance.leftHandShape === 'point';
+    const pointX = isLeftPointing ? dance.leftHandX - 22 : dance.rightHandX + 22;
+    const pointY = isLeftPointing ? dance.leftHandY : dance.rightHandY;
+    drawDanceSparkleStar(ctx, pointX, pointY - 10, 3 + pop * 4, '#FFD23F');
+    return;
+  }
+  if (routineBeat === Q.FINALE_BEAT) {
+    drawAptRisingHearts(ctx, cx, headY - 40, APT_FX.FINALE_HEARTS, dance.countFrac, 14);
   }
 }
 

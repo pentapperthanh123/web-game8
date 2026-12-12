@@ -1108,7 +1108,7 @@ function stepWindowNatureState(
 
   // 3. Step active birds & schedule next non-rain daytime flock
   let anyBirdActive = false;
-  const margin = WINDOW_NATURE_CONFIG.BIRDS.SPAWN_MARGIN_X + 12;
+  const margin = WINDOW_NATURE_CONFIG.BIRDS.SPAWN_MARGIN_PX + 12;
   for (let i = 0; i < state.birds.length; i += 1) {
     const bird = state.birds[i];
     if (!bird.active) continue;
@@ -2469,7 +2469,7 @@ export class AmbientSnowPool {
     ctx.restore();
 
     // Redraw wooden crossbars & inner window rim over the snow so snowfall stays outside the panes
-    drawNoelWindowMullions(ctx);
+    drawWindowMullions(ctx, NOEL_WINDOW_STYLE.frameColor, NOEL_WINDOW_STYLE.hasSnowFrost);
   }
 }
 

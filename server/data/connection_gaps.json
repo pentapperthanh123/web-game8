@@ -152,5 +152,12 @@
     "durationMs": 87969,
     "reason": "Kênh @bap.daily.lifestyle99 chưa bật LIVE — đang tự dò mỗi 5s để vào ngay khi lên sóng...",
     "username": "bap.daily.lifestyle99"
+  },
+  {
+    "from": 1796649149863,
+    "to": 1796649154779,
+    "durationMs": 4916,
+    "reason": "Mất kết nối TikTok LIVE — đang tự kết nối lại...",
+    "username": "bap.daily.lifestyle99"
   }
 ]

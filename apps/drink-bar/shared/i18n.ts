@@ -214,6 +214,12 @@ export interface DrinkBarMessages {
   danceNameSuper: string;
   danceNameHayHay: string;
   danceNameLangLa: string;
+  /** Guide board row of a dance started by a free chat keyword (screen readers / tooltip). */
+  danceChatRowHint: string;
+  /** Speech bubble when a viewer's chat keyword starts a free dance ({name}, {dance}). */
+  chatKeywordDanceSpeech: string;
+  /** Admin preview buttons for "Ảo thuật Ninja" at a test tempo. */
+  btnNinjaTempoPreview: string;
   danceNameMeoMeo: string;
   danceNameRuaTay: string;
   danceNameChatThit: string;
@@ -377,7 +383,7 @@ const EN_MESSAGES: DrinkBarMessages = {
   toppingFollowWelcomeSpeech: '🎉 Welcome Regular Guest! Full Topping unlocked!',
   bulletinUnlockToast: '🎉 Chào mừng Khách Quen {name}! Full Topping unlocked!',
   regularGuestBadge: 'Regular Guest',
-  vipGuestBadge: 'VIP Guest',
+  vipGuestBadge: 'VIP',
   btnTestJoin: '+ Join',
   btnTestFollowerJoin: '+ Regular Join',
   btnTestFollow: 'Sim Follow',
@@ -568,6 +574,9 @@ const EN_MESSAGES: DrinkBarMessages = {
   danceNameSuper: 'Star Spotlight',
   danceNameHayHay: 'Cheer Groove',
   danceNameLangLa: 'Ninja Mirage',
+  danceChatRowHint: 'Comment "{keyword}" to start {dance}',
+  chatKeywordDanceSpeech: '💨 {name} summoned {dance}!',
+  btnNinjaTempoPreview: 'Test Ninja {speed}x',
   danceNameMeoMeo: 'Kitty Meow',
   danceNameRuaTay: 'Hand Wash',
   danceNameChatThit: 'Chopping',
@@ -717,7 +726,7 @@ const VI_MESSAGES: DrinkBarMessages = {
   toppingFollowWelcomeSpeech: '🎉 Chào mừng Khách Quen! Full Topping unlocked!',
   bulletinUnlockToast: '🎉 Chào mừng Khách Quen {name}! Full Topping unlocked!',
   regularGuestBadge: 'Khách Quen',
-  vipGuestBadge: 'Khách VIP',
+  vipGuestBadge: 'VIP',
   btnTestJoin: '+ Khách vào',
   btnTestFollowerJoin: '+ Khách Quen vào',
   btnTestFollow: 'Sim Follow',
@@ -907,7 +916,10 @@ const VI_MESSAGES: DrinkBarMessages = {
   danceNameHype: 'Quẩy Nhiệt',
   danceNameSuper: 'Ngôi Sao Sân Khấu',
   danceNameHayHay: 'Cổ Động Vui',
-  danceNameLangLa: 'Ảo Thuật Ninja',
+  danceNameLangLa: 'Ảo thuật Ninja',
+  danceChatRowHint: 'Bình luận "{keyword}" để xem {dance}',
+  chatKeywordDanceSpeech: '💨 {name} gọi {dance}!',
+  btnNinjaTempoPreview: 'Thử Ninja {speed}x',
   danceNameMeoMeo: 'Mèo Meo',
   danceNameRuaTay: 'Rửa Tay',
   danceNameChatThit: 'Chặt Thịt',
@@ -1109,6 +1121,20 @@ export function formatLikeMilestoneDanceSpeech(
     return `🎉 ${heartsLabel} hearts! ${danceName} dance for everyone!`;
   }
   return `🎉 Đạt ${heartsLabel} Tim! Tặng cả nhà ${danceName}!`;
+}
+
+/** Bubble for a dance a viewer started with a free chat keyword; a long nickname is shortened to fit. */
+export function formatChatKeywordDanceSpeech(
+  nickname: string,
+  style: DanceStyle,
+  language: Language,
+  maxChars: number
+): string {
+  const template = getMessages(language).chatKeywordDanceSpeech.replace('{dance}', getDanceDisplayName(style, language));
+  const name = nickname.trim() || 'Ninja';
+  const room = Math.max(4, maxChars - (template.length - '{name}'.length));
+  const shortName = name.length > room ? `${name.slice(0, room - 1)}…` : name;
+  return template.replace('{name}', shortName);
 }
 
 const lastVariantIndexBySlot = new Map<string, number>();

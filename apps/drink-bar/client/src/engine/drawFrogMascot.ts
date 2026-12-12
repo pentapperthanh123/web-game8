@@ -4,7 +4,12 @@ import type { ThemeCharacterHatVariant, ThemeCharacterNeckVariant } from '@share
 import type { GiftTier } from '@shared/types';
 import { drawSunglasses } from './drawDanceEffects';
 import type { FrogCheerFrame, FrogCupidHitFrame } from './frogMascotState';
-import { drawThemeCharacterHat, drawThemeCharacterNeck } from './themeDecorRegistry';
+import {
+  drawRoyalCrownGraphic,
+  drawThemeCharacterHat,
+  drawThemeCharacterNeck,
+  type RoyalOwnerSkinTier,
+} from './themeDecorRegistry';
 
 const OUTLINE_WIDTH = 2.5;
 const TAU = Math.PI * 2;
@@ -12,6 +17,38 @@ const FROG_SHADES = {
   OFFSET_Y: -7.0,
   SCALE: 0.54,
 } as const;
+
+const FROG_ROYAL_CROWN_SPECS = {
+  OFFSET_Y: -20.5,
+  DIMS: {
+    HONORARY: { width: 19, height: 10.5 },
+    OWNER: { width: 22, height: 12 },
+  },
+} as const;
+
+function drawFrogHeadgear(
+  ctx: CanvasRenderingContext2D,
+  hatVariant: ThemeCharacterHatVariant,
+  ownerTier: RoyalOwnerSkinTier,
+  target: 'frog_standing' | 'frog_swoon',
+  hx: number,
+  hy: number,
+  swayPhase: number,
+  extraTiltRad = 0
+): void {
+  if (ownerTier !== 'NONE') {
+    const dim = FROG_ROYAL_CROWN_SPECS.DIMS[ownerTier];
+    drawRoyalCrownGraphic(ctx, hx, hy + FROG_ROYAL_CROWN_SPECS.OFFSET_Y, ownerTier, {
+      width: dim.width,
+      height: dim.height,
+      tiltRad: extraTiltRad,
+      sparklePhase: swayPhase,
+      showSparkles: false,
+    });
+    return;
+  }
+  drawThemeCharacterHat(ctx, hatVariant, target, hx, hy, swayPhase, null, extraTiltRad);
+}
 
 const FROG_COLORS = {
   SKIN: '#9BD67A',
@@ -845,7 +882,8 @@ export function drawFrogMascot(
   cupidHit: FrogCupidHitFrame | null = null,
   hatVariant: ThemeCharacterHatVariant = 'none',
   neckVariant: ThemeCharacterNeckVariant = 'none',
-  hasShades = false
+  hasShades = false,
+  ownerTier: RoyalOwnerSkinTier = 'NONE'
 ): void {
   const L = FROG_LAYOUT;
   const { SHAKING, FRANTIC, CHEER } = FROG_MASCOT;
@@ -912,7 +950,7 @@ export function drawFrogMascot(
     drawSunflowerHood(ctx, hx, hy, petalSpin);
     drawCupidHitHead(ctx, hx, hy, cupidHit.elapsedMs, eyePulse);
     drawThemeCharacterNeck(ctx, neckVariant, 'frog_swoon', 0, L.BODY_Y - L.BODY_RY, elapsedSec * 3.4);
-    drawThemeCharacterHat(ctx, hatVariant, 'frog_swoon', hx, hy, elapsedSec * 3.8);
+    drawFrogHeadgear(ctx, hatVariant, ownerTier, 'frog_swoon', hx, hy, elapsedSec * 3.8);
 
     // Stuck Cupid arrow on the upper sunflower hood (clear of both heart eyes)
     drawStuckCupidArrow(ctx, hx - 2, hy - 22, swoon.arrowWobble, swoon.arrowAlpha);
@@ -1002,16 +1040,9 @@ export function drawFrogMascot(
   drawSunflowerHood(ctx, 0, 0, petalSpin);
   const eyePulse = danceBeatPhase !== null ? Math.abs(Math.cos(danceBeatPhase)) : Math.abs(Math.sin(cheerSec * TAU * 1.6));
   drawHead(ctx, 0, 0, activeMode, elapsedSec * 6, isBigCheer, eyePulse, hasShades);
-  drawThemeCharacterHat(
-    ctx,
-    hatVariant,
-    'frog_standing',
-    0,
-    0,
-    danceBeatPhase !== null ? danceBeatPhase * 0.5 : elapsedSec * 3.8,
-    null,
-    danceBeatPhase !== null ? Math.sin(danceBeatPhase * 0.5) * 0.04 * cheerBlend : 0
-  );
+  const hatSwayPhase = danceBeatPhase !== null ? danceBeatPhase * 0.5 : elapsedSec * 3.8;
+  const hatExtraTilt = danceBeatPhase !== null ? Math.sin(danceBeatPhase * 0.5) * 0.04 * cheerBlend : 0;
+  drawFrogHeadgear(ctx, hatVariant, ownerTier, 'frog_standing', 0, 0, hatSwayPhase, hatExtraTilt);
   ctx.restore();
   drawThemeCharacterNeck(ctx, neckVariant, 'frog_standing', bodyDx, L.BODY_Y + bodyDy - L.BODY_RY, elapsedSec * 3.4);
 

@@ -419,8 +419,11 @@ export const GAMEPLAY_LIMITS = {
   TURBO_BREW_DURATION_MS: 16000,
   TURBO_BREW_MULTIPLIER: 1.85,
   TURBO_SHOWCASE_DURATION_MS: 1850,
-  /** Safety cap (30s); a dance lasts one choreography routine of its style (see shared/danceCatalog.ts). */
-  DANCE_MAX_DURATION_MS: 30000,
+  /**
+   * Safety cap; a dance lasts one choreography routine of its style (see shared/danceCatalog.ts). The longest
+   * routine is Vũ Điệu Cao Bồi (74 beats at 132 BPM = 33.6 s, the whole reference video up to the final pose).
+   */
+  DANCE_MAX_DURATION_MS: 35000,
   DANCE_TRANSITION_MS: 200,
   SPEECH_MAX_CHARS: 24,
   SPEECH_TTL_MS: 3200,
@@ -1168,6 +1171,175 @@ export const LANG_LA_DANCE = {
   SMOKE_PUFF_COUNT: 9,
   SMOKE_RADIUS_PX: 66,
   STAGE_LIGHT_ALPHA: 0.2,
+  // Beat-level choreography timing, measured on the reference video (optical flow folded on the beat grid):
+  // the arms move in the second half of a beat and stop dead on the kick, the knees sink right after it.
+  /** The arms snap into the next beat's pose over this last share of a beat (ease-out, lands on the kick). */
+  SNAP_LEAD_BEATS: 0.5,
+  /** Small overshoot of the snap before it settles on the beat (easeOutBack strength). */
+  SNAP_OVERSHOOT: 1.15,
+  /** Poses are evaluated this far ahead so the ~55 ms motion smoothing still lands them on the kick. */
+  VISUAL_LEAD_SEC: 0.05,
+  /** Hand shape / face switch to the next pose this far into the snap. */
+  SHAPE_SWITCH_SNAP: 0.45,
+  /**
+   * Knee dip over one beat (share of the pose's dip depth, + = down), [beat share, depth] keys joined by
+   * smoothsteps: deepest 0.13 beat after the kick, highest at 0.7 (video: +6 px at 0.125, -4.3 px at 0.75).
+   */
+  DIP_KEYS: [
+    [0, 0.35],
+    [0.13, 1],
+    [0.5, 0],
+    [0.7, -0.75],
+    [1, 0.35],
+  ],
+  /** Whole-body side shift per unit of weight side (video: torso centre ±12-15 px on a 480 px frame). */
+  BODY_SHIFT_PX: 9,
+  /** Hip / skirt shift per unit of weight side (the skirt and the hip joints of the legs). */
+  HIP_SHIFT_PX: 9,
+  /** Head lean toward the weight side, plus a crisp nod on the beats where the arms snap. */
+  HEAD_WEIGHT_TILT_RAD: 0.05,
+  HEAD_SNAP_RAD: 0.11,
+  HEAD_SNAP_DECAY: 7,
+  /** Decay of the on-the-kick accent of a held pose (pops, jabs) over one beat. */
+  KICK_DECAY: 4.2,
+  // Legs (drawn by the DANCE_LEG_RIG): legs snapped together on the half beat (video: feet close, knees nearly straight)
+  LEG_CLOSED_FOOT_X: 11,
+  LEG_CLOSED_KNEE_OUT_PX: 1,
+  /** Share of the beat over which the legs close after the kick; they open again with the arm snap. */
+  LEG_CLOSE_START: 0.12,
+  LEG_CLOSE_END: 0.42,
+  // Pooled VFX (drinkBarLoop): wind / chakra trails behind snapping hands and mini smoke puffs
+  /** A hand moving faster than this (px per frame) leaves a trail. */
+  TRAIL_MIN_SPEED_PX: 7,
+  TRAIL_LIFE_SEC: 0.34,
+  TRAIL_SIZE_PX: 5.5,
+  TRAIL_COLORS: ['rgba(111, 183, 255, 0.9)', 'rgba(168, 224, 108, 0.9)', 'rgba(255, 255, 255, 0.9)'],
+  SMOKE_PUFFS_PER_HAND: 2,
+  SMOKE_LIFE_SEC: 0.55,
+  SMOKE_SIZE_PX: 9,
+  SMOKE_SPEED_PX: 46,
+} as const;
+
+/**
+ * Articulated dance legs (front view), used by Ảo thuật Ninja and Vũ Điệu Cao Bồi: the hips ride with the body
+ * (sway, bounce, skirt swing) while the feet stand on the floor behind the counter.
+ */
+export const DANCE_LEG_RIG = {
+  /** Hip joints: ±px from the body center line, px below the torso top. */
+  HIP_HALF_SPAN_PX: 15,
+  HIP_DY: 100,
+  /** Floor line, px below the resting torso top (just under the counter top). */
+  FLOOR_DY: 154,
+  WIDTH_PX: 14,
+  /** Thigh = shin length: when the hips sink toward the planted feet the knees bend out (or in) by the leg's IK. */
+  SEGMENT_PX: 28,
+  /** Knee offset (px) at which that crouch bend goes fully the knee's way; smaller offsets bend partly (forward). */
+  BEND_DIR_PX: 6,
+  CROUCH_KNEE_GAIN: 0.9,
+  MAX_CROUCH_BEND_PX: 14,
+  /** The cream sock starts this share of the shin below the knee. */
+  SOCK_START: 0.12,
+} as const;
+
+/**
+ * "Vũ Điệu Cao Bồi" (style `cuoi_ngua`), timing measured on the reference video
+ * `shared/videos/YTSave.to_Shorts_Media_52fgfXjW2rA_...Gangnam-Style...720p.mp4` (same audio as
+ * dance-cuoi_ngua.mp3): 132.00 BPM, beats at 0.0857 s + n x 0.4545 s, one hop per beat.
+ */
+export const COWBOY_DANCE = {
+  /** Poses are evaluated this far ahead so the ~55 ms motion smoothing still lands them on the beat. */
+  VISUAL_LEAD_SEC: 0.05,
+  /** Default share of a beat over which arms and body glide into the next beat's pose (eased, lands on the beat). */
+  GLIDE_BEATS: 0.35,
+  /** Off-beat arm keys (the "and"): the arms leave the on-beat pose here and reach the off-beat pose at 0.5. */
+  OFF_BEAT_START: 0.15,
+  /** Hand shapes switch to the next pose this far into the glide. */
+  SHAPE_SWITCH_GLIDE: 0.5,
+  // Trot (video, on the music's beat grid: both feet leave the floor at ~0.15 beat, highest at ~0.53, land at ~0.92)
+  HOP_START: 0.15,
+  HOP_END: 0.92,
+  /** Body rise at the top of the hop (px). */
+  HOP_BODY_PX: 7,
+  /** Lift of the lifted foot / the other foot at the top of the hop (video: 73 / 46 px, legs scaled ~0.15-0.2). */
+  HOP_HIGH_FOOT_PX: 14,
+  HOP_LOW_FOOT_PX: 7,
+  /** The lifted leg's knee comes up and out (riding knees) at the top of the hop (px). */
+  HOP_KNEE_UP_PX: 9,
+  HOP_KNEE_OUT_PX: 5,
+  /** Knees absorb each landing: body dip on the beat (px) and its decay over the beat. */
+  LAND_DIP_PX: 3,
+  LAND_DIP_DECAY: 9,
+  /** Reins: the crossed fists are pulled down on each landing (px). */
+  REIN_PULL_PX: 4,
+  /** Lasso: the raised hand circles once per beat (ellipse radii, px), highest at the top of the hop. */
+  LASSO_RX: 14,
+  LASSO_RY: 8,
+  /** Hands on the hips: the head turns to the side on alternate beats (rad). */
+  LOOK_TILT_RAD: 0.13,
+  /** Sideways ride: small knee bounce on every beat (px). */
+  RIDE_BOB_PX: 3,
+  /** Decay of the on-the-beat hand pop (hey fist, kicks) over one beat. */
+  POP_DECAY: 4,
+  /** Jump spin (video: arm up on beat 50, jump at 50.5, lands turned at 51.5): start share of its beat, length, hop. */
+  SPIN_START_FRAC: 0.45,
+  SPIN_BEATS: 1,
+  SPIN_HOP_PX: 10,
+  /** Sideways ride: the body is drawn this narrow (turned three-quarters). */
+  SIDE_TURN_SCALE_X: 0.8,
+  /** Whole-body / hip side shift per unit of weight side (px). */
+  BODY_SHIFT_PX: 8,
+  HIP_SHIFT_PX: 8,
+} as const;
+
+/** "Tháp Tay Funky" (style `apt`, client/src/engine/danceApt.ts): one key per beat of the reference video. */
+export const APT_DANCE = {
+  /** Poses run this far ahead of the music, so the motion smoothing still lands them on the beat. */
+  VISUAL_LEAD_SEC: 0.05,
+  /** Default share of the previous beat over which the arms glide into a pose. */
+  GLIDE_BEATS: 0.4,
+  /** "And" arms (between two beats) start this far into the beat and are reached at 0.5. */
+  OFF_BEAT_START: 0.12,
+  /** Hand shapes and face switch to the next beat's once the glide is this far along. */
+  SHAPE_SWITCH_GLIDE: 0.5,
+  /** Knee bounce: the body sits this much lower on the beat (px), back up on the "and". */
+  BOUNCE_PX: 4,
+  /** Hair-whip section: the head swings this far each beat (rad) and the body bobs deeper. */
+  HAIR_WHIP_TILT_RAD: 0.2,
+  HAIR_WHIP_BOUNCE_PX: 6,
+  /** Step in place: lifted foot and knee rise at the top of the step (px). */
+  STEP_FOOT_PX: 14,
+  STEP_KNEE_UP_PX: 12,
+  STEP_BODY_PX: 3,
+  /** Fist stack: each new floor lands this much higher than the last (px), four floors per stack. */
+  STACK_FLOOR_PX: 9,
+  STACK_FLOORS: 4,
+  /** Hand pop on a landing decays at this rate (1/beat). */
+  POP_DECAY: 4,
+  /** Whole-body / hip side shift per unit of weight side (px). */
+  BODY_SHIFT_PX: 7,
+  HIP_SHIFT_PX: 9,
+} as const;
+
+/**
+ * Free chat keywords that start "Ảo thuật Ninja" (no gift needed). Matched as whole words after accents
+ * are removed, only on messages that are not drink orders. The cooldowns keep a busy chat from looping it.
+ */
+export const CHAT_DANCE_TRIGGER = {
+  STYLE: 'lang_la',
+  KEYWORDS: ['ninja', 'ao thuat', 'ket an', 'nhay'],
+  /** Shortest gap between two keyword dances, counted from the end of the last dance of any kind. */
+  GLOBAL_COOLDOWN_MS: 90_000,
+  /** One viewer can start it at most this often. */
+  USER_COOLDOWN_MS: 300_000,
+} as const;
+
+/** Test mode: play one dance (music + beat clock) faster to check sync. Used by admin buttons and hotkeys. */
+export const DANCE_TEST_TEMPO = {
+  PRESETS: [1, 1.3],
+  MIN_SCALE: 0.5,
+  MAX_SCALE: 2,
+  /** Shift+N plays Ảo thuật Ninja at PRESETS[0], Shift+M at PRESETS[1] (overlay test shortcuts). */
+  NINJA_HOTKEYS: ['KeyN', 'KeyM'],
 } as const;
 
 export const FROG_MASCOT = {

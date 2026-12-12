@@ -18,12 +18,12 @@ import {
   Unlock,
   UserPlus,
 } from 'lucide-react';
-import { GAMEPLAY_LIMITS, GIFT_REWARD_LADDER } from '@shared/config';
+import { DANCE_TEST_TEMPO, GAMEPLAY_LIMITS, GIFT_REWARD_LADDER } from '@shared/config';
 import { GIFT_STINGER_IDS } from '@shared/giftStingers';
 import { pickVirtualGuestName } from '@shared/virtualGuests';
 import { DrinkProductThumb } from '@shared/DrinkProductThumb';
 import { getDanceDisplayName, getMessages, getPaceLabel } from '@shared/i18n';
-import { ACTIVE_DANCE_CATALOG } from '@shared/danceCatalog';
+import { ACTIVE_DANCE_CATALOG, DANCE_CATALOG_MAP } from '@shared/danceCatalog';
 import {
   DRINK_CATEGORIES,
   getRecipesByCategory,
@@ -106,6 +106,9 @@ const GIFT_RUNG_BUTTON_CLASSES: readonly string[] = [
 
 /** Roses in the combo test: enough to climb R1 -> R5 (Honorary Owner 30 xu) inside one combo. */
 const ROSE_COMBO_TEST_COUNT = 30;
+
+/** Dance checked by the tempo test buttons (Ảo thuật Ninja), solo at each DANCE_TEST_TEMPO preset. */
+const TEMPO_TEST_DANCE = DANCE_CATALOG_MAP.lang_la;
 
 const DANCE_BUTTON_CLASSES: Readonly<Record<DanceStyle, string>> = {
   heart_sway: 'bg-[#FDE0C6] hover:bg-[#FBD1AC] text-[#3B2820]',
@@ -555,6 +558,24 @@ export const AutoBotBarPanel: React.FC<AutoBotBarPanelProps> = ({
             >
               <Music className="w-3 h-3 shrink-0" />
               <span className="truncate">{getDanceDisplayName(entry.style, language)}</span>
+            </button>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-2 gap-1">
+          {DANCE_TEST_TEMPO.PRESETS.map((tempoScale) => (
+            <button
+              key={tempoScale}
+              type="button"
+              onClick={() =>
+                triggerTikTokDanceTest(TEMPO_TEST_DANCE.manualTier, TEMPO_TEST_DANCE.style, tempoScale)
+              }
+              className={`bar-btn ${DANCE_BUTTON_CLASSES[TEMPO_TEST_DANCE.style]} px-1.5 py-1 text-[10.5px] font-black inline-flex items-center justify-center gap-1 cursor-pointer`}
+            >
+              <Music className="w-3 h-3 shrink-0" />
+              <span className="truncate">
+                {msg.btnNinjaTempoPreview.replace('{speed}', tempoScale.toFixed(1))}
+              </span>
             </button>
           ))}
         </div>

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Crown, Music } from 'lucide-react';
-import { DANCE_BOARD_CYCLE_MS } from '@shared/config';
+import { Crown, MessageCircle, Music } from 'lucide-react';
+import { CHAT_DANCE_TRIGGER, DANCE_BOARD_CYCLE_MS } from '@shared/config';
 import { getDanceDisplayName, getMessages } from '@shared/i18n';
 import { getDrinkBarTheme } from '@shared/themes';
 import type { DanceStyle, FreeToppingTreat, HonoraryOwner, ThemeTreat } from '@shared/types';
@@ -10,7 +10,6 @@ import { DonorAvatarBadge } from './DonorAvatarBadge';
 // Real TikTok gift icons (1 / 5 / 10 coins) + Shop treat & Owner tier icons
 import GIFT_IMAGE_ROSE from '@shared/assets/gifts/rose.webp';
 import GIFT_IMAGE_TIKTOK from '@shared/assets/gifts/tiktok.webp';
-import GIFT_IMAGE_GG from '@shared/assets/gifts/gg.webp';
 import GIFT_IMAGE_ICE_CREAM_CONE from '@shared/assets/gifts/ice-cream-cone.webp';
 import GIFT_IMAGE_FINGER_HEART from '@shared/assets/gifts/finger-heart.webp';
 import GIFT_IMAGE_DRIP_BREWING from '@shared/assets/gifts/drip-brewing.webp';
@@ -22,10 +21,16 @@ import GIFT_IMAGE_GALAXY from '@shared/assets/gifts/galaxy.webp';
 
 interface DanceGuideRow {
   style: DanceStyle;
-  /** The real TikTok gift that starts this dance (see DANCE_CATALOG in shared/danceCatalog.ts). */
-  giftImage: string;
+  /**
+   * The real TikTok gift that starts this dance (see DANCE_CATALOG in shared/danceCatalog.ts). Null = the dance
+   * starts from a free chat keyword (CHAT_DANCE_TRIGGER): the row shows the keyword, never a gift or a price.
+   */
+  giftImage: string | null;
   rowClass: string;
 }
+
+/** The keyword shown on the chat-started dance row (the first of CHAT_DANCE_TRIGGER.KEYWORDS). */
+const CHAT_DANCE_KEYWORD = CHAT_DANCE_TRIGGER.KEYWORDS[0];
 
 interface OwnerGuideTierRow {
   id: string;
@@ -52,7 +57,7 @@ const RIGHT_BOARD_SLIDES = ['dance', 'owner'] as const;
 const DANCE_GUIDE_ROWS: readonly DanceGuideRow[] = [
   { style: 'heart_sway', giftImage: GIFT_IMAGE_ROSE, rowClass: 'bg-[#FFF2F6] text-[#9E3A5A]' },
   { style: 'hay_hay', giftImage: GIFT_IMAGE_TIKTOK, rowClass: 'bg-[#EAF7FB] text-[#1E6A7E]' },
-  { style: 'lang_la', giftImage: GIFT_IMAGE_GG, rowClass: 'bg-[#EDF8E6] text-[#3F6B22]' },
+  { style: 'lang_la', giftImage: null, rowClass: 'bg-[#EDF8E6] text-[#3F6B22]' },
   { style: 'apt', giftImage: GIFT_IMAGE_ICE_CREAM_CONE, rowClass: 'bg-[#FFEAF2] text-[#B02A62]' },
   { style: 'cuoi_ngua', giftImage: GIFT_IMAGE_FINGER_HEART, rowClass: 'bg-[#FFF3DF] text-[#8A4B0F]' },
   { style: 'super_spin', giftImage: GIFT_IMAGE_DRIP_BREWING, rowClass: 'bg-[#FFF0F7] text-[#9B295F]' },
@@ -277,22 +282,42 @@ export const RightGuideBoard: React.FC = () => {
             <div key="dance" className="min-h-[195px] space-y-[3px] leading-tight animate-order-slide">
               {DANCE_GUIDE_ROWS.map(({ style, giftImage, rowClass }) => {
                 const danceName = getDanceDisplayName(style, language);
-                const rowLabel = msg.ctaDanceRowLabel.replace('{dance}', danceName);
+                // Chat-started dance: name + keyword chip only (no gift icon, no price next to it)
+                const rowLabel = giftImage ? msg.ctaDanceRowLabel.replace('{dance}', danceName) : danceName;
                 const labelSizeClass = rowLabel.length > 18 ? 'text-[10.2px]' : 'text-[11px]';
+                const chatHint = msg.danceChatRowHint
+                  .replace('{keyword}', CHAT_DANCE_KEYWORD)
+                  .replace('{dance}', danceName);
                 return (
                   <div
                     key={style}
+                    title={giftImage ? undefined : chatHint}
                     className={`rounded-full border border-[#3B2820]/35 pl-[2px] pr-2 py-[1px] flex items-center gap-1 ${rowClass}`}
                   >
-                    <img
-                      src={giftImage}
-                      alt={rowLabel}
-                      draggable={false}
-                      className="w-[26px] h-[26px] object-contain shrink-0 drop-shadow-[0_1px_1px_rgba(59,40,32,0.3)]"
-                    />
+                    {giftImage ? (
+                      <img
+                        src={giftImage}
+                        alt={rowLabel}
+                        draggable={false}
+                        className="w-[26px] h-[26px] object-contain shrink-0 drop-shadow-[0_1px_1px_rgba(59,40,32,0.3)]"
+                      />
+                    ) : (
+                      <span
+                        role="img"
+                        aria-label={chatHint}
+                        className="w-[26px] h-[26px] shrink-0 rounded-full bg-[#FFFDF9] border border-[#3B2820]/35 flex items-center justify-center"
+                      >
+                        <MessageCircle className="w-[15px] h-[15px]" strokeWidth={2.6} />
+                      </span>
+                    )}
                     <span className={`truncate ${labelSizeClass} font-black tracking-tight leading-[1.3]`}>
                       {rowLabel}
                     </span>
+                    {!giftImage && (
+                      <span className="ml-auto shrink-0 rounded-full bg-[#FFFDF9] border border-[#3B2820]/35 px-[5px] text-[9.5px] font-black leading-[1.35]">
+                        {CHAT_DANCE_KEYWORD}
+                      </span>
+                    )}
                   </div>
                 );
               })}

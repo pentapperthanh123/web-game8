@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
-import { GIFT_OVERLAY_RULES, STAGE_METRICS } from '@shared/config';
+import { DANCE_TEST_TEMPO, GIFT_OVERLAY_RULES, STAGE_METRICS } from '@shared/config';
+import { DANCE_CATALOG_MAP } from '@shared/danceCatalog';
 import { getDanceDisplayName, getMessages, type DrinkBarMessages } from '@shared/i18n';
 import { resolveGiftAssetUrl } from '../engine/giftIconRain';
 import { GIFT_CARD_LAYOUT, GIFT_RIBBON_LAYOUT, GIFT_THANKS_LAYOUT } from '../engine/giftOverlayLayout';
@@ -23,6 +24,8 @@ const TEST_SHORTCUT_COMBO = 'Digit7';
 const TEST_SHORTCUT_CROWD = 'Digit8';
 const TEST_SHORTCUT_GIFTS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'] as const;
 const TYPING_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
+/** Shift+N / Shift+M: Ảo thuật Ninja alone at each test tempo preset (music sync / 30 FPS check). */
+const TEMPO_TEST_DANCE = DANCE_CATALOG_MAP.lang_la;
 
 function isGiftTestUrlEnabled(): boolean {
   if (typeof window === 'undefined') return false;
@@ -33,7 +36,20 @@ function truncateName(name: string, maxChars: number): string {
   return name.length > maxChars ? `${name.slice(0, maxChars - 1)}…` : name;
 }
 
+function runTempoTestShortcut(code: string): boolean {
+  const presetIndex = DANCE_TEST_TEMPO.NINJA_HOTKEYS.indexOf(
+    code as (typeof DANCE_TEST_TEMPO.NINJA_HOTKEYS)[number]
+  );
+  const tempoScale = DANCE_TEST_TEMPO.PRESETS[presetIndex];
+  if (tempoScale === undefined) return false;
+  useDrinkBarStore
+    .getState()
+    .triggerTikTokDance(TEMPO_TEST_DANCE.manualTier, TEMPO_TEST_DANCE.style, tempoScale);
+  return true;
+}
+
 function runTestShortcut(code: string): boolean {
+  if (runTempoTestShortcut(code)) return true;
   if (code === TEST_SHORTCUT_COMBO) {
     simulateComboSpam();
     return true;
@@ -48,7 +64,10 @@ function runTestShortcut(code: string): boolean {
   return true;
 }
 
-/** Hidden Shift+1..8 test shortcuts; off for the rest of the session once a real TikTok event arrives. */
+/**
+ * Hidden test shortcuts (Shift+1..8 gifts, Shift+N / Shift+M Ninja tempo test); off for the rest of the
+ * session once a real TikTok event arrives.
+ */
 function useGiftTestShortcuts(): void {
   const isLiveDetected = useGiftOverlayStore((s) => s.isLiveDetected);
 

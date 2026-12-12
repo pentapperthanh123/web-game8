@@ -944,11 +944,13 @@ export function triggerUnlockUserToppings(
 
 export function triggerTikTokDanceTest(
   danceTier: GiftTier = 'LARGE',
-  danceStyle?: DanceStyle
+  danceStyle?: DanceStyle,
+  danceTempoScale?: number
 ): void {
   drinkBarAdminBridge.emitAdminAction('TRIGGER_TIKTOK_DANCE', {
     danceTier,
     danceStyle,
+    danceTempoScale,
   });
 }
 

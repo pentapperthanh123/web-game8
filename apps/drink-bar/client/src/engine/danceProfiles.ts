@@ -1,7 +1,8 @@
-import { LANG_LA_DANCE } from '@shared/config';
-import { DANCE_BEATS_PER_COUNT, DANCE_CATALOG_MAP, getDanceRoutineMs } from '@shared/danceCatalog';
+import { DANCE_LEG_RIG, LANG_LA_DANCE } from '@shared/config';
+import { DANCE_BEATS_PER_COUNT, DANCE_CATALOG_MAP, DANCE_CUES } from '@shared/danceCatalog';
 import type { DanceStyle } from '@shared/types';
-import type { DanceMotion, PoseMove } from './danceChoreography';
+import type { BeatDanceFrame, DanceFace, DanceLegFrame, DanceMotion, PoseMove } from './danceChoreography';
+import { legShape, type DanceLegShape } from './danceLegRig';
 
 /**
  * Pure audio-locked beat clock snapshot (seconds from audio.currentTime / AudioContext.currentTime).
@@ -32,21 +33,12 @@ const CHOREO_TUNING = {
   APT_STACK_LAND_PX: 5,
   APT_PUNCH_SNAP_PX: 15,
   APT_HEAD_SHAKE_RAD: 0.25,
-  HORSE_LASSO_RX: 18,
-  HORSE_LASSO_RY: 9,
-  HORSE_REIN_BOUNCE_PX: 8,
-  HORSE_DOUBLE_HOP_PX: 10,
   IDOL_WOTA_SWEEP_PX: 38,
   IDOL_WOTA_ARC_LIFT_PX: 14,
   IDOL_WOTA_CIRCLE_RX: 26,
   IDOL_WOTA_CIRCLE_RY: 20,
   IDOL_WINK_HEAD_RAD: 0.14,
-  LANGLA_SEAL_SNAP_PX: 6,
-  LANGLA_DROP_HEAD_RAD: 0.13,
-  LANGLA_FLUTTER_PX: 4.5,
 } as const;
-
-const HORSE_TROT_LEG_SIGNS: readonly number[] = [-1, 1, -1, -1, 1, -1, 1, 1];
 
 export function clampDanceUnit(value: number): number {
   if (value <= 0) return 0;
@@ -99,48 +91,545 @@ export function resolveDanceBeatClock(
   };
 }
 
-/**
- * Gangnam-style 8-step horse trot cadence ("Left, Right, Left-Left, Right, Left, Right-Right")
- * quantized on half-beats so hooves and crossed reins snap together cleanly at 132 BPM.
- */
-function resolveHorseTrotLegWave(beatPos: number): number {
-  const stepIdx = Math.floor(beatPos * 2) % HORSE_TROT_LEG_SIGNS.length;
-  const nextStepIdx = (stepIdx + 1) % HORSE_TROT_LEG_SIGNS.length;
-  const stepFrac = (beatPos * 2) % 1;
-  const smooth = stepFrac * stepFrac * (3 - 2 * stepFrac);
-  const a = HORSE_TROT_LEG_SIGNS[stepIdx];
-  const b = HORSE_TROT_LEG_SIGNS[nextStepIdx];
-  return a + (b - a) * smooth;
-}
-
-export interface LangLaFrameOutput {
+/** Ảo thuật Ninja frame: the beat-level dance frame plus the ninja effect cues. */
+export interface LangLaFrameOutput extends BeatDanceFrame {
   ninjaPhase: number;
   ninjaCloneSeal: number;
   ninjaPoof: number;
   ninjaPhase3Sec: number;
-  leftHandShape: DanceMotion['leftHandShape'];
-  rightHandShape: DanceMotion['rightHandShape'];
-  turnScaleX: number;
-  spinProgress: number;
-  bodyLeanRad: number;
-  swayX: number;
-  bounceY: number;
-  headTiltRad: number;
-  hipShakeX: number;
-  hipTiltRad: number;
-  legBeatOffset: number;
-  leftHandX: number;
-  leftHandY: number;
-  rightHandX: number;
-  rightHandY: number;
-  elbowOutX: number;
-  elbowDownY: number;
+  ninjaSnap: number;
+  ninjaSmokeCue: boolean;
+}
+
+/** Accent layered on a held ninja pose, on the beat. */
+type NinjaMicroMove =
+  | 'none'
+  /** Wave: the swept-out hand ripples up after the kick and back down. */
+  | 'wave_flow'
+  /** Stacked forearms roll hand over hand once per beat. */
+  | 'stack_roll'
+  /** Raised diagonal arm pushes out on the kick, the chest fist pumps. */
+  | 'diag_pulse'
+  /** "X" guard: both hands pop up on the kick. */
+  | 'x_pop'
+  | 'point_jab'
+  /** Flower hands flutter by the cheeks, head swaying. */
+  | 'cheeks'
+  | 'prayer_seal'
+  /** Palm pushes out on the kick, the other fist recoils. */
+  | 'palm_strike'
+  /** Wrists flap in turn on the half beats. */
+  | 'wing_flap'
+  /** One-leg crane: arms lift on the kick. */
+  | 'crane';
+
+/**
+ * Leg move of one beat, as seen on the reference video. The "free" leg is the one away from the weight side
+ * (weight < 0: hips over the left foot, the right leg is free).
+ */
+type NinjaLegStyle =
+  /** Knees bow out on the kick, the free leg reaching wider on a pivoting foot; legs snap together on the half beat. */
+  | 'twist'
+  /** Knees in, feet apart ("X" legs under the X guard and the seal). */
+  | 'knock'
+  /** Wide stance, both knees out. */
+  | 'horse'
+  /** Wide "A" stance, legs nearly straight. */
+  | 'wide'
+  /** Legs straight and close. */
+  | 'stand'
+  /** Standing, the free foot up on its toe with the knee turned in. */
+  | 'tap'
+  /** The free leg stretched out to the side. */
+  | 'extend'
+  /** Deep crouch on the weighted leg, the free leg stretched out low. */
+  | 'lunge'
+  /** The free foot tucked up behind the standing calf. */
+  | 'flamingo'
+  /** The free knee raised to hip height. */
+  | 'crane';
+
+/**
+ * One beat of "Ảo thuật Ninja". Hand x is relative to the body center, hand y to the torso top (head center
+ * y -30, mouth -16, chin +4, shoulders (±36, +22), chest +30, hips +58; arms reach 98 px from the shoulder).
+ * "left" / "right" are screen sides, as seen in the reference video.
+ */
+interface NinjaKeyPose {
+  lx: number;
+  ly: number;
+  rx: number;
+  ry: number;
+  leftElbowBiasX: number;
+  leftElbowBiasY: number;
+  rightElbowBiasX: number;
+  rightElbowBiasY: number;
+  /** Knee dip depth on the beat (px, see LANG_LA_DANCE.DIP_KEYS). */
+  dip: number;
+  /** Knees bent: the whole body sits this many px lower. */
+  crouch: number;
+  /** Weight side, -1 screen-left .. 1 screen-right (whole-body shift, measured per beat on the video). */
+  weight: number;
+  tilt: number;
+  /** Torso side lean (rad). */
+  lean: number;
+  leftHand: DanceMotion['leftHandShape'];
+  rightHand: DanceMotion['rightHandShape'];
+  face: DanceFace;
+  move: NinjaMicroMove;
+  /** This beat opens with a mini smoke puff (big pose change). */
+  smoke: boolean;
+  legs: NinjaLegStyle;
+}
+
+function ninjaPose(
+  lx: number,
+  ly: number,
+  rx: number,
+  ry: number,
+  extra: Partial<Omit<NinjaKeyPose, 'lx' | 'ly' | 'rx' | 'ry'>> = {}
+): NinjaKeyPose {
+  return {
+    lx,
+    ly,
+    rx,
+    ry,
+    leftElbowBiasX: -14,
+    leftElbowBiasY: 12,
+    rightElbowBiasX: 14,
+    rightElbowBiasY: 12,
+    dip: 5,
+    crouch: 4,
+    weight: 0,
+    tilt: 0,
+    lean: 0,
+    leftHand: 'round',
+    rightHand: 'round',
+    face: 'focus',
+    move: 'none',
+    smoke: false,
+    legs: 'twist',
+    ...extra,
+  };
+}
+
+/** Left-right mirror (hands, elbows, shapes, weight, tilt and lean swap sides). */
+function mirrorNinjaPose(p: NinjaKeyPose): NinjaKeyPose {
+  return {
+    ...p,
+    lx: -p.rx,
+    ly: p.ry,
+    rx: -p.lx,
+    ry: p.ly,
+    leftElbowBiasX: -p.rightElbowBiasX,
+    leftElbowBiasY: p.rightElbowBiasY,
+    rightElbowBiasX: -p.leftElbowBiasX,
+    rightElbowBiasY: p.leftElbowBiasY,
+    leftHand: p.rightHand,
+    rightHand: p.leftHand,
+    weight: -p.weight,
+    tilt: -p.tilt,
+    lean: -p.lean,
+  };
+}
+
+/** Same arms with the weight on another side (the hips change side on almost every beat in the video). */
+function onWeight(p: NinjaKeyPose, weight: number): NinjaKeyPose {
+  return { ...p, weight };
+}
+
+function withSmoke(p: NinjaKeyPose): NinjaKeyPose {
+  return { ...p, smoke: true };
+}
+
+/** Same pose with another leg move (the legs change more often than the arms). */
+function withLegs(p: NinjaKeyPose, legs: NinjaLegStyle): NinjaKeyPose {
+  return { ...p, legs };
+}
+
+const STRAIGHT_ARMS = { leftElbowBiasX: 0, leftElbowBiasY: 4, rightElbowBiasX: 0, rightElbowBiasY: 4 } as const;
+const PALMS = { leftHand: 'palm', rightHand: 'palm' } as const;
+
+// Key poses, named after what the reference video shows (time = video seconds)
+/** 8.09 s: low wide stance leaning left, left forearm folded across the chest, right arm swept low-right. */
+const WAVE_HIGH_L = ninjaPose(4, 30, 80, 62, {
+  leftElbowBiasX: -30, leftElbowBiasY: 10, rightElbowBiasX: 10, rightElbowBiasY: -6,
+  dip: 6, crouch: 8, weight: -1, tilt: -0.1, lean: -0.07, move: 'wave_flow',
+});
+const WAVE_HIGH_R = mirrorNinjaPose(WAVE_HIGH_L);
+/** 22.86 s: the same wave lower, the swept arm now on the leaning side and the other forearm across the waist. */
+const WAVE_LOW_L = ninjaPose(-80, 64, -6, 46, {
+  leftElbowBiasX: -10, leftElbowBiasY: -6, rightElbowBiasX: 30, rightElbowBiasY: 10,
+  dip: 6, crouch: 10, weight: -1, tilt: -0.1, lean: -0.08, move: 'wave_flow',
+});
+const WAVE_LOW_R = mirrorNinjaPose(WAVE_LOW_L);
+/** 9.94 s: forearms stacked flat in front of the belly. */
+const STACK_LOW = ninjaPose(16, 34, -16, 44, {
+  leftElbowBiasX: -30, leftElbowBiasY: 8, rightElbowBiasX: 30, rightElbowBiasY: 8,
+  crouch: 6, move: 'stack_roll',
+});
+/** 11.78 s: fist across the chest, right arm thrown up-right on a diagonal, body leaning left. */
+const DIAG_UP = ninjaPose(4, 26, 86, -44, {
+  leftElbowBiasX: -30, leftElbowBiasY: 6, rightElbowBiasX: 8, rightElbowBiasY: 4,
+  leftHand: 'fist', rightHand: 'palm', crouch: 8, tilt: -0.08, lean: -0.06, move: 'diag_pulse',
+});
+/** 13.63 s: both arms opened low and wide. */
+const SPREAD_LOW = ninjaPose(-84, 60, 84, 60, {
+  leftElbowBiasX: -8, leftElbowBiasY: -6, rightElbowBiasX: 8, rightElbowBiasY: -6, dip: 6, crouch: 9,
+});
+/** 14.09 s: forearms crossed into an "X" in front of the chest, palms out. */
+const X_GUARD = ninjaPose(22, 8, -22, 8, {
+  leftElbowBiasX: -17, leftElbowBiasY: 25, rightElbowBiasX: 17, rightElbowBiasY: 25,
+  ...PALMS, crouch: 6, move: 'x_pop',
+});
+/** 15.48 s: the "X" raised to the chin. */
+const X_GUARD_HIGH = ninjaPose(16, 2, -16, 2, {
+  leftElbowBiasX: -16, leftElbowBiasY: 26, rightElbowBiasX: 16, rightElbowBiasY: 26,
+  ...PALMS, crouch: 6, move: 'x_pop',
+});
+/** 17.32 s: both hands point straight at the camera. */
+const POINT_FWD = ninjaPose(-8, 22, 8, 22, {
+  leftElbowBiasX: -26, leftElbowBiasY: 12, rightElbowBiasX: 26, rightElbowBiasY: 12,
+  leftHand: 'point', rightHand: 'point', face: 'wink', move: 'point_jab',
+});
+/** 17.79 s / 18.25 s: arms thrown open into a T. */
+const T_OPEN = ninjaPose(-112, 12, 112, 12, { ...STRAIGHT_ARMS, ...PALMS, dip: 6 });
+/** 18.71 s: upper arms level, forearms hanging limp like a puppet. */
+const PUPPET = ninjaPose(-80, 48, 80, 48, {
+  leftElbowBiasX: -30, leftElbowBiasY: -26, rightElbowBiasX: 30, rightElbowBiasY: -26, face: 'happy',
+});
+/** 19.17 s: one forearm flat under the chin, the other hand resting on it. */
+const CHIN_REST = ninjaPose(14, 6, -4, -2, {
+  leftElbowBiasX: -28, leftElbowBiasY: 16, rightElbowBiasX: -7, rightElbowBiasY: 26, ...PALMS, face: 'blush',
+});
+/** 19.63 s: flower hands opened by the cheeks, elbows together. */
+const FLOWER = ninjaPose(-30, -14, 30, -14, {
+  leftElbowBiasX: 16, leftElbowBiasY: 26, rightElbowBiasX: -16, rightElbowBiasY: 26,
+  ...PALMS, face: 'blush', move: 'cheeks',
+});
+/** 20.33 s: palms up at shoulder height. */
+const PALMS_UP = ninjaPose(-54, 2, 54, 2, {
+  leftElbowBiasX: 14, leftElbowBiasY: 24, rightElbowBiasX: -14, rightElbowBiasY: 24,
+  ...PALMS, face: 'blush', move: 'cheeks',
+});
+/** 21.25 s: forearms stacked at shoulder height, rolling hand over hand. */
+const STACK_HIGH = ninjaPose(16, 14, -16, 26, {
+  leftElbowBiasX: -30, leftElbowBiasY: 8, rightElbowBiasX: 30, rightElbowBiasY: 8, move: 'stack_roll',
+});
+/** 22.40 s: hands dropped in front of the thighs. */
+const HANDS_DOWN = ninjaPose(-20, 70, 20, 70, {
+  leftElbowBiasX: -10, leftElbowBiasY: 4, rightElbowBiasX: 10, rightElbowBiasY: 4, face: 'happy',
+});
+/** 27.02 s: hands meet in the seal in front of the face. */
+const SEAL = ninjaPose(-5, -2, 5, -2, {
+  leftElbowBiasX: -14, leftElbowBiasY: 24, rightElbowBiasX: 14, rightElbowBiasY: 24,
+  leftHand: 'clone_seal', rightHand: 'clone_seal', move: 'prayer_seal',
+});
+/** 28.40 s: the seal thrust at the camera. */
+const THRUST = ninjaPose(-4, 18, 4, 18, {
+  leftElbowBiasX: -28, leftElbowBiasY: 10, rightElbowBiasX: 28, rightElbowBiasY: 10,
+  leftHand: 'clone_seal', rightHand: 'clone_seal', dip: 7, move: 'point_jab',
+});
+/** 28.87 s: arms opening forward. */
+const OPEN_FWD = ninjaPose(-66, 14, 66, 14, {
+  leftElbowBiasX: -10, leftElbowBiasY: 12, rightElbowBiasX: 10, rightElbowBiasY: 12, ...PALMS,
+});
+/** 29.33 s: wide T release (the poof). */
+const T_POOF = ninjaPose(-118, 8, 118, 8, { ...STRAIGHT_ARMS, ...PALMS, dip: 7, tilt: 0.06, face: 'wink' });
+/** 30.02 s: palm low and forward, other fist pulled up to the shoulder. */
+const PALM_READY = ninjaPose(-34, 56, 52, -2, {
+  leftElbowBiasX: -8, leftElbowBiasY: 6, rightElbowBiasX: 24, rightElbowBiasY: 22,
+  leftHand: 'palm', rightHand: 'fist',
+});
+/** 30.48 s: palm strike at the chest, fist kept back at the shoulder. */
+const PALM_STRIKE = ninjaPose(-6, 38, 50, -4, {
+  leftElbowBiasX: -30, leftElbowBiasY: 8, rightElbowBiasX: 24, rightElbowBiasY: 22,
+  leftHand: 'palm', rightHand: 'fist', move: 'palm_strike',
+});
+/** 31.64 s: palm held at the chest, other arm pushed out to the side. */
+const PALM_SIDE = ninjaPose(-4, 26, 100, 18, {
+  leftElbowBiasX: -30, leftElbowBiasY: 10, rightElbowBiasX: 4, rightElbowBiasY: 2, ...PALMS, move: 'palm_strike',
+});
+/** 32.33 s: right arm arched over the head, left arm out. */
+const HEAD_ARCH = ninjaPose(-108, 16, 8, -70, {
+  leftElbowBiasX: 0, leftElbowBiasY: 4, rightElbowBiasX: 32, rightElbowBiasY: -12,
+  leftHand: 'palm', tilt: 0.12, face: 'wink',
+});
+/** 32.79 s: right hand behind the ear. */
+const HAND_EAR = ninjaPose(-106, 20, 44, -44, {
+  leftElbowBiasX: 0, leftElbowBiasY: 4, rightElbowBiasX: 30, rightElbowBiasY: -16,
+  leftHand: 'palm', tilt: 0.08, face: 'wink',
+});
+/** 33.25 s: hand raised by the head with a pout. */
+const SALUTE_POUT = ninjaPose(-102, 24, 60, -42, {
+  leftElbowBiasX: 0, leftElbowBiasY: 4, rightElbowBiasX: 18, rightElbowBiasY: 8,
+  ...PALMS, tilt: -0.06, face: 'pout',
+});
+/** 33.71 s: hands on the hips. */
+const HANDS_HIPS = ninjaPose(-52, 56, 52, 56, {
+  leftElbowBiasX: -30, leftElbowBiasY: -10, rightElbowBiasX: 30, rightElbowBiasY: -10, lean: 0.05, face: 'pout',
+});
+/** 34.18 s: arms low and out, wrists flapping. */
+const WING_FLAP = ninjaPose(-76, 48, 76, 48, {
+  leftElbowBiasX: -10, leftElbowBiasY: -10, rightElbowBiasX: 10, rightElbowBiasY: -10, face: 'happy', move: 'wing_flap',
+});
+/** 35.10 s: airplane arms at shoulder height, still flapping. */
+const AIRPLANE = ninjaPose(-106, 4, 106, 4, { ...STRAIGHT_ARMS, ...PALMS, face: 'happy', move: 'wing_flap' });
+/** 35.79 s: deep crouch, one hand down by the knee. */
+const CROUCH = ninjaPose(-8, 74, 56, 58, {
+  leftElbowBiasX: -20, leftElbowBiasY: 4, rightElbowBiasX: 24, rightElbowBiasY: 6, dip: 3, crouch: 18, lean: 0.05,
+});
+/** 36.48 s / 36.71 s: one-leg crane, arms wide. */
+const CRANE = ninjaPose(-108, 10, 108, 10, { ...STRAIGHT_ARMS, ...PALMS, crouch: -4, face: 'wink', move: 'crane' });
+
+/**
+ * "Ảo thuật Ninja": 32 counts x 2 beats from the drop of the reference video
+ * `shared/videos/vu-dieu-lang-la-langla-trending-854-ytshorts.savetube.me.mp4` (count 0 = 8.09 s there, 13.871 s
+ * in dance-lang_la.mp3). Each count lists its two beats; the weight sides follow the torso shift measured on
+ * every beat, the leg moves what the legs do on that beat. Signature counts must match DANCE_CUES.LANGLA.
+ */
+const NINJA_ROUTINE_COUNTS: readonly (readonly [NinjaKeyPose, NinjaKeyPose])[] = [
+  // Phrase 1 (8.09-13.40 s): wave, stacked forearms, diagonal; bow-legged twist steps, legs together between beats
+  [withSmoke(WAVE_HIGH_L), WAVE_HIGH_R],
+  [WAVE_HIGH_L, WAVE_HIGH_R],
+  [withLegs(onWeight(STACK_LOW, -0.8), 'stand'), onWeight(STACK_LOW, 0.6)],
+  [withSmoke(onWeight(DIAG_UP, -1)), onWeight(DIAG_UP, 0.8)],
+  [onWeight(DIAG_UP, -1), withLegs(onWeight(DIAG_UP, 0.6), 'stand')],
+  [withLegs(onWeight(DIAG_UP, -0.8), 'stand'), onWeight(DIAG_UP, 0.5)],
+  // Phrase 2 (13.63-18.94 s): spread -> "X" guard (knock-kneed "X" legs on beat 1), point, T, puppet
+  [withSmoke(onWeight(SPREAD_LOW, -0.6)), onWeight(X_GUARD, 0.3)],
+  [withLegs(onWeight(X_GUARD, -0.6), 'knock'), onWeight(X_GUARD, 0.2)],
+  [withLegs(onWeight(X_GUARD_HIGH, -0.2), 'knock'), onWeight(X_GUARD_HIGH, 0.6)],
+  [withLegs(onWeight(X_GUARD, -0.2), 'knock'), withLegs(onWeight(X_GUARD, 0.5), 'knock')],
+  [withLegs(onWeight(POINT_FWD, 0), 'stand'), withSmoke(onWeight(T_OPEN, 1))],
+  [onWeight(T_OPEN, -1), onWeight(PUPPET, 0.6)],
+  // Phrase 3 (19.17-22.40 s): flower hands, rolling stack, hands down
+  [withLegs(onWeight(CHIN_REST, -0.6), 'knock'), onWeight(FLOWER, 0.3)],
+  [withLegs(onWeight(PALMS_UP, -1), 'stand'), onWeight(PALMS_UP, 0.2)],
+  [onWeight(STACK_HIGH, -1), onWeight(STACK_HIGH, 0.6)],
+  [onWeight(STACK_HIGH, -0.6), onWeight(HANDS_DOWN, 0.9)],
+  // Phrase 4 (22.86-26.10 s): low wave (double step to the left on count 17, then a wide step out to the left)
+  [withSmoke(WAVE_LOW_L), WAVE_LOW_R],
+  [onWeight(WAVE_LOW_L, -0.6), { ...WAVE_LOW_L, weight: -1.3, lean: -0.11, crouch: 12, legs: 'knock' }],
+  [withLegs(WAVE_LOW_R, 'extend'), WAVE_LOW_L],
+  [WAVE_LOW_R, WAVE_LOW_L],
+  // Phrase 5 (26.56-29.79 s): spread -> seal -> thrust -> T poof (knees in under the seal)
+  [withLegs(onWeight(SPREAD_LOW, 0.6), 'horse'), withSmoke(withLegs(onWeight(SEAL, -0.4), 'knock'))],
+  [withLegs(onWeight(SEAL, 0.3), 'knock'), withLegs(onWeight(SEAL, -0.2), 'knock')],
+  [withLegs(onWeight(THRUST, 0.5), 'knock'), onWeight(OPEN_FWD, -0.4)],
+  [onWeight(T_POOF, 1), withLegs(onWeight(PALM_READY, -0.9), 'tap')],
+  // Phrase 6 (30.25-37.0 s): palm strikes, arm over the head + side leg, pout, wing flaps, lunge, crane
+  [withSmoke(onWeight(PALM_STRIKE, 1)), withLegs(onWeight(PALM_STRIKE, -0.6), 'wide')],
+  [onWeight(PALM_STRIKE, 0.5), withLegs(onWeight(PALM_SIDE, -0.7), 'horse')],
+  [withSmoke(withLegs(onWeight(HEAD_ARCH, 0.7), 'wide')), withLegs(onWeight(HAND_EAR, -0.6), 'extend')],
+  [withLegs(onWeight(SALUTE_POUT, -0.3), 'wide'), withLegs(onWeight(HANDS_HIPS, 0.3), 'wide')],
+  [withLegs(onWeight(WING_FLAP, 0.2), 'tap'), withLegs(onWeight(WING_FLAP, -0.2), 'wide')],
+  [withLegs(onWeight(AIRPLANE, 0.1), 'tap'), withLegs(onWeight(AIRPLANE, 0.6), 'stand')],
+  // 35.78 s: right leg kicked out into a low lunge; 36.24 s: right foot tucked up; 36.47 s: left knee up (crane)
+  [withSmoke(withLegs(onWeight(CROUCH, -0.5), 'lunge')), withLegs(onWeight(CRANE, -0.5), 'flamingo')],
+  [withLegs(onWeight(CRANE, 1), 'crane'), withLegs(onWeight(CRANE, 1), 'crane')],
+];
+
+const NINJA_ROUTINE_BEATS: readonly NinjaKeyPose[] = NINJA_ROUTINE_COUNTS.flat();
+
+const NINJA_LEG_STYLES: Readonly<
+  Record<NinjaLegStyle, { weighted: DanceLegShape; free: DanceLegShape; halfBeatClose: number }>
+> = {
+  twist: { weighted: legShape(15, 6), free: legShape(25, 13, 3), halfBeatClose: 1 },
+  knock: { weighted: legShape(18, -6), free: legShape(21, -9, 2), halfBeatClose: 0.5 },
+  horse: { weighted: legShape(26, 12), free: legShape(27, 13), halfBeatClose: 0.35 },
+  wide: { weighted: legShape(24, 5), free: legShape(27, 1), halfBeatClose: 0 },
+  stand: { weighted: legShape(12, 1), free: legShape(12, 2), halfBeatClose: 0 },
+  tap: { weighted: legShape(13, 2), free: legShape(18, -6, 6), halfBeatClose: 0.4 },
+  extend: { weighted: legShape(13, 8), free: legShape(36, 0, 2), halfBeatClose: 0 },
+  lunge: { weighted: legShape(10, 15), free: legShape(40, -2), halfBeatClose: 0 },
+  flamingo: { weighted: legShape(9, 2), free: legShape(4, 7, 18), halfBeatClose: 0 },
+  crane: { weighted: legShape(9, 1), free: legShape(12, 20, 32, 10), halfBeatClose: 0 },
+};
+
+/** Leg pose of one beat: the free leg (away from the weight) takes the free shape, scaled by how far the weight is off center. */
+function resolveNinjaBeatLegs(pose: NinjaKeyPose): DanceLegFrame {
+  const style = NINJA_LEG_STYLES[pose.legs];
+  const offCenter = Math.min(1, Math.abs(pose.weight));
+  const isRightFree = pose.weight < 0;
+  const shape = (isFree: boolean, key: keyof DanceLegShape): number => {
+    const mid = (style.weighted[key] + style.free[key]) * 0.5;
+    return lerpNinja(mid, isFree ? style.free[key] : style.weighted[key], offCenter);
+  };
+  return {
+    footLX: -shape(!isRightFree, 'foot'),
+    footRX: shape(isRightFree, 'foot'),
+    kneeOutL: shape(!isRightFree, 'knee'),
+    kneeOutR: shape(isRightFree, 'knee'),
+    liftL: shape(!isRightFree, 'lift'),
+    liftR: shape(isRightFree, 'lift'),
+    kneeUpL: shape(!isRightFree, 'kneeUp'),
+    kneeUpR: shape(isRightFree, 'kneeUp'),
+  };
+}
+
+const NINJA_ROUTINE_LEGS: readonly DanceLegFrame[] = NINJA_ROUTINE_BEATS.map(resolveNinjaBeatLegs);
+const NINJA_ROUTINE_LEG_CLOSE: readonly number[] = NINJA_ROUTINE_BEATS.map(
+  (pose) => NINJA_LEG_STYLES[pose.legs].halfBeatClose
+);
+
+/** Longest hand travel (px) of the snap into each beat, precomputed once (head nod strength, VFX cues). */
+const NINJA_SNAP_TRAVEL_PX: readonly number[] = NINJA_ROUTINE_BEATS.map((pose, i) => {
+  const prev = NINJA_ROUTINE_BEATS[(i + NINJA_ROUTINE_BEATS.length - 1) % NINJA_ROUTINE_BEATS.length];
+  return Math.max(Math.hypot(pose.lx - prev.lx, pose.ly - prev.ly), Math.hypot(pose.rx - prev.rx, pose.ry - prev.ry));
+});
+
+const NINJA_MOVE_TUNING = {
+  WAVE_FLOW_PX: 6,
+  STACK_ROLL_Y_PX: 6,
+  STACK_ROLL_X_PX: 3,
+  DIAG_PULSE_OUT_PX: 5,
+  DIAG_PULSE_FIST_PX: 3,
+  X_POP_PX: 5,
+  POINT_JAB_PX: 5,
+  CHEEKS_FLUTTER_PX: 4,
+  CHEEKS_TILT_RAD: 0.08,
+  SEAL_PULSE_PX: 3,
+  PALM_STRIKE_PX: 7,
+  FIST_RECOIL_PX: 3,
+  WING_FLAP_PX: 7,
+  CRANE_ARM_LIFT_PX: 6,
+  /** Hand travel at which the head nod reaches full strength; smaller snaps nod less. */
+  FULL_NOD_TRAVEL_PX: 80,
+  /** Snaps shorter than this count as a held pose (no nod, no trail). */
+  MIN_SNAP_TRAVEL_PX: 4,
+} as const;
+
+function lerpNinja(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
+/** Ease-out with a small overshoot: fast off the mark, settles exactly at 1 (the kick). */
+function easeOutBackNinja(t: number): number {
+  const c1 = LANG_LA_DANCE.SNAP_OVERSHOOT;
+  const u = t - 1;
+  return 1 + (c1 + 1) * u * u * u + c1 * u * u;
+}
+
+/** Knee dip over one beat (share of the dip depth, + = down), from LANG_LA_DANCE.DIP_KEYS. */
+function resolveNinjaKneeDip(beatFrac: number): number {
+  const keys = LANG_LA_DANCE.DIP_KEYS;
+  for (let i = 1; i < keys.length; i += 1) {
+    const [x1, y1] = keys[i];
+    if (beatFrac <= x1) {
+      const [x0, y0] = keys[i - 1];
+      const t = (beatFrac - x0) / (x1 - x0);
+      return y0 + (y1 - y0) * t * t * (3 - 2 * t);
+    }
+  }
+  return keys[keys.length - 1][1];
+}
+
+function updateNinjaPhase(clock: DanceBeatClock, out: LangLaFrameOutput): void {
+  const Q = DANCE_CUES.LANGLA;
+  const beatInRoutine = clock.beatPos % NINJA_ROUTINE_BEATS.length;
+  const poofBeat = Q.POOF_COUNT * DANCE_BEATS_PER_COUNT;
+  if (beatInRoutine >= poofBeat) {
+    const phase3Sec = ((beatInRoutine - poofBeat) * 60) / clock.bpm;
+    out.ninjaPhase = 3;
+    out.ninjaCloneSeal = 0;
+    out.ninjaPhase3Sec = phase3Sec;
+    out.ninjaPoof = clampDanceUnit(phase3Sec / LANG_LA_DANCE.POOF_SEC);
+    return;
+  }
+  // Chakra charge from the seal until the poof
+  const sealBeat = Q.PRAYER_SEAL_COUNT * DANCE_BEATS_PER_COUNT + Q.PRAYER_SEAL_BEAT;
+  out.ninjaPhase = 1;
+  out.ninjaPoof = 0;
+  out.ninjaPhase3Sec = 0;
+  out.ninjaCloneSeal = beatInRoutine >= sealBeat ? clampDanceUnit((beatInRoutine - sealBeat) / (poofBeat - sealBeat)) : 0;
 }
 
 /**
- * Choreography evaluator for "Vũ Điệu Làng Lá":
- * 6 unique non-repeating chapters across the full 20s song:
- * 1. Kết Ấn Nhẫn Giả -> 2. Naruto Dash Run -> 3. "+" Clone Seal -> 4. Cyclone Hooks -> 5. Kunai X-Slash -> 6. 360° Typhoon Spin & Finale!
+ * Beat accent of a held pose. `beatFrac` / `kick` (1 on the kick, decaying) follow the pose clock (with the
+ * visual lead); `m` fades the accent out while the arms snap away.
+ */
+function applyNinjaMicroMove(
+  move: NinjaMicroMove,
+  clock: DanceBeatClock,
+  beatFrac: number,
+  kick: number,
+  bodyX: number,
+  amp: number,
+  m: number,
+  out: LangLaFrameOutput
+): void {
+  const T = NINJA_MOVE_TUNING;
+  const snap = kick * m;
+  switch (move) {
+    case 'wave_flow': {
+      // The hand swept out (farther from the body) ripples up after the kick
+      const ripple = -Math.sin(beatFrac * Math.PI * 2) * T.WAVE_FLOW_PX * m;
+      if (Math.abs(out.leftHandX - bodyX) > Math.abs(out.rightHandX - bodyX)) out.leftHandY += ripple;
+      else out.rightHandY += ripple;
+      break;
+    }
+    case 'stack_roll': {
+      const roll = clock.beatPhase * 2;
+      out.leftHandY += Math.sin(roll) * T.STACK_ROLL_Y_PX * m;
+      out.rightHandY -= Math.sin(roll) * T.STACK_ROLL_Y_PX * m;
+      out.leftHandX += Math.cos(roll) * T.STACK_ROLL_X_PX * m;
+      out.rightHandX -= Math.cos(roll) * T.STACK_ROLL_X_PX * m;
+      break;
+    }
+    case 'diag_pulse':
+      out.rightHandX += snap * T.DIAG_PULSE_OUT_PX;
+      out.rightHandY -= snap * T.DIAG_PULSE_OUT_PX;
+      out.leftHandY += snap * T.DIAG_PULSE_FIST_PX;
+      break;
+    case 'x_pop':
+      out.leftHandY -= snap * T.X_POP_PX;
+      out.rightHandY -= snap * T.X_POP_PX;
+      out.leftHandPop = snap;
+      out.rightHandPop = snap;
+      break;
+    case 'point_jab':
+      out.leftHandY -= snap * T.POINT_JAB_PX;
+      out.rightHandY -= snap * T.POINT_JAB_PX;
+      out.leftHandPop = snap;
+      out.rightHandPop = snap;
+      break;
+    case 'cheeks':
+      out.leftHandY += clock.beatSin * T.CHEEKS_FLUTTER_PX * m;
+      out.rightHandY -= clock.beatSin * T.CHEEKS_FLUTTER_PX * m;
+      out.headTiltRad += clock.halfBeatSin * T.CHEEKS_TILT_RAD * amp * m;
+      break;
+    case 'prayer_seal':
+      out.leftHandY -= snap * T.SEAL_PULSE_PX;
+      out.rightHandY -= snap * T.SEAL_PULSE_PX;
+      break;
+    case 'palm_strike':
+      out.leftHandX -= snap * T.PALM_STRIKE_PX;
+      out.leftHandPop = snap;
+      out.rightHandY -= snap * T.FIST_RECOIL_PX;
+      break;
+    case 'wing_flap': {
+      const flap = Math.sin(clock.beatPhase * 2) * T.WING_FLAP_PX * m;
+      out.leftHandY += flap;
+      out.rightHandY -= flap;
+      break;
+    }
+    case 'crane':
+      out.leftHandY -= snap * T.CRANE_ARM_LIFT_PX;
+      out.rightHandY -= snap * T.CRANE_ARM_LIFT_PX;
+      out.leftHandPop = snap;
+      out.rightHandPop = snap;
+      break;
+    default:
+      break;
+  }
+}
+
+/**
+ * Choreography evaluator for "Ảo thuật Ninja" (style `lang_la`), one key pose per beat (NINJA_ROUTINE_COUNTS).
+ * Timing follows the reference video: the arms snap into the next beat's pose over the last
+ * LANG_LA_DANCE.SNAP_LEAD_BEATS of a beat (fast ease-out with a small overshoot) and freeze on the kick; the
+ * knees sink right after the kick; the whole body shifts to the measured weight side; the head nods on every
+ * snap. Chakra charge from the seal (count 20, beat 2), smoke poof + shadow clones from the T release (count 23).
  */
 export function evaluateLangLaChoreography(
   clock: DanceBeatClock,
@@ -150,188 +639,108 @@ export function evaluateLangLaChoreography(
   out: LangLaFrameOutput
 ): void {
   const L = LANG_LA_DANCE;
-  const routineSec = getDanceRoutineMs('lang_la') / 1000;
-  const progress = clampDanceUnit(clock.danceLocalSec / routineSec);
+  const T = NINJA_MOVE_TUNING;
+  const routineBeats = NINJA_ROUTINE_BEATS.length;
 
-  out.ninjaPhase = 0;
-  out.ninjaCloneSeal = 0;
-  out.ninjaPoof = 0;
-  out.ninjaPhase3Sec = 0;
-  out.leftHandShape = 'round';
-  out.rightHandShape = 'round';
+  // Cues follow the music; poses run slightly ahead so the motion smoothing still lands them on the kick
+  const countPos = clock.beatPos / DANCE_BEATS_PER_COUNT;
+  out.poseCount = Math.floor(countPos) % NINJA_ROUTINE_COUNTS.length;
+  out.countFrac = countPos - Math.floor(countPos);
+  updateNinjaPhase(clock, out);
+
+  const posePos = clock.beatPos + (L.VISUAL_LEAD_SEC * clock.bpm) / 60;
+  const poseBeat = Math.floor(posePos);
+  const poseFrac = posePos - poseBeat;
+  const curIndex = poseBeat % routineBeats;
+  const nextIndex = (poseBeat + 1) % routineBeats;
+  const cur = NINJA_ROUTINE_BEATS[curIndex];
+  const next = NINJA_ROUTINE_BEATS[nextIndex];
+  const snapStart = 1 - L.SNAP_LEAD_BEATS;
+  const snapT = poseFrac > snapStart ? (poseFrac - snapStart) / L.SNAP_LEAD_BEATS : 0;
+  const e = snapT > 0 ? easeOutBackNinja(snapT) : 0;
+  const isNextSnap = NINJA_SNAP_TRAVEL_PX[nextIndex] >= T.MIN_SNAP_TRAVEL_PX;
+  const shapePose = snapT >= L.SHAPE_SWITCH_SNAP ? next : cur;
+
+  out.ninjaSnap = isNextSnap ? snapT : 0;
+  out.ninjaSmokeCue = cur.smoke;
+  out.leftHandShape = shapePose.leftHand;
+  out.rightHandShape = shapePose.rightHand;
+  out.face = shapePose.face;
+  out.leftHandPop = 0;
+  out.rightHandPop = 0;
   out.turnScaleX = 1;
   out.spinProgress = -1;
+  out.legBeatOffset = 0;
 
-  // Chapter 1: Crisp shinobi hand seals flipping strictly on downbeat
-  if (progress < L.SEAL_END) {
-    out.ninjaPhase = 1;
-    out.bodyLeanRad = 0;
-    out.swayX = clock.halfBeatSin * 3.5 * amp;
-    out.bounceY = (L.SEAL_CROUCH_PX - clock.downbeatSnap * L.SEAL_BOUNCE_PX) * amp;
-    out.headTiltRad = clock.halfBeatSin * 0.06 * amp;
-    out.hipShakeX = 0;
-    out.hipTiltRad = 0;
-    out.legBeatOffset = clock.beatSin * L.SEAL_KNEE_PX * amp;
-    const cx = centerX + out.swayX;
-    const torsoY = torsoBaseY + out.bounceY;
-    const flip = clock.beatIndex % 2 === 0 ? 1 : -1;
-    const snapBoost = clock.downbeatSnap * CHOREO_TUNING.LANGLA_SEAL_SNAP_PX;
-    const sealY = torsoY + L.SEAL_HAND_Y;
-    out.leftHandX = cx + flip * (L.SEAL_CROSS_PX + snapBoost * 0.35);
-    out.leftHandY = sealY - (flip > 0 ? 5 + snapBoost * 0.4 : 0);
-    out.rightHandX = cx - flip * (L.SEAL_CROSS_PX + snapBoost * 0.35);
-    out.rightHandY = sealY - (flip < 0 ? 5 + snapBoost * 0.4 : 0);
-    out.elbowOutX = 18;
-    out.elbowDownY = 8;
-    return;
-  }
+  // Body: weight side (whole-body shift + hips), knee dip just after the kick, crouch, torso lean
+  const weight = lerpNinja(cur.weight, next.weight, e);
+  const dip = resolveNinjaKneeDip(poseFrac) * lerpNinja(cur.dip, next.dip, e);
+  out.swayX = weight * L.BODY_SHIFT_PX * amp;
+  out.bounceY = (dip + lerpNinja(cur.crouch, next.crouch, e)) * amp;
+  out.bodyLeanRad = lerpNinja(cur.lean, next.lean, e);
+  out.hipShakeX = weight * L.HIP_SHIFT_PX * amp;
+  out.hipTiltRad = weight * 0.1;
 
-  // Chapter 3: Upright "+" Shadow-Clone Seal holding chakra charge into smoke poof
-  if (progress >= L.CLONE_SEAL_START && progress < L.RUN_END) {
-    out.ninjaPhase = 2;
-    out.ninjaCloneSeal = clampDanceUnit((progress - L.CLONE_SEAL_START) / (L.RUN_END - L.CLONE_SEAL_START));
-    out.leftHandShape = 'clone_seal';
-    out.rightHandShape = 'clone_seal';
-    out.bodyLeanRad = 0;
-    out.swayX = Math.sin(clock.beatPhase * 6) * 1.4 * out.ninjaCloneSeal;
-    out.bounceY = (L.SEAL_CROUCH_PX - clock.downbeatSnap * 2.5) * amp;
-    out.headTiltRad = -0.04 * out.ninjaCloneSeal;
-    out.hipShakeX = 0;
-    out.hipTiltRad = 0;
-    out.legBeatOffset = 0;
-    const cx = centerX + out.swayX;
-    const torsoY = torsoBaseY + out.bounceY;
-    out.leftHandX = cx - L.CLONE_SEAL_HAND_DX;
-    out.leftHandY = torsoY + L.CLONE_SEAL_HAND_Y;
-    out.rightHandX = cx + L.CLONE_SEAL_HAND_DX;
-    out.rightHandY = torsoY + L.CLONE_SEAL_HAND_Y;
-    out.elbowOutX = 20;
-    out.elbowDownY = 10;
-    return;
-  }
+  // Head: pose tilt, lean toward the weight, and a crisp nod on beats that open with a snap
+  const nodStrength = Math.min(1, NINJA_SNAP_TRAVEL_PX[curIndex] / T.FULL_NOD_TRAVEL_PX);
+  const nodSign = cur.weight === 0 ? Math.sign(cur.tilt) : Math.sign(cur.weight);
+  out.headTiltRad =
+    lerpNinja(cur.tilt, next.tilt, e) +
+    weight * L.HEAD_WEIGHT_TILT_RAD * amp +
+    nodSign * nodStrength * L.HEAD_SNAP_RAD * Math.exp(-poseFrac * L.HEAD_SNAP_DECAY) * amp;
 
-  // Chapter 2: Full forward-lean Ninja Run synchronized with 16th-note drum strides
-  if (progress < L.RUN_END) {
-    out.ninjaPhase = 2;
-    const stepPhase = clock.beatPhase * L.RUN_STEPS_PER_BEAT;
-    const flutter = Math.sin(stepPhase) * CHOREO_TUNING.LANGLA_FLUTTER_PX;
-    out.bodyLeanRad = L.RUN_LEAN_RAD;
-    out.swayX = 0;
-    out.bounceY = -Math.abs(Math.sin(stepPhase)) * L.RUN_BOB_PX * amp;
-    out.headTiltRad = -0.11;
-    out.hipShakeX = 0;
-    out.hipTiltRad = 0;
-    out.legBeatOffset = Math.sin(stepPhase) * L.RUN_LEG_KICK_PX * amp;
-    const torsoY = torsoBaseY + out.bounceY;
-    out.leftHandX = centerX + L.RUN_BACK_HAND_FAR_X;
-    out.leftHandY = torsoY + L.RUN_BACK_HAND_FAR_Y + flutter;
-    out.rightHandX = centerX + L.RUN_BACK_HAND_NEAR_X;
-    out.rightHandY = torsoY + L.RUN_BACK_HAND_NEAR_Y - flutter;
-    out.elbowOutX = 4;
-    out.elbowDownY = 2;
-    return;
-  }
-
-  // Chapters 4-6 after Smoke Poof (each drops distinct unique choreography until finale!)
-  const phase3Sec = clock.danceLocalSec - L.RUN_END * routineSec;
-  out.ninjaPhase = 3;
-  out.ninjaPhase3Sec = phase3Sec;
-  out.ninjaPoof = clampDanceUnit(phase3Sec / L.POOF_SEC);
-  const dropProgress = clampDanceUnit((progress - L.RUN_END) / (1 - L.RUN_END));
-
-  // Chapter 4 (first third of drop): Cyclone Hooks — heavy alternating kunai uppercuts + bass shoulder groove
-  if (dropProgress < 0.34) {
-    out.leftHandShape = 'fist';
-    out.rightHandShape = 'fist';
-    out.bodyLeanRad = 0;
-    out.swayX = Math.sin(clock.beatPhase * 2) * L.BASS_SHOULDER_PX * amp;
-    out.bounceY = -clock.downbeatSnap * L.BASS_BOUNCE_PX * amp;
-    out.headTiltRad = clock.beatSin * CHOREO_TUNING.LANGLA_DROP_HEAD_RAD * amp;
-    out.hipShakeX = clock.halfBeatSin * L.BASS_HIP_PX * amp;
-    out.hipTiltRad = clock.halfBeatSin * 0.12 * amp;
-    out.legBeatOffset = clock.beatSin * L.BASS_LEG_PX * amp;
-    const cx = centerX + out.swayX;
-    const torsoY = torsoBaseY + out.bounceY;
-    const leftSwing = clock.beatSin > 0 ? Math.pow(clock.beatSin, 0.72) : 0;
-    const rightSwing = clock.beatSin < 0 ? Math.pow(-clock.beatSin, 0.72) : 0;
-    out.leftHandX = cx - L.BASS_ARM_X - leftSwing * 5;
-    out.leftHandY = torsoY + L.BASS_ARM_Y - leftSwing * (L.BASS_ARM_SWING_PX + 4);
-    out.rightHandX = cx + L.BASS_ARM_X + rightSwing * 5;
-    out.rightHandY = torsoY + L.BASS_ARM_Y - rightSwing * (L.BASS_ARM_SWING_PX + 4);
-    out.elbowOutX = 16;
-    out.elbowDownY = 12;
-    return;
-  }
-
-  // Chapter 5 (middle third of drop): Shuriken X-Slash — crisscrossing diagonal strikes & dynamic side-steps
-  if (dropProgress < 0.68) {
-    out.leftHandShape = 'v_sign';
-    out.rightHandShape = 'v_sign';
-    const slashWave = clock.beatSin;
-    out.bodyLeanRad = 0;
-    out.swayX = clock.halfBeatSin * 11 * amp;
-    out.bounceY = -clock.downbeatSnap * (L.BASS_BOUNCE_PX + 2) * amp;
-    out.headTiltRad = -slashWave * 0.14 * amp;
-    out.hipShakeX = clock.halfBeatSin * 10 * amp;
-    out.hipTiltRad = clock.halfBeatSin * 0.14 * amp;
-    out.legBeatOffset = clock.doubleSin * 7 * amp;
-    const cx = centerX + out.swayX;
-    const torsoY = torsoBaseY + out.bounceY;
-    // Left and right hands cross diagonally in front of chest, whipping wide on alternate beats
-    const spread = 12 + Math.abs(slashWave) * 34;
-    out.leftHandX = cx + (slashWave > 0 ? 18 : -spread);
-    out.leftHandY = torsoY + 14 - Math.max(0, slashWave) * 44;
-    out.rightHandX = cx + (slashWave < 0 ? -18 : spread);
-    out.rightHandY = torsoY + 14 - Math.max(0, -slashWave) * 44;
-    out.elbowOutX = 18;
-    out.elbowDownY = 8;
-    return;
-  }
-
-  // Chapter 6a (68%..84% of drop): 360° Ninja Typhoon Spin with low-crouch kunai sweep
-  if (dropProgress < 0.84) {
-    const spinT = (dropProgress - 0.68) / 0.16;
-    const rawSpin = Math.cos(spinT * Math.PI * 2);
-    out.turnScaleX = Math.abs(rawSpin) < 0.45 ? Math.sign(rawSpin || 1) * 0.45 : rawSpin;
-    out.spinProgress = spinT;
-    out.leftHandShape = 'fist';
-    out.rightHandShape = 'fist';
-    out.bodyLeanRad = 0;
-    out.swayX = 0;
-    out.bounceY = -Math.sin(spinT * Math.PI) * 14 * amp;
-    out.headTiltRad = out.turnScaleX * 0.1;
-    out.hipShakeX = 0;
-    out.hipTiltRad = 0;
-    out.legBeatOffset = clock.doubleSin * 6 * amp;
-    const torsoY = torsoBaseY + out.bounceY;
-    out.leftHandX = centerX - 60 * out.turnScaleX;
-    out.leftHandY = torsoY - 12;
-    out.rightHandX = centerX + 60 * out.turnScaleX;
-    out.rightHandY = torsoY - 12;
-    out.elbowOutX = 16;
-    out.elbowDownY = 6;
-    return;
-  }
-
-  // Chapter 6b (final 16% of drop): Shinobi Power Finale — soaring V-fists overhead + victory jump
-  out.leftHandShape = 'v_sign';
-  out.rightHandShape = 'v_sign';
-  out.bodyLeanRad = 0;
-  out.swayX = clock.halfBeatSin * 4 * amp;
-  out.bounceY = -clock.downbeatSnap * 15 * amp;
-  out.headTiltRad = clock.beatSin * 0.1 * amp;
-  out.hipShakeX = clock.halfBeatSin * 6 * amp;
-  out.hipTiltRad = clock.halfBeatSin * 0.1 * amp;
-  out.legBeatOffset = clock.beatSin * 8 * amp;
-  const cx = centerX + out.swayX;
+  const bodyX = centerX + out.swayX;
   const torsoY = torsoBaseY + out.bounceY;
-  const victoryJab = clock.downbeatSnap * 14;
-  out.leftHandX = cx - 48 - victoryJab * 0.3;
-  out.leftHandY = torsoY - 66 - victoryJab;
-  out.rightHandX = cx + 48 + victoryJab * 0.3;
-  out.rightHandY = torsoY - 66 - victoryJab;
-  out.elbowOutX = 18;
-  out.elbowDownY = 10;
+  out.leftHandX = bodyX + lerpNinja(cur.lx, next.lx, e);
+  out.leftHandY = torsoY + lerpNinja(cur.ly, next.ly, e);
+  out.rightHandX = bodyX + lerpNinja(cur.rx, next.rx, e);
+  out.rightHandY = torsoY + lerpNinja(cur.ry, next.ry, e);
+  out.leftElbowBiasX = lerpNinja(cur.leftElbowBiasX, next.leftElbowBiasX, e);
+  out.leftElbowBiasY = lerpNinja(cur.leftElbowBiasY, next.leftElbowBiasY, e);
+  out.rightElbowBiasX = lerpNinja(cur.rightElbowBiasX, next.rightElbowBiasX, e);
+  out.rightElbowBiasY = lerpNinja(cur.rightElbowBiasY, next.rightElbowBiasY, e);
+
+  const kick = Math.exp(-poseFrac * L.KICK_DECAY);
+  applyNinjaMicroMove(cur.move, clock, poseFrac, kick, bodyX, amp, isNextSnap ? Math.max(0, 1 - e) : 1, out);
+
+  writeNinjaLegs(curIndex, nextIndex, poseFrac, snapStart, e, amp, out.legs);
+}
+
+/** How far the legs are closed: after the kick they draw together, then open into the next pose with the arm snap. */
+function resolveNinjaLegClose(poseFrac: number, snapStart: number, e: number): number {
+  const L = LANG_LA_DANCE;
+  if (poseFrac > snapStart) return Math.max(0, Math.min(1, 1 - e));
+  if (poseFrac <= L.LEG_CLOSE_START) return 0;
+  const t = Math.min(1, (poseFrac - L.LEG_CLOSE_START) / (L.LEG_CLOSE_END - L.LEG_CLOSE_START));
+  return t * t * (3 - 2 * t);
+}
+
+/** Leg pose of this frame: the current beat's legs snap into the next beat's with the arms (`e`), closing in between. */
+function writeNinjaLegs(
+  curIndex: number,
+  nextIndex: number,
+  poseFrac: number,
+  snapStart: number,
+  e: number,
+  amp: number,
+  out: DanceLegFrame
+): void {
+  const L = LANG_LA_DANCE;
+  const a = NINJA_ROUTINE_LEGS[curIndex];
+  const b = NINJA_ROUTINE_LEGS[nextIndex];
+  const close = resolveNinjaLegClose(poseFrac, snapStart, e) * NINJA_ROUTINE_LEG_CLOSE[curIndex];
+  const hip = DANCE_LEG_RIG.HIP_HALF_SPAN_PX;
+  const closedFoot = L.LEG_CLOSED_FOOT_X;
+  const closedKnee = L.LEG_CLOSED_KNEE_OUT_PX;
+  // pose value -> closed value -> scaled from the resting legs by the dance amplitude
+  out.footLX = -hip + (lerpNinja(lerpNinja(a.footLX, b.footLX, e), -closedFoot, close) + hip) * amp;
+  out.footRX = hip + (lerpNinja(lerpNinja(a.footRX, b.footRX, e), closedFoot, close) - hip) * amp;
+  out.kneeOutL = lerpNinja(lerpNinja(a.kneeOutL, b.kneeOutL, e), closedKnee, close) * amp;
+  out.kneeOutR = lerpNinja(lerpNinja(a.kneeOutR, b.kneeOutR, e), closedKnee, close) * amp;
+  out.liftL = lerpNinja(a.liftL, b.liftL, e) * (1 - close) * amp;
+  out.liftR = lerpNinja(a.liftR, b.liftR, e) * (1 - close) * amp;
+  out.kneeUpL = lerpNinja(a.kneeUpL, b.kneeUpL, e) * (1 - close) * amp;
+  out.kneeUpR = lerpNinja(a.kneeUpR, b.kneeUpR, e) * (1 - close) * amp;
 }
 
 export interface SignatureMoveMutableState {
@@ -344,7 +753,6 @@ export interface SignatureMoveMutableState {
   hipLean: number;
   leftHandPop: number;
   rightHandPop: number;
-  customLegWave: number | null;
   customBobPulse: number | null;
 }
 
@@ -403,31 +811,6 @@ export function applySignatureMoveMotion(
         state.rx -= clock.downbeatSnap * 5 * m;
       }
       state.customBobPulse = clock.downbeatSnap;
-      return true;
-    }
-
-    case 'gallop': {
-      // Gangnam Style double-time crossed-wrist reins trot + authentic 1-2-1,2 asymmetric footwork
-      const reinPulse = Math.pow(Math.abs(clock.doubleSin), 0.78);
-      const rein = reinPulse * CHOREO_TUNING.HORSE_REIN_BOUNCE_PX * m;
-      state.ly += rein;
-      state.ry += rein;
-      state.headTilt += clock.beatSin * 0.06 * amp;
-      state.customLegWave = resolveHorseTrotLegWave(clock.beatPos);
-      state.customBobPulse = reinPulse;
-      return true;
-    }
-
-    case 'lasso': {
-      // Cowboy lasso circling smoothly once per beat overhead while left hand bounces the reins
-      const lassoAngle = clock.beatPhase * 2;
-      const reinPulse = Math.pow(Math.abs(clock.doubleSin), 0.78);
-      state.rx += Math.cos(lassoAngle) * CHOREO_TUNING.HORSE_LASSO_RX * m;
-      state.ry += (Math.sin(lassoAngle) * CHOREO_TUNING.HORSE_LASSO_RY - Math.cos(lassoAngle) * 2.5) * m;
-      state.ly += reinPulse * CHOREO_TUNING.HORSE_REIN_BOUNCE_PX * m;
-      state.headTilt += Math.cos(lassoAngle) * 0.05 * amp;
-      state.customLegWave = resolveHorseTrotLegWave(clock.beatPos);
-      state.customBobPulse = reinPulse;
       return true;
     }
 
