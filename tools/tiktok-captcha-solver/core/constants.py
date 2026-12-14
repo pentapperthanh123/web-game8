@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 
-APP_NAME = "TikTok Captcha Solver"
+APP_NAME = "Captcha Solver"
 APP_ROOT = Path(__file__).resolve().parent.parent
 CONFIG_EXAMPLE_PATH = APP_ROOT / "config.example.json"
 CONFIG_LOCAL_PATH = APP_ROOT / "config.local.json"

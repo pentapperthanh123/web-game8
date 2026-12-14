@@ -55,14 +55,6 @@ class GeneralConfig:
 
 
 @dataclass
-class TikTokConfig:
-    server_url: str = "http://127.0.0.1:4000"  # monorepo Node server (pnpm dev:server)
-    username: str = ""
-    auto_connect_on_launch: bool = False
-    status_poll_s: float = 3.0
-
-
-@dataclass
 class ApiConfig:
     provider: str = ApiProviderName.NONE.value  # legacy, migrated into AppConfig.providers
     api_key: str = ""  # legacy, migrated into AppConfig.providers
@@ -245,7 +237,6 @@ class AppConfig:
     web: WebConfig = field(default_factory=WebConfig)
     solver: SolverConfig = field(default_factory=SolverConfig)
     mouse: MouseConfig = field(default_factory=MouseConfig)
-    tiktok: TikTokConfig = field(default_factory=TikTokConfig)
     alert: AlertConfig = field(default_factory=AlertConfig)
     providers: list[ProviderConfig] = field(default_factory=list)
 
@@ -258,7 +249,6 @@ class AppConfig:
             web=_build_section(WebConfig, data.get("web")),
             solver=_build_section(SolverConfig, data.get("solver")),
             mouse=_build_section(MouseConfig, data.get("mouse")),
-            tiktok=_build_section(TikTokConfig, data.get("tiktok")),
             alert=_build_section(AlertConfig, data.get("alert")),
             providers=_parse_providers(data.get(PROVIDERS_KEY)),
         )

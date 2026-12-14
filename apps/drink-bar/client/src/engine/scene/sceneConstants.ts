@@ -333,12 +333,16 @@ export function roundedRectPath(
 
 export const sceneCacheRuntime = {
   restingBackdropCanvas: null as HTMLCanvasElement | null,
+  staticWallCanvas: null as HTMLCanvasElement | null,
   backdropThemeId: null as DrinkBarThemeId | null,
   backdropWindowKey: '',
   counterStructureByLang: {} as Partial<Record<Language, HTMLCanvasElement>>,
   counterThemeId: null as DrinkBarThemeId | null,
   restingCounterPropsCanvas: null as HTMLCanvasElement | null,
   counterPropsThemeId: null as DrinkBarThemeId | null,
+  floorMatCanvas: null as HTMLCanvasElement | null,
+  floorMatThemeId: null as DrinkBarThemeId | null,
+  floorMatHasGuests: null as boolean | null,
 };
 
 export function createOffscreenLayer(): HTMLCanvasElement | null {

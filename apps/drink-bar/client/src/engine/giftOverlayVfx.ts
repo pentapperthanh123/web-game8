@@ -309,6 +309,7 @@ export class GiftOverlayVfx {
   private spotlightGradients: [CanvasGradient, CanvasGradient] | null = null;
   private rafId = 0;
   private lastFrameMs = 0;
+  private lastRenderTickMs = 0;
   /** Beat of the scene emitting right now (read by the beat-bouncing emitters). */
   private emitBeatMs = 0;
 
@@ -383,7 +384,9 @@ export class GiftOverlayVfx {
 
   private wake(): void {
     if (this.rafId || !this.ctx) return;
-    this.lastFrameMs = performance.now();
+    const now = performance.now();
+    this.lastFrameMs = now;
+    this.lastRenderTickMs = now - STAGE_METRICS.FRAME_INTERVAL_MS;
     this.rafId = requestAnimationFrame(this.frame);
   }
 
@@ -394,6 +397,12 @@ export class GiftOverlayVfx {
       this.rafId = 0;
       return;
     }
+    const renderDeltaMs = nowMs - this.lastRenderTickMs;
+    if (renderDeltaMs < STAGE_METRICS.FRAME_INTERVAL_MS) {
+      this.rafId = requestAnimationFrame(this.frame);
+      return;
+    }
+    this.lastRenderTickMs = nowMs - (renderDeltaMs % STAGE_METRICS.FRAME_INTERVAL_MS);
     const dtSec = Math.min(MAX_DT_SEC, Math.max(0, (nowMs - this.lastFrameMs) / 1000));
     this.lastFrameMs = nowMs;
     this.updateScenes(nowMs, dtSec);

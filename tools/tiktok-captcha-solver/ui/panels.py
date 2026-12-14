@@ -86,8 +86,6 @@ SETTINGS_FIELDS: tuple[FieldSpec, ...] = (
     FieldSpec("alert", "webhook_url", strings.FIELD_ALERT_WEBHOOK, FieldKind.SECRET),
     FieldSpec("alert", "telegram_bot_token", strings.FIELD_TELEGRAM_TOKEN, FieldKind.SECRET),
     FieldSpec("alert", "telegram_chat_id", strings.FIELD_TELEGRAM_CHAT_ID, FieldKind.TEXT),
-    FieldSpec("tiktok", "server_url", strings.FIELD_TIKTOK_SERVER, FieldKind.TEXT),
-    FieldSpec("tiktok", "auto_connect_on_launch", strings.FIELD_TIKTOK_AUTO_CONNECT, FieldKind.BOOL),
 )
 
 PARSERS: dict[FieldKind, Callable[[str], Any]] = {

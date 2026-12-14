@@ -173,11 +173,11 @@
 
     .verification-modal {
       width: 362px;
-      height: 553px;
+      height: 552px;
       background-color: var(--bg-modal);
       border-radius: 8px;
       box-shadow: 0 20px 60px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.06);
-      padding: 24px 24px 16px 24px;
+      padding: 20px 24px 16px 24px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
@@ -209,25 +209,25 @@
     .countdown-label {
       font-size: 13px;
       color: #d4d4d4;
-      font-weight: 500;
+      font-weight: 400;
       letter-spacing: 0.2px;
       margin-bottom: 6px;
     }
 
     .countdown-timer {
-      font-size: 38px;
-      line-height: 1.05;
+      font-size: 28px;
+      line-height: 1.1;
       font-weight: 700;
       color: #ffffff;
       font-variant-numeric: tabular-nums;
-      letter-spacing: 1px;
-      margin-bottom: 18px;
+      letter-spacing: 0.5px;
+      margin-bottom: 28px;
     }
 
     .warning-text {
-      font-size: 13px;
+      font-size: 13.5px;
       line-height: 1.45;
-      color: #e5e5e5;
+      color: #f0f0f0;
       text-align: left;
       width: 100%;
     }
@@ -237,30 +237,42 @@
       display: flex;
       flex-direction: column;
       flex: 1 1 auto;
-      justify-content: space-between;
-      padding-top: 10px;
+      justify-content: flex-end;
+      padding-top: 12px;
     }
 
     .captcha-header {
       display: flex;
       align-items: center;
-      justify-content: space-between;
+      justify-content: flex-start;
       gap: 8px;
-      min-height: 28px;
-      margin-bottom: 6px;
+      margin: auto 0;
+    }
+
+    .captcha-ring-icon {
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      border: 2px solid #22c55e;
+      flex-shrink: 0;
+    }
+
+    .captcha-ring-icon.hidden {
+      display: none;
     }
 
     .captcha-title {
-      font-size: 13px;
-      font-weight: 600;
-      color: #ffffff;
-      line-height: 1.25;
+      font-size: 12.5px;
+      font-weight: 400;
+      color: #f0f0f0;
+      line-height: 1.3;
     }
 
     .icon-order-preview {
       display: none;
       align-items: center;
       gap: 4px;
+      margin-left: auto;
       background: #1b1b1b;
       border: 1px solid rgba(255, 255, 255, 0.14);
       border-radius: 4px;
@@ -276,10 +288,10 @@
       display: block;
     }
 
-    /* Canvas Container (316px x 195px) */
+    /* Canvas Container (314px x 195px, or 314px x 186px for 3D Same-Object) */
     .canvas-container {
       position: relative;
-      width: 316px;
+      width: 100%;
       height: 195px;
       border-radius: 4px;
       overflow: hidden;
@@ -287,11 +299,21 @@
       border: 1px solid rgba(255, 255, 255, 0.08);
     }
 
+    .canvas-container.shape3d {
+      height: 186px;
+      border-radius: 8px;
+      border-color: transparent;
+    }
+
     #captchaCanvas {
       display: block;
-      width: 316px;
+      width: 100%;
       height: 195px;
       cursor: default;
+    }
+
+    #captchaCanvas.shape3d {
+      height: 186px;
     }
 
     #captchaCanvas.clickable {
@@ -410,17 +432,30 @@
     }
 
     /* Confirm Button */
+    .action-area {
+      margin-top: 12px;
+    }
+
     .confirm-btn {
       width: 100%;
-      height: 40px;
+      height: 38px;
       border: none;
-      border-radius: 6px;
+      border-radius: 4px;
       background: var(--accent-red);
       color: #ffffff;
-      font-size: 14px;
+      font-size: 13.5px;
       font-weight: 600;
       cursor: pointer;
-      transition: background 0.15s, opacity 0.15s;
+      transition: background 0.15s, color 0.15s, opacity 0.15s;
+    }
+
+    .confirm-btn.shape3d-muted {
+      background: #7b2337;
+      color: #b38b94;
+    }
+
+    .confirm-btn.shape3d-muted:hover {
+      background: #8a293f;
     }
 
     .confirm-btn:hover {
@@ -438,7 +473,8 @@
       justify-content: space-between;
       font-size: 11.5px;
       color: var(--text-muted);
-      padding-top: 8px;
+      margin-top: 10px;
+      padding-top: 2px;
     }
 
     .footer-left {
@@ -539,13 +575,14 @@
       <!-- Bottom Captcha (~60%) -->
       <div class="captcha-section">
         <div class="captcha-header">
+          <span class="captcha-ring-icon hidden" id="captchaRingIcon" aria-hidden="true"></span>
           <div class="captcha-title" id="captchaTitle">Drag the slider to fit the puzzle</div>
           <div class="icon-order-preview" id="iconOrderPreview">
             <canvas id="previewCanvas" width="76" height="22"></canvas>
           </div>
         </div>
 
-        <div class="canvas-container">
+        <div class="canvas-container" id="canvasContainer">
           <canvas id="captchaCanvas" width="316" height="195"></canvas>
           <div class="status-overlay" id="statusOverlay">
             <span id="statusTitle">PASS</span>
@@ -572,25 +609,30 @@
         <footer class="modal-footer">
           <div class="footer-left">
             <button class="footer-btn" id="btnAudio" title="Audio Captcha">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-                <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
-                <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 18v-6a9 9 0 0 1 18 0v6"></path>
+                <path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"></path>
               </svg>
+              <span>Audio</span>
             </button>
-            <span class="hash-code" id="hashCode">a9f3c21e</span>
+            <span class="hash-code" id="hashCode" style="font-size: 9px; letter-spacing: -0.2px;">20261214004634FB6B372534C08965389</span>
           </div>
 
           <div class="footer-right">
-            <button class="footer-btn" id="btnRefresh">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <button class="footer-btn" id="btnRefresh" title="Refresh">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <polyline points="23 4 23 10 17 10"></polyline>
                 <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
               </svg>
-              <span id="refreshLabel">Refresh</span>
+              <span id="refreshLabel" style="display:none;">Refresh</span>
             </button>
-            <button class="footer-btn" id="btnReport">
-              <span id="reportLabel">Report a problem</span>
+            <button class="footer-btn" id="btnReport" title="Help">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="12" y1="16" x2="12" y2="12"></line>
+                <line x1="12" y1="8" x2="12.01" y2="8"></line>
+              </svg>
+              <span id="reportLabel" style="display:none;">Report a problem</span>
             </button>
           </div>
         </footer>
@@ -685,7 +727,9 @@
       // GLOBAL STATE
       // =========================================================
       const CANVAS_W = 316;
-      const CANVAS_H = 195;
+      const DEFAULT_CANVAS_H = 195;
+      const SHAPE3D_CANVAS_H = 186;
+      let CANVAS_H = DEFAULT_CANVAS_H;
 
       let currentLang = 'en';
       const CAPTCHA_TYPES = ['slider', 'rotate', 'shape3d', 'iconorder'];
@@ -734,9 +778,9 @@
       }
 
       function generateHash() {
-        const chars = '0123456789abcdef';
-        let out = '';
-        for (let i = 0; i < 8; i++) {
+        const chars = '0123456789ABCDEF';
+        let out = '20261214';
+        for (let i = 0; i < 24; i++) {
           out += chars[Math.floor(Math.random() * chars.length)];
         }
         return out;
@@ -1158,13 +1202,13 @@
       ];
 
       const PALETTE_3D = [
-        { main: '#e11d48', dark: '#881337', light: '#fda4af' },
-        { main: '#2563eb', dark: '#1e3a8a', light: '#93c5fd' },
-        { main: '#059669', dark: '#064e3b', light: '#6ee7b7' },
-        { main: '#d97706', dark: '#78350f', light: '#fcd34d' },
-        { main: '#7c3aed', dark: '#4c1d95', light: '#c4b5fd' },
-        { main: '#0891b2', dark: '#164e63', light: '#67e8f9' },
-        { main: '#db2777', dark: '#831843', light: '#f9a8d4' }
+        { main: '#86efac', dark: '#4ade80', light: '#dcfce7' },
+        { main: '#c084fc', dark: '#9333ea', light: '#f3e8ff' },
+        { main: '#fde047', dark: '#eab308', light: '#fef9c3' },
+        { main: '#93c5fd', dark: '#3b82f6', light: '#dbeafe' },
+        { main: '#f9a8d4', dark: '#db2777', light: '#fce7f3' },
+        { main: '#67e8f9', dark: '#0891b2', light: '#cffafe' },
+        { main: '#fdba74', dark: '#ea580c', light: '#ffedd5' }
       ];
 
       function draw3DObject(c, obj) {
@@ -1266,7 +1310,8 @@
         while (pts.length < count && attempts < 1000) {
           attempts++;
           const x = randInt(38, CANVAS_W - 38);
-          const y = randInt(36, CANVAS_H - 36);
+          const marginY = CANVAS_H <= 180 ? 34 : 36;
+          const y = randInt(marginY, CANVAS_H - marginY);
           let ok = true;
           for (const p of pts) {
             if (Math.hypot(p.x - x, p.y - y) < minDist) {
@@ -1286,7 +1331,7 @@
         const distractors = pool.slice(1, totalObjects - 1); // 4 distinct distractors
         const chosenShapes = shuffle([matchShape, matchShape, ...distractors]);
         const colors = shuffle(PALETTE_3D);
-        const positions = generateNonOverlappingPositions(totalObjects, 66);
+        const positions = generateNonOverlappingPositions(totalObjects, 62);
 
         const objects = chosenShapes.map((shape, idx) => ({
           id: idx,
@@ -1294,7 +1339,7 @@
           isMatch: shape.id === matchShape.id,
           x: positions[idx].x,
           y: positions[idx].y,
-          size: randInt(36, 46),
+          size: randInt(33, 43),
           radius: 25,
           angle: randFloat(-0.35, 0.35),
           colors: colors[idx % colors.length]
@@ -1545,6 +1590,15 @@
 
         // Toggle UI controls
         const isSliderMode = type === 'slider' || type === 'rotate';
+        const isShape3d = type === 'shape3d';
+        CANVAS_H = isShape3d ? SHAPE3D_CANVAS_H : DEFAULT_CANVAS_H;
+        canvas.height = CANVAS_H;
+        bgBuffer.height = CANVAS_H;
+        document.getElementById('canvasContainer').classList.toggle('shape3d', isShape3d);
+        canvas.classList.toggle('shape3d', isShape3d);
+        document.getElementById('captchaRingIcon').classList.add('hidden');
+        confirmBtn.classList.toggle('shape3d-muted', isShape3d);
+
         sliderContainer.classList.toggle('hidden', !isSliderMode);
         confirmBtn.classList.toggle('hidden', isSliderMode);
         iconOrderPreviewEl.classList.toggle('visible', type === 'iconorder');
@@ -1689,6 +1743,9 @@
         const existingIdx = puzzle.clicks.findIndex((p) => Math.hypot(p.x - x, p.y - y) <= 14);
         if (existingIdx !== -1) {
           puzzle.clicks.splice(existingIdx, 1);
+          if (puzzle.type === 'shape3d') {
+            confirmBtn.classList.toggle('shape3d-muted', puzzle.clicks.length < 2);
+          }
           renderCurrentCaptcha();
           updateGroundTruth();
           return;
@@ -1697,6 +1754,9 @@
         const maxClicks = puzzle.type === 'shape3d' ? 2 : 3;
         if (puzzle.clicks.length < maxClicks) {
           puzzle.clicks.push({ x, y });
+          if (puzzle.type === 'shape3d') {
+            confirmBtn.classList.toggle('shape3d-muted', puzzle.clicks.length < 2);
+          }
           renderCurrentCaptcha();
           updateGroundTruth();
         }

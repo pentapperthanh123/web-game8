@@ -113,6 +113,7 @@ export function saveStoredJoinGreeting(enabled: boolean): void {
 
 const PERSISTED_STATE_MAX_AGE_MS = 12 * 60 * 60 * 1000;
 export const PERSIST_THROTTLE_MS = 800;
+export const PROGRESS_PERSIST_THROTTLE_MS = 5000;
 
 interface PersistedLiveStateEnvelope {
   savedAt: number;
@@ -334,7 +335,8 @@ export function schedulePersistedLiveStateSave(
   getSnapshot: () => DrinkBarLiveState,
   now = Date.now()
 ): void {
-  if (now - lastPersistedAt >= PERSIST_THROTTLE_MS) {
+  const throttleMs = structural ? PERSIST_THROTTLE_MS : PROGRESS_PERSIST_THROTTLE_MS;
+  if (now - lastPersistedAt >= throttleMs) {
     flushPersistedLiveStateNow(getSnapshot());
     return;
   }

@@ -16,8 +16,10 @@ import {
   COUNTER_END_Y,
   COUNTER_GUIDE_RAIL_OFFSET_Y,
   COUNTER_SURFACE_HEIGHT,
+  createOffscreenLayer,
   HEIGHT,
   roundedRectPath,
+  sceneCacheRuntime,
   WIDTH,
 } from './sceneConstants';
 
@@ -722,6 +724,34 @@ export function drawCustomerFloorMat(
   ctx: CanvasRenderingContext2D,
   hasQueuedGuests = true,
   theme: DrinkBarThemeConfig = getDrinkBarTheme(DEFAULT_DRINK_BAR_THEME_ID)
+): void {
+  if (
+    sceneCacheRuntime.floorMatThemeId !== theme.id ||
+    sceneCacheRuntime.floorMatHasGuests !== hasQueuedGuests
+  ) {
+    sceneCacheRuntime.floorMatCanvas = null;
+    sceneCacheRuntime.floorMatThemeId = theme.id;
+    sceneCacheRuntime.floorMatHasGuests = hasQueuedGuests;
+  }
+  if (!sceneCacheRuntime.floorMatCanvas) {
+    const off = createOffscreenLayer();
+    const offCtx = off?.getContext('2d');
+    if (off && offCtx) {
+      renderCustomerFloorMat(offCtx, hasQueuedGuests, theme);
+      sceneCacheRuntime.floorMatCanvas = off;
+    }
+  }
+  if (sceneCacheRuntime.floorMatCanvas) {
+    ctx.drawImage(sceneCacheRuntime.floorMatCanvas, 0, 0);
+    return;
+  }
+  renderCustomerFloorMat(ctx, hasQueuedGuests, theme);
+}
+
+function renderCustomerFloorMat(
+  ctx: CanvasRenderingContext2D,
+  hasQueuedGuests: boolean,
+  theme: DrinkBarThemeConfig
 ): void {
   const { palette } = theme;
   ctx.save();

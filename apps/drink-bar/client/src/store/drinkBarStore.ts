@@ -589,8 +589,32 @@ export const useDrinkBarStore = create<DrinkBarStore>((set, get) => {
 
     tick: (dtSec: number) => {
       const now = Date.now();
+      const curr = get();
+      const isPureIdleTick =
+        curr.activeDrink === null &&
+        curr.vipQueue.length === 0 &&
+        curr.normalQueue.length === 0 &&
+        (curr.pendingDances?.length ?? 0) === 0 &&
+        curr.bartenderSpeech === null &&
+        curr.guestBubbles.length === 0 &&
+        curr.freeToppingTreat === null &&
+        curr.themeTreat === null &&
+        (curr.giftBursts?.length ?? 0) === 0 &&
+        curr.socialThanks === null &&
+        curr.departingGuests.length === 0 &&
+        !curr.activeBulletinAlert &&
+        curr.bulletinPriorityQueue.length === 0 &&
+        now >= curr.danceUntil &&
+        now >= curr.speedBoostUntil &&
+        now >= (curr.turboUntil ?? 0) &&
+        curr.bartenderMood === 'IDLE' &&
+        !curr.config.autoRestockEnabled;
+      if (isPureIdleTick) {
+        drinkBarTts.updateShopIdleState(!curr.config.ordersPaused, curr.config.language);
+        return;
+      }
       const { state, effects } = advanceDrinkBarTick(
-        get().getSnapshot(),
+        curr.getSnapshot(),
         dtSec,
         now,
         drinkBarTts.isDonateSpeaking()

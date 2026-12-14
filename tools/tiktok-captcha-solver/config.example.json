@@ -29,12 +29,6 @@
     "keyword_scan_interval_s": 5.0,
     "keyword_cooldown_s": 60.0
   },
-  "tiktok": {
-    "server_url": "http://127.0.0.1:4000",
-    "username": "",
-    "auto_connect_on_launch": false,
-    "status_poll_s": 3.0
-  },
   "api": {
     "timeout_s": 60.0,
     "poll_interval_s": 3.0

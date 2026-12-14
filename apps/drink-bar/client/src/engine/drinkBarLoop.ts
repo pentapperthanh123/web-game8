@@ -322,6 +322,8 @@ export function requestBaristaForceSleep(): void {
 export class DrinkBarCanvasLoop {
   private readonly canvas: HTMLCanvasElement;
   private readonly backdropCanvas: HTMLCanvasElement | null;
+  private readonly ctx: CanvasRenderingContext2D | null;
+  private readonly backdropCtx: CanvasRenderingContext2D | null;
   private rafId: number | null = null;
   private bgTicker: BackgroundTickerHandle | null = null;
   private visibilityHandler: (() => void) | null = null;
@@ -449,6 +451,8 @@ export class DrinkBarCanvasLoop {
       this.backdropCanvas.width = targetW;
       this.backdropCanvas.height = targetH;
     }
+    this.ctx = this.canvas.getContext('2d');
+    this.backdropCtx = this.backdropCanvas?.getContext('2d') ?? null;
   }
 
   public start(): void {
@@ -1017,7 +1021,7 @@ export class DrinkBarCanvasLoop {
   }
 
   private renderCurrentFrame(): void {
-    const ctx = this.canvas.getContext('2d');
+    const ctx = this.ctx;
     if (!ctx) return;
 
     const state = useDrinkBarStore.getState();
@@ -1040,7 +1044,7 @@ export class DrinkBarCanvasLoop {
     // Guard transform matrix every frame so no sub-renderer can leak a translation across frames
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     // Layer 1: Airy café wall, 2-tier pastel shelves, pendant lamps (drawn on backdrop canvas behind wall boards when split)
-    const backdropCtx = this.backdropCanvas?.getContext('2d') ?? null;
+    const backdropCtx = this.backdropCtx;
     if (backdropCtx) {
       backdropCtx.setTransform(1, 0, 0, 1, 0, 0);
       drawBarBackdrop(backdropCtx, this.elapsedSec, this.equipmentState, this.lastStepDtSec, true);

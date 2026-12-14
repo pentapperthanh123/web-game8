@@ -120,16 +120,17 @@ export function drawCupBodyNameSticker(
   ctx.rotate(NAME_STICKER.STICKER_TILT_RAD);
   ctx.scale(slapScale, slapScale);
 
+  roundedRectPath(ctx, -w * 0.5, -h * 0.5, w, h, 3.5);
   if (style.glowColor) {
     const pulse = 0.78 + Math.sin(elapsedSec * 5) * 0.22;
-    ctx.shadowColor = style.glowColor;
-    ctx.shadowBlur = 6 * pulse;
+    ctx.save();
+    ctx.strokeStyle = style.glowColor;
+    ctx.lineWidth = 3.2 * pulse;
+    ctx.stroke();
+    ctx.restore();
   }
-
-  roundedRectPath(ctx, -w * 0.5, -h * 0.5, w, h, 3.5);
   ctx.fillStyle = style.fill;
   ctx.fill();
-  ctx.shadowBlur = 0;
 
   ctx.lineWidth = 1.3;
   ctx.strokeStyle = style.border;

@@ -58,5 +58,16 @@ export default defineConfig(({ mode }) => {
       allowedHosts: true,
       proxy,
     },
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks: {
+            'vendor-react': ['react', 'react-dom', 'zustand'],
+            'vendor-icons': ['lucide-react'],
+            'vendor-socket': ['socket.io-client'],
+          },
+        },
+      },
+    },
   };
 });

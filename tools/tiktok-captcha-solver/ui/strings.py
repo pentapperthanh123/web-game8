@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-WINDOW_TITLE = "TikTok Captcha Solver — Studio Web & LIVE Studio"
+WINDOW_TITLE = "Captcha Solver"
 
 TAB_CONTROL = "⚡ Điều khiển"
 TAB_SETTINGS = "⚙️ Cấu hình"
 TAB_LOG = "📜 Nhật ký"
+TAB_STATS = "📊 Thống kê"
 SECTION_SETTINGS = "⚙️ Cấu hình"
 SECTION_CONTROLS = "🎛️ Điều khiển"
 BUTTON_COMPACT = "⇤ Thu gọn"
@@ -79,31 +80,6 @@ FIELD_ACTIVATE_WINDOW = "Focus cửa sổ khi giải"
 FIELD_FALLBACK_FULL_SCREEN = "Quét toàn màn hình (khi chưa thấy cửa sổ)"
 FIELD_CAPTURE_MONITOR = "Màn hình quét (all / current / primary)"
 FIELD_AUTOSTART = "Tự giải khi mở app"
-FIELD_TIKTOK_SERVER = "Server game (Node)"
-FIELD_TIKTOK_AUTO_CONNECT = "Tự kết nối TikTok"
-
-# ---- TikTok LIVE connection panel
-SECTION_TIKTOK = "🔗 KẾT NỐI TIKTOK LIVE"
-TIKTOK_USERNAME_LABEL = "TikTok username / link"
-TIKTOK_USERNAME_PLACEHOLDER = "@username hoặc link livestream"
-BUTTON_TIKTOK_CHECK = "Kiểm tra"
-BUTTON_TIKTOK_CONNECT = "▶ Kết nối"
-BUTTON_TIKTOK_DISCONNECT = "■ Ngắt"
-TIKTOK_STATE_LABELS = {
-    "CONNECTED": "Đã kết nối @{username}",
-    "CONNECTING": "Đang kết nối @{username}...",
-    "RECONNECTING": "Đang kết nối lại @{username}...",
-    "DISCONNECTED": "Chưa kết nối",
-    "ERROR": "Lỗi kết nối",
-    "SERVER_OFFLINE": "Server game chưa chạy (pnpm dev:server)",
-}
-TIKTOK_STATE_CHANGED = "TikTok: {label}"
-TIKTOK_NEED_USERNAME = "Nhập TikTok username trước khi kết nối"
-TIKTOK_CONNECT_SENT = "Đã gửi lệnh kết nối @{username} — server tự chờ nếu kênh chưa lên LIVE"
-TIKTOK_AUTO_CONNECT = "Tự kết nối TikTok @{username}..."
-TIKTOK_DISCONNECT_SENT = "Đã ngắt kết nối TikTok LIVE"
-TIKTOK_CHECK_RESULT = "[{status}] {message} ({latency} ms)"
-TIKTOK_LINK_ERROR = "⚠️ {error}"
 
 # ---- Provider pool (AI/LLM Vision + captcha services, many keys each)
 BUTTON_MANAGE_PROVIDERS = "🔑 Provider & Keys..."

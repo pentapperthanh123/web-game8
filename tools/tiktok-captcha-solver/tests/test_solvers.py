@@ -17,7 +17,6 @@ from core.classifier import CaptchaClassifier, PromptFamily, match_prompt_family
 from core.config import AppConfig, MouseConfig, SolverConfig
 from core.detector import CaptchaDetector
 from core.human_mouse import HumanMouse, generate_drag_path, generate_move_path, min_jerk
-from core.tiktok_link import ConnectionState, ServerStatus, clean_username, parse_live_check, parse_server_status
 from core.types import Box, CaptchaLayout, CaptchaSnapshot, CaptchaType, Circle, Point
 from solvers.api_client import CaptchaApiProvider, IconRequest
 from solvers.base import SolverError
@@ -324,19 +323,6 @@ def test_human_mouse_drag_presses_on_handle_and_releases_on_target() -> None:
     press = backend.events[kinds.index("press")]
     assert (press[1], press[2]) == (50.0, 50.0)
     assert (backend.events[-1][1], backend.events[-1][2]) == (250.0, 50.0)
-
-
-# ---------------------------------------------------------------- TikTok server link
-def test_parse_server_status_maps_known_and_unknown_states() -> None:
-    status = parse_server_status({"status": "CONNECTED", "username": "shop", "error": "", "connectedClients": 3})
-    assert status == ServerStatus(ConnectionState.CONNECTED, "shop", "", 3)
-    assert parse_server_status({"status": "WEIRD"}).state == ConnectionState.ERROR
-
-
-def test_parse_live_check_and_clean_username() -> None:
-    result = parse_live_check({"isLive": True, "status": "LIVE", "message": "ok", "roomId": "7", "viewerCount": 12})
-    assert result.is_live and result.room_id == "7" and result.viewer_count == 12
-    assert clean_username("  @@shop.vn ") == "shop.vn"
 
 
 # ---------------------------------------------------------------- config

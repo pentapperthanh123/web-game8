@@ -55,7 +55,7 @@
     "viet-tts:docker": "docker compose -f scripts/viet-tts/docker-compose.yml up -d --build",
     "captcha:setup": "cd tools/tiktok-captcha-solver && .\\run.bat setup",
     "captcha:start": "cd tools/tiktok-captcha-solver && .\\run.bat start",
-    "captcha:launch": "cd tools/tiktok-captcha-solver && start \"TikTok Captcha Solver\" /min cmd /c .\\run.bat start",
+    "captcha:launch": "cd tools/tiktok-captcha-solver && start \"Captcha Solver\" /min cmd /c .\\run.bat start",
     "captcha:test": "cd tools/tiktok-captcha-solver && .\\run.bat test"
   }
 }

@@ -382,8 +382,9 @@ export function drawVipLeaderboard(
     ctx.fillStyle = cardGrad;
     if (isTop1) {
       ctx.save();
-      ctx.shadowColor = 'rgba(247, 194, 66, 0.85)';
-      ctx.shadowBlur = 6 + Math.sin(elapsedSec * 3.2) * 3;
+      ctx.strokeStyle = `rgba(247, 194, 66, ${(0.32 + Math.sin(elapsedSec * 3.2) * 0.1).toFixed(2)})`;
+      ctx.lineWidth = 4.5;
+      ctx.stroke();
       ctx.fill();
       ctx.restore();
 

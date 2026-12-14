@@ -44,16 +44,12 @@ import {
   PENDANT_LAMPS,
   SYRUP_BOTTLE_W,
 } from './sceneShelvesAndProps';
-function renderBackdropInternal(
+function renderStaticWallBase(
   ctx: CanvasRenderingContext2D,
-  elapsedSec: number,
-  equip: BarEquipmentState,
-  includeTwinkleSparkles: boolean,
-  skipVipLeaderboard = false
+  theme: ReturnType<typeof getDrinkBarTheme>,
+  windowScene: ReturnType<typeof getWindowTimeScene>
 ): void {
-  const theme = getDrinkBarTheme(equip.themeId);
   const { palette, slots } = theme;
-  const windowScene = getWindowTimeScene();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
@@ -66,7 +62,6 @@ function renderBackdropInternal(
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
   // 2. Tall, airy panoramic warm pastel café arch alcove (y: 196 -> COUNTER_TOP_Y, centered at x = 360)
-  ctx.save();
   const archGrad = ctx.createLinearGradient(360, 196, 360, COUNTER_TOP_Y);
   archGrad.addColorStop(0, palette.archTop);
   archGrad.addColorStop(0.58, palette.archMid);
@@ -78,6 +73,54 @@ function renderBackdropInternal(
   ctx.lineTo(88, COUNTER_TOP_Y);
   ctx.closePath();
   ctx.fill();
+
+  // Theme hero wall anchors + static shelf planks + wainscot
+  drawThemeWindowScene(ctx, slots.windowScene, windowScene);
+  drawThemeCornerProp(ctx, slots.cornerProp, 166, 638);
+  drawThemeWallRight(ctx, slots.wallRight, 548, 486);
+  drawBackEquipmentShelf(ctx, 222, 282, 276, theme);
+  drawThemeWallTop(ctx, slots.wallTop, 222, 282, 276);
+  drawBackEquipmentShelf(ctx, 158, BAR_STATION_COORDS.SHELF_Y, 404, theme);
+
+  const wainscotGrad = ctx.createLinearGradient(0, 558, 0, COUNTER_TOP_Y);
+  wainscotGrad.addColorStop(0, palette.wainscotTop);
+  wainscotGrad.addColorStop(1, palette.wainscotBottom);
+  ctx.fillStyle = wainscotGrad;
+  ctx.fillRect(0, 558, WIDTH, COUNTER_TOP_Y - 558);
+}
+
+function renderBackdropInternal(
+  ctx: CanvasRenderingContext2D,
+  elapsedSec: number,
+  equip: BarEquipmentState,
+  includeTwinkleSparkles: boolean,
+  skipVipLeaderboard = false,
+  useStaticWallCache = true
+): void {
+  const theme = getDrinkBarTheme(equip.themeId);
+  const { slots } = theme;
+  const windowScene = getWindowTimeScene();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.save();
+
+  if (useStaticWallCache) {
+    if (!sceneCacheRuntime.staticWallCanvas) {
+      const wallOff = createOffscreenLayer();
+      const wallCtx = wallOff?.getContext('2d');
+      if (wallOff && wallCtx) {
+        renderStaticWallBase(wallCtx, theme, windowScene);
+        sceneCacheRuntime.staticWallCanvas = wallOff;
+      }
+    }
+    if (sceneCacheRuntime.staticWallCanvas) {
+      ctx.drawImage(sceneCacheRuntime.staticWallCanvas, 0, 0);
+    } else {
+      renderStaticWallBase(ctx, theme, windowScene);
+    }
+  } else {
+    renderStaticWallBase(ctx, theme, windowScene);
+  }
 
   const archBeat = equip.danceStyle ? equip.danceBeatPulse : 0;
 
@@ -119,19 +162,8 @@ function renderBackdropInternal(
     }
   }
 
-  // 2.8 Theme hero wall anchors (baked in offscreen cache)
-  drawThemeWindowScene(ctx, slots.windowScene, windowScene);
-  drawThemeCornerProp(ctx, slots.cornerProp, 166, 638);
-  drawThemeWallRight(ctx, slots.wallRight, 548, 486);
-
-  // 3. Upper Decorative Cafe Shelf (y: 282, x: 222 -> 498): Cute cafe charm props + CACAO canister
-  drawBackEquipmentShelf(ctx, 222, 282, 276, theme);
+  // 3. Upper Decorative Cafe Shelf props + CACAO canister
   drawUpperShelfDecor(ctx, 236, 282, equip.isTakingCacaoFromShelf, theme);
-  drawThemeWallTop(ctx, slots.wallTop, 222, 282, 276);
-
-  // 4. Lower Reachable Bar Equipment Shelf (y: 398, x: 158 -> 562):
-  //    4 Tea Urns (TRÀ SỮA, THÁI XANH, THÁI ĐỎ, TRÀ NỀN) + 5 Syrup Pump Bottles + Matcha Tin + Oatside Carton + Soda
-  drawBackEquipmentShelf(ctx, 158, BAR_STATION_COORDS.SHELF_Y, 404, theme);
 
   const activeRecipe = equip.activeRecipeId ? RECIPE_MAP[equip.activeRecipeId] : null;
   const activePipeline = activeRecipe?.recipeType ?? null;
@@ -233,12 +265,7 @@ function renderBackdropInternal(
   drawPendantLamp(ctx, PENDANT_LAMPS.LEFT_X, PENDANT_LAMPS.ANCHOR_Y, PENDANT_LAMPS.CORD_LEN, glowPulse, theme, windowScene.lampLevel, windowScene.lampWarmth);
   drawPendantLamp(ctx, PENDANT_LAMPS.RIGHT_X, PENDANT_LAMPS.ANCHOR_Y, PENDANT_LAMPS.CORD_LEN, glowPulse, theme, windowScene.lampLevel, windowScene.lampWarmth);
 
-  // Subtle warm pastel wainscot accent near counter top
-  const wainscotGrad = ctx.createLinearGradient(0, 558, 0, COUNTER_TOP_Y);
-  wainscotGrad.addColorStop(0, palette.wainscotTop);
-  wainscotGrad.addColorStop(1, palette.wainscotBottom);
-  ctx.fillStyle = wainscotGrad;
-  ctx.fillRect(0, 558, WIDTH, COUNTER_TOP_Y - 558);
+  // Subtle warm pastel wainscot accent near counter top (drawn in staticWallCanvas)
 
   // 6. Right-Corner Glass-Door Chiller Fridge ("TỦ LẠNH"): stores fresh oranges, watermelon, avocado, strawberry, mango & chilled reserve
   drawBackCornerFridge(
@@ -811,6 +838,7 @@ export function drawBarBackdrop(
   const windowScene = getWindowTimeScene();
   if (sceneCacheRuntime.backdropThemeId !== theme.id || sceneCacheRuntime.backdropWindowKey !== windowScene.key) {
     sceneCacheRuntime.restingBackdropCanvas = null;
+    sceneCacheRuntime.staticWallCanvas = null;
     sceneCacheRuntime.backdropThemeId = theme.id;
     sceneCacheRuntime.backdropWindowKey = windowScene.key;
   }

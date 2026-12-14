@@ -31,13 +31,13 @@ from ui.performance import apply_ctk_performance_tweaks
 from ui.provider_dialog import ProviderDialog
 from ui.roi_picker import RoiPicker
 from ui.simulator_window import SIMULATOR_WINDOW_TITLE, CaptchaSimulatorWindow
-from ui.tiktok_panel import TikTokPanel
 
 LOGGER = logging.getLogger(__name__)
 WINDOW_WIDTH_PX = 460
 WINDOW_HEIGHT_PX = 760
-CONTROL_WINDOW_HEIGHT_PX = 410
+CONTROL_WINDOW_HEIGHT_PX = 270
 LOG_WINDOW_HEIGHT_PX = 540
+STATS_WINDOW_HEIGHT_PX = 260
 SCREEN_BOTTOM_RESERVE_PX = 70  # taskbar + title bar on laptop/remote screens
 MIN_WINDOW_HEIGHT_PX = 580
 EVENT_POLL_MS = 200
@@ -98,7 +98,8 @@ class AppWindow(ctk.CTk):
         # redraw ~60 widgets on every pixel of a drag-resize.
         self._window_height = max(MIN_WINDOW_HEIGHT_PX, min(WINDOW_HEIGHT_PX, self.winfo_screenheight() - SCREEN_BOTTOM_RESERVE_PX))
         self.geometry(f"{WINDOW_WIDTH_PX}x{CONTROL_WINDOW_HEIGHT_PX}")
-        self.resizable(False, False)
+        self.minsize(WINDOW_WIDTH_PX, STATS_WINDOW_HEIGHT_PX)
+        self.resizable(True, True)
         self._config = load_config()
         self._events: queue.Queue[PipelineEvent] = queue.Queue()
         self._highlight = HighlightOverlay(self)
@@ -113,7 +114,7 @@ class AppWindow(ctk.CTk):
 
         self._tab_switch = ctk.CTkSegmentedButton(
             self,
-            values=[strings.TAB_CONTROL, strings.TAB_SETTINGS, strings.TAB_LOG],
+            values=[strings.TAB_CONTROL, strings.TAB_SETTINGS, strings.TAB_LOG, strings.TAB_STATS],
             command=self._switch_tab,
             height=30,
         )
@@ -131,13 +132,14 @@ class AppWindow(ctk.CTk):
         self._log_view.grid_columnconfigure(0, weight=1)
         self._log_view.grid_rowconfigure(0, weight=1)
 
+        self._stats_view = ctk.CTkFrame(self, fg_color="transparent")
+        self._stats_view.grid_columnconfigure(0, weight=1)
+
         # LogPanel stays hidden in its own tab by default; status line still shows the latest event.
         self._log = LogPanel(self._log_view, on_line=self._show_status)
         self._log.grid(row=0, column=0, sticky="nsew")
 
         self._build_action_panel(self._control_view).grid(row=0, column=0, sticky="ew")
-        self._tiktok = TikTokPanel(self._control_view, self._config.tiktok, on_log=self._log.append)
-        self._tiktok.grid(row=1, column=0, sticky="ew", pady=(PAD_PX, 0))
 
         self._settings = SettingsPanel(
             self._settings_view,
@@ -148,13 +150,14 @@ class AppWindow(ctk.CTk):
         self._settings.grid(row=0, column=0, sticky="ew")
         self._settings.load(self._config)
         self._build_extra_tools(self._settings_view).grid(row=1, column=0, sticky="ew", pady=(PAD_PX, 0))
-        self._stats = StatsPanel(self._settings_view)
-        self._stats.grid(row=2, column=0, sticky="ew", pady=(PAD_PX, 0))
+        self._stats = StatsPanel(self._stats_view)
+        self._stats.grid(row=0, column=0, sticky="ew")
 
         self._views: dict[str, tuple[ctk.CTkFrame, int]] = {
             strings.TAB_CONTROL: (self._control_view, CONTROL_WINDOW_HEIGHT_PX),
             strings.TAB_SETTINGS: (self._settings_view, self._window_height),
             strings.TAB_LOG: (self._log_view, min(LOG_WINDOW_HEIGHT_PX, self._window_height)),
+            strings.TAB_STATS: (self._stats_view, min(STATS_WINDOW_HEIGHT_PX, self._window_height)),
         }
 
         self.protocol("WM_DELETE_WINDOW", self._on_close)
@@ -222,7 +225,9 @@ class AppWindow(ctk.CTk):
             frame.grid_remove()
         target_frame, target_height = target
         target_frame.grid(row=1, column=0, sticky="nsew", padx=PAD_PX, pady=PAD_PX)
-        self.geometry(f"{WINDOW_WIDTH_PX}x{target_height}")
+        if self.state() != "zoomed":
+            current_w = max(WINDOW_WIDTH_PX, self.winfo_width())
+            self.geometry(f"{current_w}x{target_height}")
 
     def _show_status(self, line: str) -> None:
         text = line if len(line) <= STATUS_MAX_CHARS else f"{line[:STATUS_MAX_CHARS]}…"
@@ -235,8 +240,6 @@ class AppWindow(ctk.CTk):
         except SettingInvalidError as error:
             self._log.append(f"{EVENT_ICONS[EventKind.ERROR]} {error}")
             return None
-        self._config.tiktok.username = self._tiktok.username
-        self._tiktok.set_server_url(self._config.tiktok.server_url)
         return self._config
 
     def _save(self) -> None:
@@ -415,5 +418,4 @@ class AppWindow(ctk.CTk):
     def _on_close(self) -> None:
         self._stop_event.set()
         self._highlight.destroy()
-        self._tiktok.stop()
         self.destroy()
