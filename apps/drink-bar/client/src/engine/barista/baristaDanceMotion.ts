@@ -35,6 +35,7 @@ import {
 } from '../brewEffects';
 import { getCupidAim, resolveCupidAimAngle, wrapAngleRad } from '../cupidTargets';
 import { createAptFrame, evaluateAptChoreography } from '../danceApt';
+import { getPoseTunerDanceLocalSec, getPoseTunerState } from '../poseTunerRuntime';
 import {
   DANCE_KEY_POSES,
   DANCE_KEY_POSE_TIMING,
@@ -1165,13 +1166,19 @@ export function stepDanceKinematics(
     return motion;
   }
 
-  const blend =
-    danceStartedAt > 0
+  const tuner = getPoseTunerState();
+  const isTunerActive = Boolean(tuner?.enabled);
+  const isTunerPaused = Boolean(isTunerActive && tuner?.isPaused);
+  const blend = isTunerActive
+    ? 1
+    : danceStartedAt > 0
       ? clamp01((Date.now() - danceStartedAt) / GAMEPLAY_LIMITS.DANCE_TRANSITION_MS)
       : 1;
 
   const amp = DANCE_AMP_MAP[danceStyle] * blend;
-  const audioCurrentTimeSec = sharedSoundEngine.getDanceAudioCurrentTimeSec(danceStyle);
+  const tunerLocalSec = isTunerActive ? getPoseTunerDanceLocalSec(danceStyle, elapsedSec) : null;
+  const audioCurrentTimeSec =
+    tunerLocalSec !== null ? tunerLocalSec : sharedSoundEngine.getDanceAudioCurrentTimeSec(danceStyle);
   const clock = resolveDanceBeatClock(danceStyle, audioCurrentTimeSec, danceStartedAt, elapsedSec);
   const { danceLocalSec, beatPhase, halfBeatSin, beatSin, beatCos } = clock;
 
@@ -1263,8 +1270,8 @@ export function stepDanceKinematics(
   reusableTargetMotion.rightHandX = clampedWristScratch.x;
   reusableTargetMotion.rightHandY = clampedWristScratch.y;
 
-  // Smooth joint reset interpolation (~120ms settle when switching styles)
-  const smoothAlpha = dtSec > 0 ? clamp01(1 - Math.exp(-18 * dtSec)) : 1;
+  // Smooth joint reset interpolation (~120ms settle when switching styles); snap immediately while pose-tuner paused
+  const smoothAlpha = isTunerPaused || dtSec <= 0 ? 1 : clamp01(1 - Math.exp(-18 * dtSec));
   const t = reusableTargetMotion;
   motion.swayX += (t.swayX - motion.swayX) * smoothAlpha;
   motion.bounceY += (t.bounceY - motion.bounceY) * smoothAlpha;
@@ -1286,7 +1293,7 @@ export function stepDanceKinematics(
   motion.hipTiltRad += (t.hipTiltRad - motion.hipTiltRad) * smoothAlpha;
   motion.legBeatOffset += (t.legBeatOffset - motion.legBeatOffset) * smoothAlpha;
   motion.peekDir += (t.peekDir - motion.peekDir) * smoothAlpha;
-  motion.bodyLeanRad += (t.bodyLeanRad - motion.bodyLeanRad) * smoothAlpha * 0.6;
+  motion.bodyLeanRad += (t.bodyLeanRad - motion.bodyLeanRad) * (isTunerPaused ? 1 : smoothAlpha * 0.6);
   if (BEAT_LEVEL_DANCE_STYLES.has(danceStyle)) smoothDanceLegFrame(motion.danceLegs, reusableDanceLegTarget, smoothAlpha);
   motion.isBackFacing = motion.turnScaleX < 0;
   if (motion.heartArchCubic.enabled) writeHeartArchFromHands(motion);

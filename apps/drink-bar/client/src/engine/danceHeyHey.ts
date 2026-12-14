@@ -1,4 +1,5 @@
 import { HEY_HEY_DANCE } from '@shared/config';
+import { degToRad } from '../core/character/characterTuning';
 import type { BeatDanceFrame, DanceFace } from './danceChoreography';
 import {
   createBeatDanceFrame,
@@ -109,8 +110,8 @@ function fistPumps(count: number): HeyHeyKey[] {
       off: FISTS_MEET,
       pop: true,
       weight: side,
-      lean: side * 0.05,
-      tilt: side * 0.09,
+      lean: side * degToRad(2.9),
+      tilt: side * degToRad(5.2),
       face: PUMP_FACES[i % PUMP_FACES.length],
       glide: 0.5,
     });
@@ -125,8 +126,8 @@ function hipShakes(sides: readonly number[], turn: number, faces: readonly Dance
   return sides.map((side, i) =>
     beat(HANDS_ON_HEAD, 'shake', {
       weight: side,
-      lean: side * 0.03,
-      tilt: side * -0.08,
+      lean: side * degToRad(1.7),
+      tilt: side * degToRad(-4.6),
       turn,
       face: faces[i % faces.length],
       glide: 0.5,
@@ -142,12 +143,12 @@ const HEY_HEY_ROUTINE: readonly HeyHeyKey[] = [
   // b0-b2: fists on the hips, jazz hands out at the waist, the arm swinging across
   beat(FISTS_ON_HIPS, 'bounce', { off: JAZZ_LOW, weight: -0.3, face: 'sparkle' }),
   beat(JAZZ_LOW, 'bounce', { off: JAZZ_MID, weight: 0.5, face: 'giggle' }),
-  beat(SWING_ACROSS, 'bounce', { weight: 0.5, tilt: 0.06, face: 'wink' }),
+  beat(SWING_ACROSS, 'bounce', { weight: 0.5, tilt: degToRad(3.4), face: 'wink' }),
   // b3-b5: "hey!" fist up beside the head on the beat, palm back to the cheek on the "and"; b6: point at the camera
-  beat(HEY_FIST_UP, 'bounce', { off: PALM_BY_CHEEK, pop: true, weight: -0.4, tilt: -0.08, face: 'wink' }),
-  beat(HEY_FIST_UP, 'bounce', { off: PALM_BY_CHEEK, pop: true, weight: -0.4, tilt: -0.1, face: 'sparkle' }),
-  beat(HEY_FIST_UP, 'bounce', { off: PALM_BY_CHEEK, pop: true, weight: -0.4, tilt: -0.08, face: 'wink' }),
-  beat(POINT_AT_CAMERA, 'bounce', { pop: true, weight: 0.6, tilt: 0.06, face: 'idol' }),
+  beat(HEY_FIST_UP, 'bounce', { off: PALM_BY_CHEEK, pop: true, weight: -0.4, tilt: degToRad(-4.6), face: 'wink' }),
+  beat(HEY_FIST_UP, 'bounce', { off: PALM_BY_CHEEK, pop: true, weight: -0.4, tilt: degToRad(-5.7), face: 'sparkle' }),
+  beat(HEY_FIST_UP, 'bounce', { off: PALM_BY_CHEEK, pop: true, weight: -0.4, tilt: degToRad(-4.6), face: 'wink' }),
+  beat(POINT_AT_CAMERA, 'bounce', { pop: true, weight: 0.6, tilt: degToRad(3.4), face: 'idol' }),
   // b7-b13: "đánh tay" fist pumps with the hips swinging one side per beat
   ...fistPumps(7),
   // b14-b16: arms tucked, full spin from b14.5 to b16.5

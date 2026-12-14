@@ -37,6 +37,8 @@ export type HandSprite =
   | 'wave'
   /** Flat "knife" hand: fingers together, straight on along the forearm, thumb tucked to its side. */
   | 'blade'
+  /** Flat palm facing downward (pressing / stacking hand). */
+  | 'flatPalmDown'
   /** No rig hand: the caller draws its own hand / prop at the wrist (dance props). */
   | 'none';
 

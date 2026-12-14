@@ -1,4 +1,5 @@
 import type { CharacterSettings } from './characterCatalog';
+import type { PoseTunerState } from './poseTuner';
 import type { DrinkBarThemeId } from './themes';
 import type { TtsEmotion, TtsEngineSettings } from './tts/types';
 import type { WindowTimeMode } from './windowTimePhase';
@@ -778,7 +779,8 @@ export type DrinkBarAdminActionName =
   | 'SET_WINDOW_TIME_MODE'
   | 'SET_WEATHER_MODE'
   | 'TRIGGER_WINDOW_NATURE'
-  | 'SET_CHARACTER_SETTINGS';
+  | 'SET_CHARACTER_SETTINGS'
+  | 'SET_POSE_TUNER';
 
 export interface DrinkBarAdminActionPayload {
   language?: Language;
@@ -833,6 +835,8 @@ export interface DrinkBarAdminActionPayload {
   windowNatureTrigger?: WindowNatureTriggerKind;
   /** Barista character model, outfit skin and debug skeleton (SET_CHARACTER_SETTINGS). */
   characterSettings?: CharacterSettings;
+  /** Admin-only manual pose tuner override and scrub state (SET_POSE_TUNER). */
+  poseTuner?: PoseTunerState;
   userId?: string;
   nickname?: string;
   unlocked?: boolean;

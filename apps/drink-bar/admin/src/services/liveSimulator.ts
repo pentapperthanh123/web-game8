@@ -14,6 +14,7 @@ import {
   type DrinkBarThemeId,
 } from '@shared/themes';
 import type { CharacterSettings } from '@shared/characterCatalog';
+import type { PoseTunerState } from '@shared/poseTuner';
 import type { FrogMascotTestMode } from '@shared/frogMascot';
 import type {
   BaristaExpression,
@@ -215,6 +216,11 @@ export function triggerFrogMascotTest(frogMascotTestMode: FrogMascotTestMode): v
 /** Character model, outfit skin and debug skeleton of the stage barista (overlay keeps the first two). */
 export function triggerCharacterSettings(characterSettings: CharacterSettings): void {
   drinkBarAdminBridge.emitAdminAction('SET_CHARACTER_SETTINGS', { characterSettings });
+}
+
+/** Admin-only manual pose tuner override, scrub clock and debug joints overlay. */
+export function triggerPoseTuner(poseTuner: PoseTunerState): void {
+  drinkBarAdminBridge.emitAdminAction('SET_POSE_TUNER', { poseTuner });
 }
 
 /** Window sky on the overlay: follow the real clock (`auto`) or force dawn / day / sunset / night to test it. */

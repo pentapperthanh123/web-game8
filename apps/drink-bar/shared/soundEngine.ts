@@ -28,7 +28,8 @@ const GIFT_CHIME_THROTTLE_MS = 320;
 const DANCE_SFX_THROTTLE_MS = 70;
 const AMBIENT_THROTTLE_MS = 650;
 const SHAKER_THROTTLE_MS = 460;
-const GIFT_CHIME_NOTES: readonly number[] = [783.99, 987.77, 1174.66, 1567.98];
+const GIFT_CHIME_NOTES: readonly number[] = [783.99, 987.77, 1174.66, 1567.98, 1975.53];
+const SIGNATURE_FANFARE_NOTES: readonly number[] = [523.25, 659.25, 783.99, 987.77, 1046.5, 1318.51];
 
 type UnlockListener = (unlocked: boolean) => void;
 
@@ -1782,15 +1783,14 @@ export class WebAudioSoundEngine {
 
   private playSignatureFanfare(ctx: AudioContext): void {
     const now = ctx.currentTime;
-    // Grand VIP Signature fanfare
-    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
-    this.playArpeggioNotes(ctx, now, notes, 0.065, 0.36, 0.52, true);
+    // Grand VIP Signature sparkle bell fanfare (fallback when bundled MP3 isn't loaded)
+    this.playSparkleBellArpeggio(ctx, now, SIGNATURE_FANFARE_NOTES, 0.06, 0.32, 0.68, true);
   }
 
-  /** Crisp ascending coin chime played immediately when a small gift lands (without overlapping stingers). */
+  /** Bright crystalline coin chime played immediately when a small gift lands (without overlapping stingers). */
   private playGiftChime(ctx: AudioContext): void {
     const now = ctx.currentTime;
-    this.playArpeggioNotes(ctx, now, GIFT_CHIME_NOTES, 0.05, 0.24, 0.34, true);
+    this.playSparkleBellArpeggio(ctx, now, GIFT_CHIME_NOTES, 0.048, 0.24, 0.48, true);
   }
 
   private playChatPop(ctx: AudioContext): void {
@@ -3061,6 +3061,47 @@ export class WebAudioSoundEngine {
         // Ignore already-stopped nodes
       }
     }
+  }
+
+  /**
+   * Crystalline bell arpeggio with octave sparkle, metallic chime partial and subtle echo tail
+   * so gift chimes and fanfare fallbacks sound rich and celebratory instead of flat sines.
+   */
+  private playSparkleBellArpeggio(
+    ctx: AudioContext,
+    now: number,
+    notes: readonly number[],
+    stepSec: number,
+    peakGain: number,
+    tailSec: number,
+    bypassDucking = false
+  ): void {
+    const targetBus = bypassDucking ? (this.voiceGain ?? this.masterGain) : this.masterGain;
+    if (!targetBus) return;
+    const layers: readonly { ratio: number; gainMult: number; tailMult: number; type: OscillatorType; delaySec: number }[] = [
+      { ratio: 1, gainMult: 1, tailMult: 1, type: 'sine', delaySec: 0 },
+      { ratio: 2.002, gainMult: 0.42, tailMult: 0.62, type: 'triangle', delaySec: 0 },
+      { ratio: 3.01, gainMult: 0.16, tailMult: 0.35, type: 'sine', delaySec: 0 },
+      { ratio: 2.002, gainMult: 0.18, tailMult: 0.55, type: 'sine', delaySec: 0.09 },
+    ];
+    notes.forEach((freq, idx) => {
+      const noteStart = now + idx * stepSec;
+      for (const layer of layers) {
+        const start = noteStart + layer.delaySec;
+        const dur = tailSec * layer.tailMult;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = layer.type;
+        osc.frequency.setValueAtTime(freq * layer.ratio, start);
+        gain.gain.setValueAtTime(0.001, start);
+        gain.gain.linearRampToValueAtTime(peakGain * layer.gainMult, start + 0.008);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + dur);
+        osc.connect(gain);
+        gain.connect(targetBus);
+        osc.start(start);
+        osc.stop(start + dur + 0.02);
+      }
+    });
   }
 
   private playArpeggioNotes(

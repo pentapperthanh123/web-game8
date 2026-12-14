@@ -89,12 +89,27 @@ Recheck the Content ID label on the page before using a track: authors can chang
 `node apps/drink-bar/scripts/render-sfx.mjs`. To use a real recording instead, replace the file under the same
 name (mp3); if you do, add its source and license here.
 
-# Gift reward stings (in-house)
+# Gift reward stings (Mixkit real audio)
 
-`shared/audio/stinger-*.mp3` (sparkle, golden, party, crown, galaxy, legend) are synthesized in-house by
-`scripts/render-stingers.mjs`: no third-party recordings, no attribution needed. Re-render with
-`node apps/drink-bar/scripts/render-stingers.mjs`, then re-measure `hitMs` / `durationMs` with
-`PYTHONUTF8=1 python -I apps/drink-bar/scripts/analyze-audio.py --stingers` and update `shared/giftStingers.ts`.
+`shared/audio/stinger-*.mp3` now use real royalty-free recordings from Mixkit (<https://mixkit.co/free-sound-effects/>,
+Mixkit Sound Effects Free License — commercial & livestream use allowed, no attribution required),
+loudness-normalized to `-14 LUFS` stereo `192 kbps` with `ffmpeg` (no custom synthesis/mixing).
+
+| File | Mixkit Title | ID | Duration | Hit | Source URL |
+|---|---|---|---|---|---|
+| `shared/audio/stinger-sparkle.mp3` | Gold coin prize | 1999 | 1.96 s | 186 ms | <https://assets.mixkit.co/active_storage/sfx/1999/1999-preview.mp3> |
+| `shared/audio/stinger-golden.mp3` | Fantasy game success notification | 270 | 3.00 s | 46 ms | <https://assets.mixkit.co/active_storage/sfx/270/270-preview.mp3> |
+| `shared/audio/stinger-party.mp3` | Magic festive melody | 2986 | 4.02 s | 58 ms | <https://assets.mixkit.co/active_storage/sfx/2986/2986-preview.mp3> |
+| `shared/audio/stinger-crown.mp3` | Orchestra triumphant trumpets | 2285 | 4.73 s | 720 ms | <https://assets.mixkit.co/active_storage/sfx/2285/2285-preview.mp3> |
+| `shared/audio/stinger-galaxy.mp3` | Epic orchestra transition | 2290 | 7.12 s | 46 ms | <https://assets.mixkit.co/active_storage/sfx/2290/2290-preview.mp3> |
+| `shared/audio/stinger-legend.mp3` | Medieval show fanfare announcement | 226 | 8.33 s | 186 ms | <https://assets.mixkit.co/active_storage/sfx/226/226-preview.mp3> |
+
+Optional alternative Mixkit previews (if you ever want to swap a tier): `871` (Fairy magic sparkle),
+`866` (Fairy arcade sparkle), `600` (Achievement bell), `1992` (Coin win notification),
+`2988` (Christmas reveal tones), `531` (Birthday crowd party cheer), `2293` (Trumpet fanfare).
+
+Warning: running `node apps/drink-bar/scripts/render-stingers.mjs` will OVERWRITE the Mixkit MP3 files above
+with the synthesized fallback versions.
 
 `scripts/render-dance-idol.mjs` keeps an in-house synth alternative for `super_spin` (160 BPM, 48 beats = 18 s,
 section A for the idol act, kawaii section B for the aegyo act). Running it OVERWRITES `shared/audio/dance-super_spin.mp3`;

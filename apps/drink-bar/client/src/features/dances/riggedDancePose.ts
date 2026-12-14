@@ -110,6 +110,10 @@ const POSE = {
   /** Band of the face (share of the head radius around its center) where hands are pushed to the cheeks. */
   FACE_BAND_TOP: -0.45,
   FACE_BAND_BOTTOM: 0.8,
+  /** Lower chin zone where intentionally joined / crossed hands (seal, X-guard) are not pushed outward. */
+  UNDER_CHIN_BAND_K: 0.52,
+  /** Horizontal cross margin (px past body center) identifying crossed forearms. */
+  CROSSED_HAND_MARGIN_PX: 4,
   /** Hand center sits this far outside the head outline (hands touch the cheeks / temples, not cover the eyes). */
   FACE_HAND_GAP_PX: 3,
   /** Back view: a dance hand shows only above this share of the head radius over the head center, or outside the body. */
@@ -230,10 +234,20 @@ function setCurveArm(
   arm.curveCp2 = cp2;
 }
 
-/** Pushes a hand that would cover the face out to the cheek / temple on its side (stage space, in place). */
-function keepHandOffFace(target: Vec2, headX: number, headY: number, side: -1 | 1): void {
+/**
+ * Pushes a hand that would cover the eyes/cheeks out to the side (stage space, in place).
+ * Hands intentionally joined or crossed under the chin (e.g. ninja prayer seal, X-guard) are preserved.
+ */
+function keepHandOffFace(
+  target: Vec2,
+  headX: number,
+  headY: number,
+  side: -1 | 1,
+  allowUnderChinCenter: boolean
+): void {
   const k = (target.y - headY) / POSE.FACE_RY;
   if (k < POSE.FACE_BAND_TOP || k > POSE.FACE_BAND_BOTTOM) return;
+  if (allowUnderChinCenter && k >= POSE.UNDER_CHIN_BAND_K) return;
   const halfWidth = POSE.FACE_RX * Math.sqrt(Math.max(0, 1 - k * k)) + POSE.FACE_HAND_GAP_PX;
   const dx = target.x - headX;
   if (Math.abs(dx) >= halfWidth) return;
@@ -491,8 +505,11 @@ export function createRiggedDanceSpec(options: RiggedDanceOptions): RiggedDanceS
       cx + POSE.SHOULDER_HALF_SPAN_PX, shoulderY, snapLead, isTrailing
     );
     const headY = env.restTorsoY + p.offsetY - POSE.HEAD_CENTER_DY;
-    keepHandOffFace(state.leftHand, cx, headY, -1);
-    keepHandOffFace(state.rightHand, cx, headY, 1);
+    const isSealOrCrossedUnderChin =
+      dance.leftHandShape === 'clone_seal' ||
+      (lx > cx + POSE.CROSSED_HAND_MARGIN_PX && rx < cx - POSE.CROSSED_HAND_MARGIN_PX);
+    keepHandOffFace(state.leftHand, cx, headY, -1, isSealOrCrossedUnderChin);
+    keepHandOffFace(state.rightHand, cx, headY, 1, isSealOrCrossedUnderChin);
     const hasPrevFrame = state.lastSec > 0;
     const rawDt = env.elapsedSec - state.lastSec;
     const dt = hasPrevFrame && rawDt > 0 && rawDt <= POSE.MAX_DT_SEC ? rawDt : POSE.FALLBACK_DT_SEC;

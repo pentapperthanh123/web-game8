@@ -634,6 +634,11 @@ export const NAME_STICKER = {
   STICKER_TILT_RAD: -0.075,
   PILL_FONT_PX: 11,
   PILL_H: 22,
+  /** A run of this many digits (spaces, dots, dashes allowed between them) on the cup is a phone number. */
+  PHONE_MIN_DIGITS: 7,
+  /** Leading digits of a phone number left on the cup; the rest becomes PHONE_MASK. */
+  PHONE_KEEP_DIGITS: 3,
+  PHONE_MASK: '***',
 } as const;
 
 /** Finale animations: lid pop, straw spring bounce, shine sweep, and showcase rock (see cupFinaleFx.ts). */
@@ -873,8 +878,8 @@ export const GIFT_SPECTACLE_LADDER: readonly {
 
 /** Audio stings for the reward ladder. */
 export const GIFT_STINGER_RULES = {
-  /** Dance music / BGM gain while a sting plays. */
-  MUSIC_DUCK_GAIN: 0.4,
+  /** Dance music / BGM gain while a sting plays (lowered so gift drops punch cleanly through music). */
+  MUSIC_DUCK_GAIN: 0.22,
   DUCK_RAMP_SEC: 0.08,
   /** A sting of the same or lower rank than the one playing is skipped; the lowest sting repeats at most this often. */
   SAME_RANK_THROTTLE_MS: 3000,

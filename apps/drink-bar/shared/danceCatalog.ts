@@ -254,19 +254,19 @@ export const DANCE_CUES = {
    */
   APT: {
     /** Hand-over-hand fist tower: a new floor every beat, STACK_FLOORS floors per tower (floor numbers 1-4). */
-    STACK_BEATS: [[0, 7]],
+    STACK_BEATS: [[0, 7], [16, 19], [24, 27], [32, 35], [40, 43]],
     /** Arms folded, sassy sway. */
     FOLD_BEATS: [[8, 12]],
-    /** Bent forward, hands on the thighs, the hair whipping side to side. */
-    WHIP_BEATS: [[13, 28]],
-    /** "FUNK!" bursts: standing up from the hair whip, the first flex. */
+    /** Whip/squat section replaced by recurring APT. hand stacks & chorus pumps (kept empty for cue compatibility). */
+    WHIP_BEATS: [],
+    /** "FUNK!" bursts: double V-pump burst, the first flex. */
     SHOUT_BEATS: [[29, 29], [65, 65]],
-    /** Hands on the hips. */
-    HIPS_BEATS: [[30, 44]],
+    /** Chorus groove section between towers (side push, cross-to-V burst, double point). */
+    HIPS_BEATS: [[30, 31], [36, 39], [44, 44]],
     /** Stepping in place. */
     STEP_BEATS: [[45, 60]],
-    /** Kiss face beats (the face draws the heart; a heart pop plays). */
-    KISS_BEATS: [[8, 8], [10, 10], [33, 33], [37, 37], [41, 41], [75, 75]],
+    /** Kiss face beats (finale finger hearts only; mid-routine uses sparkle/wink/giggle). */
+    KISS_BEATS: [[75, 75]],
     /** Palms under the chin, then pillowed on a cheek. */
     CHEEK_BEATS: [[61, 64]],
     /** Double flex, fists by the head. */

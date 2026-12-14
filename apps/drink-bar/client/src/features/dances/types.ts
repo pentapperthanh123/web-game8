@@ -1,8 +1,17 @@
 import type { SkinId } from '@shared/characterCatalog';
 import type { DanceStyle, GiftTier, SfxKind } from '@shared/types';
+import { degToRad } from '../../core/character/characterTuning';
 import type { RigFrame } from '../../core/character/skeletonRig';
 import type { FaceState, SkeletonPose } from '../../core/character/types';
 import type { DanceMotion } from '../../engine/danceChoreography';
+
+/**
+ * Quy ước góc cho toàn bộ keyframe điệu nhảy (`-180` đến `180` độ, chuyển bằng `degToRad`):
+ * - `0°`: buông xuôi / thẳng đứng
+ * - `90°`: giang ngang (thuận chiều kim đồng hồ trên màn hình)
+ * - `-90°`: giơ thẳng lên trên
+ */
+export { degToRad };
 
 /**
  * `legacy`: the dance keeps its hand-tuned drawing (body + bezier arms in drawBartender).

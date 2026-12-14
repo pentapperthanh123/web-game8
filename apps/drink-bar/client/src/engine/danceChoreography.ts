@@ -1,5 +1,6 @@
 import { DANCE_BEATS_PER_COUNT } from '@shared/danceCatalog';
 import type { DanceStyle } from '@shared/types';
+import { degToRad } from '../core/character/characterTuning';
 
 /**
  * Hand drawn at the end of a dance arm. Signature hand shapes are what make a TikTok trend readable
@@ -163,28 +164,29 @@ export function mirrorKeyPose(p: DanceKeyPose): DanceKeyPose {
 export const DANCE_KEY_POSES: Partial<Record<DanceStyle, readonly DanceKeyPose[]>> = {
   // Cupid: overhead heart (2 counts), break it (pout), self hug, draw the bow, release the arrow,
   // double finger hearts, finger heart to the camera
+  // Quy ước góc (degToRad): 0° = thẳng đứng / buông xuôi, 90° = giang ngang, -90° = giơ thẳng lên.
   heart_sway: [
     CUPID_OVERHEAD_HEART,
-    styled(CUPID_OVERHEAD_HEART, { hipLean: 0.6, tilt: 0.14 }),
-    styled(pose(-72, 0, 72, 0, 3, 0.2, 0, -0.12, 0.2), { leftHand: 'palm', rightHand: 'palm', face: 'pout' }),
-    styled(pose(28, 40, -28, 46, 4, 1, 0, 0.16, 0.3, 'hug'), { face: 'blush' }),
+    styled(CUPID_OVERHEAD_HEART, { hipLean: 0.6, tilt: degToRad(8) }),
+    styled(pose(-72, 0, 72, 0, 3, 0.2, 0, degToRad(-6.9), 0.2), { leftHand: 'palm', rightHand: 'palm', face: 'pout' }),
+    styled(pose(28, 40, -28, 46, 4, 1, 0, degToRad(9.2), 0.3, 'hug'), { face: 'blush' }),
     CUPID_BOW_DRAW,
     styled(CUPID_BOW_DRAW, { move: 'release' }),
     styled(pose(-30, 32, 30, 32, 6, 0.6, 0, 0, 0.4, 'flick'), {
       leftHand: 'finger_heart', rightHand: 'finger_heart',
     }),
-    styled(pose(-42, 56, 26, 10, 7, 0.6, 0.5, 0.12, 0.4, 'flick'), { rightHand: 'finger_heart', face: 'wink' }),
+    styled(pose(-42, 56, 26, 10, 7, 0.6, 0.5, degToRad(6.9), 0.4, 'flick'), { rightHand: 'finger_heart', face: 'wink' }),
   ],
   // Vũ Đạo Idol (YOASOBI "Idol"): 40 counts (80 beats = 30.00s); Act 1 concert, Act 2 aegyo, Act 3 finale
   super_spin: [
     IDOL_V_WINK,
-    styled(pose(-46, -16, 40, 56, 6, 0.6, -0.5, -0.14, 0.4), { leftHand: 'v_sign', face: 'idol' }),
-    styled(pose(-40, 56, 52, -8, 7, 0.5, 0.5, 0.08, 0.5, 'point'), { rightHand: 'finger_heart', face: 'wink' }),
-    styled(pose(-40, -16, 40, -16, 5, 0.8, 0, 0.12, 0.3, 'cheeks'), {
+    styled(pose(-46, -16, 40, 56, 6, 0.6, -0.5, degToRad(-8), 0.4), { leftHand: 'v_sign', face: 'idol' }),
+    styled(pose(-40, 56, 52, -8, 7, 0.5, 0.5, degToRad(4.6), 0.5, 'point'), { rightHand: 'finger_heart', face: 'wink' }),
+    styled(pose(-40, -16, 40, -16, 5, 0.8, 0, degToRad(6.9), 0.3, 'cheeks'), {
       leftHand: 'palm', rightHand: 'palm', face: 'blush',
     }),
     IDOL_WOTA_SWEEP,
-    styled(pose(-56, -70, 56, -70, 10, 0.4, 0, 0.06, 0.8, 'pump'), {
+    styled(pose(-56, -70, 56, -70, 10, 0.4, 0, degToRad(3.4), 0.8, 'pump'), {
       leftHand: 'lightstick', rightHand: 'lightstick', face: 'idol',
     }),
     IDOL_WOTA_CIRCLE,
@@ -194,30 +196,30 @@ export const DANCE_KEY_POSES: Partial<Record<DanceStyle, readonly DanceKeyPose[]
     styled(pose(-62, -12, 62, -12, 4, 0, 0, 0, 0.6, 'spin'), {
       leftHand: 'lightstick', rightHand: 'lightstick', face: 'idol',
     }),
-    styled(pose(-40, 56, 50, -72, 12, 0.5, 0.5, 0.1, 1, 'pump'), { rightHand: 'lightstick', face: 'wink' }),
+    styled(pose(-40, 56, 50, -72, 12, 0.5, 0.5, degToRad(5.7), 1, 'pump'), { rightHand: 'lightstick', face: 'wink' }),
     styled(CUPID_OVERHEAD_HEART, { face: 'idol', bounce: 10 }),
     styled(pose(-48, -68, 48, -68, 13, 0, 0, 0, 1, 'punch'), {
       leftHand: 'v_sign', rightHand: 'v_sign', face: 'happy',
     }),
     // Act 2 (counts 12..23): aegyo set, no light sticks and no Act 1 move (see DANCE_CUES.IDOL)
     // Bunny ears: V-signs on top of the head, little hops
-    styled(pose(-20, -64, 20, -64, 11, 0.5, 0, 0.08, 0.7, 'pump'), {
+    styled(pose(-20, -64, 20, -64, 11, 0.5, 0, degToRad(4.6), 0.7, 'pump'), {
       leftHand: 'v_sign', rightHand: 'v_sign', face: 'blush',
     }),
     // "Nyan nyan" cat paws by the cheeks, scratching up and down in turn
-    styled(pose(-30, -26, 30, -26, 6, 0.8, 0, 0.1, 0.4, 'seal'), { ...FISTS, face: 'wink' }),
+    styled(pose(-30, -26, 30, -26, 6, 0.8, 0, degToRad(5.7), 0.4, 'seal'), { ...FISTS, face: 'wink' }),
     // Gwiyomi: fists under the chin, head tilting side to side
-    styled(pose(-13, -4, 13, -4, 5, 0.8, 0, 0.14, 0.3, 'cheeks'), { ...FISTS, face: 'blush' }),
+    styled(pose(-13, -4, 13, -4, 5, 0.8, 0, degToRad(8), 0.3, 'cheeks'), { ...FISTS, face: 'blush' }),
     // Shy: palms cover the face, then open for a peekaboo on every beat
-    styled(pose(-12, -28, 12, -28, 4, 0.6, 0, 0.08, 0.2, 'clap'), {
+    styled(pose(-12, -28, 12, -28, 4, 0.6, 0, degToRad(4.6), 0.2, 'clap'), {
       leftHand: 'palm', rightHand: 'palm', face: 'blush',
     }),
     // "Ppi ppi": index fingers poke both cheeks
-    styled(pose(-30, -18, 30, -18, 6, 0.7, 0, 0.12, 0.4, 'cheeks'), {
+    styled(pose(-30, -18, 30, -18, 6, 0.7, 0, degToRad(6.9), 0.4, 'cheeks'), {
       leftHand: 'point', rightHand: 'point', face: 'wink',
     }),
     // Blown kiss: hand from the lips out to the camera
-    styled(pose(-40, 56, 30, -22, 6, 0.6, 0.5, 0.12, 0.4, 'point'), { rightHand: 'palm', face: 'wink' }),
+    styled(pose(-40, 56, 30, -22, 6, 0.6, 0.5, degToRad(6.9), 0.4, 'point'), { rightHand: 'palm', face: 'wink' }),
     // Side hop with a cute back kick, hands at the hips
     styled(pose(-40, 48, 40, 48, 13, 1, 0, 0, 1), { face: 'happy' }),
     // Turn around, wiggle and peek back over the shoulder
@@ -237,7 +239,7 @@ export const DANCE_KEY_POSES: Partial<Record<DanceStyle, readonly DanceKeyPose[]
       rightHand: 'finger_heart', face: 'wink',
     }),
     // Act 3 (counts 24..39): Concert Encore & Lightstick Finale (30.00 s full choreography!)
-    styled(IDOL_V_WINK, { hipLean: -0.5, tilt: -0.14 }),
+    styled(IDOL_V_WINK, { hipLean: -0.5, tilt: degToRad(-8) }),
     styled(pose(-32, 24, 32, 24, 7, 0.7, 0, 0, 0.5, 'flick'), {
       leftHand: 'finger_heart', rightHand: 'finger_heart', face: 'idol',
     }),
@@ -264,8 +266,8 @@ export const DANCE_KEY_POSES: Partial<Record<DanceStyle, readonly DanceKeyPose[]
     styled(pose(-30, -18, 30, -18, 6, 0.8, 0, 0.12, 0.4, 'cheeks'), {
       leftHand: 'point', rightHand: 'point', face: 'blush',
     }),
-    styled(CUPID_OVERHEAD_HEART, { hipLean: -0.5, tilt: -0.1, face: 'idol', bounce: 9 }),
-    styled(CUPID_OVERHEAD_HEART, { hipLean: 0.5, tilt: 0.1, face: 'idol', bounce: 9 }),
+    styled(CUPID_OVERHEAD_HEART, { hipLean: -0.5, tilt: degToRad(-5.7), face: 'idol', bounce: 9 }),
+    styled(CUPID_OVERHEAD_HEART, { hipLean: 0.5, tilt: degToRad(5.7), face: 'idol', bounce: 9 }),
     styled(pose(-30, -22, 40, 56, 6, 0.6, -0.5, -0.12, 0.4, 'point'), { leftHand: 'palm', face: 'wink' }),
     styled(pose(-54, -72, 54, -72, 15, 0, 0, 0, 1, 'punch'), {
       leftHand: 'lightstick', rightHand: 'lightstick', face: 'happy',

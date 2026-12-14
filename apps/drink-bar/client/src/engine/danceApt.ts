@@ -1,4 +1,5 @@
 import { APT_DANCE } from '@shared/config';
+import { degToRad } from '../core/character/characterTuning';
 import type { BeatDanceFrame, DanceFace } from './danceChoreography';
 import {
   createBeatDanceFrame,
@@ -38,31 +39,103 @@ const TUCKED_ELBOWS = { leftElbowBiasX: -20, leftElbowBiasY: 10, rightElbowBiasX
 
 // Arm poses, named after what the reference video shows (b = beat of the video's grid, 0.350 s + n x 0.4027 s)
 
-/** Forearms locked level, fists toward the middle (elbows out to the sides): the APT. stack / folded arms. */
+/** Forearms sloped gently up-in from rib-level elbows (~±46, 42..56), matching the real Apateu hand stack. */
+const UP_IN_FOREARMS = { lfx: 0.94, lfy: -0.34, rfx: -0.94, rfy: -0.34 } as const;
 const LEVEL_FOREARMS = { lfx: 1, lfy: 0, rfx: -1, rfy: 0 } as const;
+const STACK_POSE = {
+  TOP_Y: 28,
+  TOP_ALT_OFFSET_Y: -2,
+  BOTTOM_GAP_PX: 14,
+  HAND_X_OFFSET: 6,
+  PULL_OUT_X: 56,
+  PULL_OUT_Y: 36,
+  WAIT_X: 16,
+  WAIT_Y: 30,
+  OPEN_FLAT_X: 62,
+  OPEN_FLAT_Y: 32,
+  GLIDE_BEATS: 0.42,
+  SWAY_WEIGHT: 0.55,
+  HEAD_TILT_DEG: -7,
+  TORSO_LEAN_DEG: -2.5,
+} as const;
 
 /**
- * b0-b7: the signature "APT." hand-over-hand tower: fists stacked on level forearms in front of the chest, elbows
- * out wide. Floor `floor` (0..3): the fist that was below jumps on top, one floor higher, up to the chin.
+ * Iconic "A-pa-teu" chest-height flat-hand swap (verified against Rosé's Short, Miss Samantha's tutorial,
+ * and Korean Apateu game rules): open flat palms (`flatPalmDown`) slap alternately on top at chest height
+ * with elbows tucked down-out beside the ribs — never fists climbing over the chin.
  */
 function stackArms(floor: number): RoutineArms {
-  const topY = APT_DANCE.STACK_TOP_Y - floor * APT_DANCE.STACK_FLOOR_PX;
-  const lowY = topY + APT_DANCE.STACK_FIST_GAP_PX;
+  const topY = STACK_POSE.TOP_Y + (floor % 2 === 0 ? 0 : STACK_POSE.TOP_ALT_OFFSET_Y);
+  const lowY = topY + STACK_POSE.BOTTOM_GAP_PX;
   const isLeftOnTop = floor % 2 === 0;
-  return arms(-1, isLeftOnTop ? topY : lowY, 1, isLeftOnTop ? lowY : topY, { ...LEVEL_FOREARMS, ...FISTS });
+  return arms(
+    -STACK_POSE.HAND_X_OFFSET,
+    isLeftOnTop ? topY : lowY,
+    STACK_POSE.HAND_X_OFFSET,
+    isLeftOnTop ? lowY : topY,
+    { ...UP_IN_FOREARMS, ...PALMS }
+  );
 }
-/** b3.5, b7.5: the tower falls open, palms up by the hips. */
-const OPEN_LOW = arms(-58, 50, 58, 50, { leftElbowBiasX: -8, leftElbowBiasY: 10, rightElbowBiasX: 8, rightElbowBiasY: 10, ...PALMS });
-/** b8-b12: arms folded across the chest. */
-const ARMS_FOLDED = arms(24, 36, -24, 30, {
-  leftElbowBiasX: -24, leftElbowBiasY: 4, rightElbowBiasX: 24, rightElbowBiasY: 4, ...LEVEL_FOREARMS,
+
+/** Off-beat pull-out: the bottom palm slides wide out to its side before slapping back onto the top. */
+function stackPullOutArms(isLeftPulledOut: boolean): RoutineArms {
+  const lx = isLeftPulledOut ? -STACK_POSE.PULL_OUT_X : -STACK_POSE.WAIT_X;
+  const ly = isLeftPulledOut ? STACK_POSE.PULL_OUT_Y : STACK_POSE.WAIT_Y;
+  const rx = isLeftPulledOut ? STACK_POSE.WAIT_X : STACK_POSE.PULL_OUT_X;
+  const ry = isLeftPulledOut ? STACK_POSE.WAIT_Y : STACK_POSE.PULL_OUT_Y;
+  return arms(lx, ly, rx, ry, {
+    leftElbowBiasX: -12,
+    leftElbowBiasY: 22,
+    rightElbowBiasX: 12,
+    rightElbowBiasY: 22,
+    ...PALMS,
+  });
+}
+
+/** End of a 4-beat "A-pa-teu" stack: both palms pull open flat to the sides before the next phrase. */
+const OPEN_FLAT = arms(-STACK_POSE.OPEN_FLAT_X, STACK_POSE.OPEN_FLAT_Y, STACK_POSE.OPEN_FLAT_X, STACK_POSE.OPEN_FLAT_Y, {
+  leftElbowBiasX: -12,
+  leftElbowBiasY: 22,
+  rightElbowBiasX: 12,
+  rightElbowBiasY: 22,
+  ...PALMS,
 });
-/** b13-b28: bent forward, hands on the thighs. */
-const HANDS_ON_THIGHS = arms(-38, 102, 38, 102, { leftElbowBiasX: -14, leftElbowBiasY: 0, rightElbowBiasX: 14, rightElbowBiasY: 0 });
-/** b29: standing up, arms swinging down by the sides. */
-const ARMS_DOWN = arms(-44, 68, 44, 68, { leftElbowBiasX: -10, leftElbowBiasY: 4, rightElbowBiasX: 10, rightElbowBiasY: 4 });
-/** b30-b44: hands on the hips, elbows out. */
-const HANDS_ON_HIPS = arms(-48, 58, 48, 58, { leftElbowBiasX: -30, leftElbowBiasY: -10, rightElbowBiasX: 30, rightElbowBiasY: -10 });
+/** b8-b12: arms folded across the chest with wide flared elbows (±52). */
+const ARMS_FOLDED = arms(-10, 34, 10, 26, { ...LEVEL_FOREARMS, ...FISTS });
+/** b13-b15: energetic alternating overhead fist pumps (`side` -1 = left high, +1 = right high). */
+function pumpArms(side: number): RoutineArms {
+  const isLeftHigh = side < 0;
+  if (isLeftHigh) {
+    return arms(-52, -38, 10, 30, { leftElbowBiasX: -22, leftElbowBiasY: 12, rfx: -1, rfy: 0, ...FISTS });
+  }
+  return arms(-10, 30, 52, -38, { lfx: 1, lfy: 0, rightElbowBiasX: 22, rightElbowBiasY: 12, ...FISTS });
+}
+/** b20-b23: Rosé's double-arm side wave (`side` -1 = swing left, +1 = swing right). */
+function roofWaveArms(side: number): RoutineArms {
+  const isLeftSwing = side < 0;
+  if (isLeftSwing) {
+    return arms(-64, 4, 4, 24, { leftElbowBiasX: -20, leftElbowBiasY: 18, rfx: -1, rfy: 0, ...FISTS });
+  }
+  return arms(-4, 24, 64, 4, { lfx: 1, lfy: 0, rightElbowBiasX: 20, rightElbowBiasY: 18, ...FISTS });
+}
+/** b28: low clap-prep before bursting into the "FUNK!" V-pump. */
+const CLAP_PREP = arms(-18, 36, 18, 36, { leftElbowBiasX: -26, leftElbowBiasY: 8, rightElbowBiasX: 26, rightElbowBiasY: 8, ...PALMS });
+/** b29: triumphant double sky V-pump on the "FUNK!" shout. */
+const SKY_V_PUMP = arms(-74, -36, 74, -36, { leftElbowBiasX: -18, leftElbowBiasY: 10, rightElbowBiasX: 18, rightElbowBiasY: 10, ...FISTS });
+/** b30-b31: lively side-push palm wave (`side` -1 = left out, +1 = right out). */
+function sidePushArms(side: number): RoutineArms {
+  const isLeftOut = side < 0;
+  if (isLeftOut) {
+    return arms(-88, -2, 10, 30, { leftElbowBiasX: -8, leftElbowBiasY: 10, rfx: -1, rfy: 0, leftHand: 'palm', rightHand: 'fist' });
+  }
+  return arms(-10, 30, 88, -2, { lfx: 1, lfy: 0, rightElbowBiasX: 8, rightElbowBiasY: 10, leftHand: 'fist', rightHand: 'palm' });
+}
+/** b36, b38: crisp palms stacked flat across the chest, elbows wide (±52). */
+const CROSS_CHEST = arms(-10, 26, 10, 26, { ...LEVEL_FOREARMS, ...PALMS });
+/** b37, b39: cheerful open V-burst palms up. */
+const V_BURST = arms(-86, -16, 86, -16, { leftElbowBiasX: -12, leftElbowBiasY: 12, rightElbowBiasX: 12, rightElbowBiasY: 12, ...PALMS });
+/** b44: playful double point straight forward launching into the stepping section. */
+const DOUBLE_POINT_FWD = arms(-16, 22, 16, 22, { ...TUCKED_ELBOWS, leftHand: 'point', rightHand: 'point' });
 /** b45-b49, b56-b60: jogging arms, the fist opposite the lifted foot forward at the chest. */
 function jogArms(liftSide: number): RoutineArms {
   const isLeftForward = liftSide > 0;
@@ -125,33 +198,33 @@ function swaySide(i: number): number {
   return i % 2 === 0 ? -1 : 1;
 }
 
-/** b0-b3 / b4-b7: one tower of four floors with the knees bouncing, falling open on the "and" of the last floor. */
+/** One 4-beat "A-pa-teu" chest-height flat-hand swap sequence: slap-pull-slap-pull-slap-pull-slap-open. */
 function stackTower(): AptKey[] {
   return Array.from({ length: APT_DANCE.STACK_FLOORS }, (_, floor) => {
     const isLastFloor = floor === APT_DANCE.STACK_FLOORS - 1;
+    const isLeftOnTop = floor % 2 === 0;
+    const offArms = isLastFloor ? OPEN_FLAT : stackPullOutArms(!isLeftOnTop);
+    const side = swaySide(floor);
     return beat(stackArms(floor), 'wide', {
-      off: isLastFloor ? OPEN_LOW : null,
+      off: offArms,
       pop: true,
-      weight: swaySide(floor) * 0.5,
-      tilt: swaySide(floor) * -0.08,
+      weight: side * STACK_POSE.SWAY_WEIGHT,
+      tilt: side * degToRad(STACK_POSE.HEAD_TILT_DEG),
+      lean: side * degToRad(STACK_POSE.TORSO_LEAN_DEG),
       face: isLastFloor ? 'wink' : 'sparkle',
-      glide: 0.45,
-      hopArcPx: APT_DANCE.STACK_HOP_ARC_PX,
+      glide: STACK_POSE.GLIDE_BEATS,
     });
   });
 }
 
-/** Faces of the arms-folded beats: a sassy kiss / wink swap. */
-const FOLD_FACES: readonly DanceFace[] = ['kissy', 'wink', 'kissy', 'wink', 'sparkle'];
-
-/** Faces of each four beats on the hips: two sparkly beats, a wink, a kiss. */
-const HIPS_FACES: readonly DanceFace[] = ['sparkle', 'sparkle', 'wink', 'kissy'];
+/** Faces of the arms-folded beats: bright sparkle / wink / giggle (avoids closed-eye frown frames mid-dance). */
+const FOLD_FACES: readonly DanceFace[] = ['sparkle', 'wink', 'giggle', 'wink', 'sparkle'];
 
 /** Steps in place: `count` beats, the lifted foot swapping each beat; `armsOf` gives the arms of a lifted side. */
 function stepBeats(count: number, firstLift: number, armsOf: (liftSide: number) => RoutineArms, face: DanceFace): AptKey[] {
   return Array.from({ length: count }, (_, i) => {
     const liftSide = i % 2 === 0 ? firstLift : -firstLift;
-    return beat(armsOf(liftSide), 'step', { liftSide, crouch: 1, weight: -liftSide * 0.4, tilt: liftSide * 0.05, face });
+    return beat(armsOf(liftSide), 'step', { liftSide, crouch: 1, weight: -liftSide * 0.4, tilt: liftSide * degToRad(2.9), face });
   });
 }
 
@@ -165,50 +238,63 @@ const APT_ROUTINE: readonly AptKey[] = [
   ...stackTower(),
   // b8-b12: arms folded, sassy sway
   ...FOLD_FACES.map((face, i) =>
-    beat(ARMS_FOLDED, 'wide', { weight: swaySide(i) * 0.6, tilt: swaySide(i) * 0.1, lean: swaySide(i) * 0.03, face })
+    beat(ARMS_FOLDED, 'wide', { weight: swaySide(i) * 0.6, tilt: swaySide(i) * degToRad(5.7), lean: swaySide(i) * degToRad(1.7), face })
   ),
-  // b13-b28: bent forward with the hands on the thighs, the head (hair) whipping side to side on every beat
-  ...Array.from({ length: 16 }, (_, i) =>
-    beat(HANDS_ON_THIGHS, 'squat', {
-      crouch: 14,
-      weight: swaySide(i) * 0.4,
-      lean: swaySide(i) * 0.04,
-      tilt: swaySide(i) * APT_DANCE.HAIR_WHIP_TILT_RAD,
-      face: i % 4 === 3 ? 'wink' : 'giggle',
-      glide: 0.5,
-    })
+  // b13-b15: energetic alternating overhead fist pumps (replaces awkward thigh-squat)
+  ...[1, -1, 1].map((side) =>
+    beat(pumpArms(side), 'wide', { pop: true, weight: side * 0.45, tilt: side * degToRad(-5), face: 'sparkle' })
   ),
-  // b29: stand up, arms swinging down
-  beat(ARMS_DOWN, 'wide', { crouch: 2, tilt: 0.06, glide: 0.6 }),
-  // b30-b44: hands on the hips, bouncing, hips swaying
-  ...Array.from({ length: 15 }, (_, i) =>
-    beat(HANDS_ON_HIPS, 'wide', {
+  // b16-b19: iconic APT. hand-stack tower repeat (starts on multiple of 4 for 1-2-3-4 badges & SFX)
+  ...stackTower(),
+  // b20-b23: cheerful roof-raise chorus sway
+  ...[0, 1, 2, 3].map((i) =>
+    beat(roofWaveArms(swaySide(i)), 'wide', {
       weight: swaySide(i) * 0.5,
-      tilt: swaySide(i) * 0.09,
-      face: HIPS_FACES[i % HIPS_FACES.length],
+      tilt: swaySide(i) * degToRad(-5.5),
+      lean: swaySide(i) * degToRad(-2.5),
+      face: i % 2 === 0 ? 'giggle' : 'wink',
     })
   ),
+  // b24-b27: iconic APT. hand-stack tower repeat (1-2-3-4)
+  ...stackTower(),
+  // b28-b29: clap prep -> triumphant double sky V-pump on "FUNK!"
+  beat(CLAP_PREP, 'wide', { crouch: 5, face: 'sparkle', glide: 0.45 }),
+  beat(SKY_V_PUMP, 'wide', { pop: true, crouch: 0, tilt: degToRad(3.4), face: 'idol', glide: 0.5 }),
+  // b30-b31: lively side-push palm wave (replaces stiff hands-on-hips)
+  beat(sidePushArms(-1), 'wide', { weight: -0.5, tilt: degToRad(-4.5), face: 'sparkle' }),
+  beat(sidePushArms(1), 'wide', { weight: 0.5, tilt: degToRad(4.5), face: 'wink' }),
+  // b32-b35: iconic APT. hand-stack tower repeat (1-2-3-4)
+  ...stackTower(),
+  // b36-b39: crisp chest-cross to open V-burst
+  beat(CROSS_CHEST, 'wide', { weight: -0.4, tilt: degToRad(-4), face: 'sparkle' }),
+  beat(V_BURST, 'wide', { pop: true, weight: 0.4, tilt: degToRad(4), face: 'wink' }),
+  beat(CROSS_CHEST, 'wide', { weight: -0.4, tilt: degToRad(-4), face: 'giggle' }),
+  beat(V_BURST, 'wide', { pop: true, weight: 0.4, tilt: degToRad(4), face: 'idol' }),
+  // b40-b43: iconic APT. hand-stack tower repeat (1-2-3-4)
+  ...stackTower(),
+  // b44: playful double point forward into the stepping section
+  beat(DOUBLE_POINT_FWD, 'wide', { pop: true, face: 'wink' }),
   // b45-b60: stepping in place — jogging arms, swinging arms, jogging arms
   ...stepBeats(5, -1, jogArms, 'sparkle'),
   ...stepBeats(6, -1, swingArms, 'giggle'),
   ...stepBeats(5, -1, jogArms, 'sparkle'),
   // b61-b64: palms under the chin, then pillowed on one cheek, then the other (cute sleepy tilt)
   beat(CLASP_CHIN, 'wide', { crouch: 2, face: 'sparkle' }),
-  beat(cheekPillowArms(-1), 'wide', { tilt: -0.24, weight: -0.4, face: 'blush' }),
-  beat(cheekPillowArms(-1), 'wide', { tilt: -0.26, weight: -0.5, face: 'blush' }),
-  beat(cheekPillowArms(1), 'wide', { tilt: 0.24, weight: 0.4, face: 'blush' }),
+  beat(cheekPillowArms(-1), 'wide', { tilt: degToRad(-13.8), weight: -0.4, face: 'blush' }),
+  beat(cheekPillowArms(-1), 'wide', { tilt: degToRad(-14.9), weight: -0.5, face: 'blush' }),
+  beat(cheekPillowArms(1), 'wide', { tilt: degToRad(13.8), weight: 0.4, face: 'blush' }),
   // b65-b68: double flex, one fist pumping higher on each beat
   ...[-1, 1, -1, 1].map((high) =>
-    beat(flexArms(high), 'wide', { pop: true, weight: high * 0.3, tilt: high * -0.06, face: 'wink' })
+    beat(flexArms(high), 'wide', { pop: true, weight: high * 0.3, tilt: high * degToRad(-3.4), face: 'wink' })
   ),
   // b69-b71: shrug, the head tipping side to side
-  ...[0, 1, 2].map((i) => beat(SHRUG, 'wide', { crouch: 4, tilt: swaySide(i) * 0.14, weight: swaySide(i) * 0.3, face: 'giggle' })),
+  ...[0, 1, 2].map((i) => beat(SHRUG, 'wide', { crouch: 4, tilt: swaySide(i) * degToRad(8), weight: swaySide(i) * 0.3, face: 'giggle' })),
   // b72-b74: pointing far out to screen-left, the arm sweeping up
-  beat(pointArms(16), 'lunge', { weight: -0.5, lean: -0.07, turn: 0.9, tilt: -0.08, face: 'idol', glide: 0.5 }),
-  beat(pointArms(6), 'lunge', { weight: -0.5, lean: -0.08, turn: 0.9, tilt: -0.1, face: 'idol' }),
-  beat(pointArms(-6), 'lunge', { weight: -0.5, lean: -0.09, turn: 0.9, tilt: -0.1, face: 'idol' }),
+  beat(pointArms(16), 'lunge', { weight: -0.5, lean: degToRad(-4), turn: 0.9, tilt: degToRad(-4.6), face: 'idol', glide: 0.5 }),
+  beat(pointArms(6), 'lunge', { weight: -0.5, lean: degToRad(-4.6), turn: 0.9, tilt: degToRad(-5.7), face: 'idol' }),
+  beat(pointArms(-6), 'lunge', { weight: -0.5, lean: degToRad(-5.2), turn: 0.9, tilt: degToRad(-5.7), face: 'idol' }),
   // b75: finale, finger hearts under the chin with a kiss (held to the end)
-  beat(FINGER_HEARTS_CHIN, 'wide', { pop: true, crouch: 2, tilt: 0.12, face: 'kissy', glide: 0.5 }),
+  beat(FINGER_HEARTS_CHIN, 'wide', { pop: true, crouch: 2, tilt: degToRad(6.9), face: 'kissy', glide: 0.5 }),
 ];
 
 const APT_LEG_MOVES: Readonly<Record<AptLegStyle, ReturnType<typeof routineLegMove>>> = {

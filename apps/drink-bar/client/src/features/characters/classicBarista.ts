@@ -1,5 +1,6 @@
 import { DRINK_BAR_PALETTE } from '@shared/config';
 import { getMessages } from '@shared/i18n';
+import { CHARACTER_TUNING } from '../../core/character/characterTuning';
 import type { CharacterBlueprint, HairStrandConfig } from '../../core/character/types';
 
 /**
@@ -29,19 +30,19 @@ export const classicBarista: CharacterBlueprint = {
     torsoHeight: 74,
     chestHalfWidth: 44,
     waistHalfWidth: 37,
-    headRadiusX: 37,
-    headRadiusY: 33,
+    headRadiusX: Math.round(37 * CHARACTER_TUNING.headScale),
+    headRadiusY: Math.round(33 * CHARACTER_TUNING.headScale),
     neckToHeadCenter: 30,
     shoulderHalfSpan: 36,
     shoulderDrop: 22,
     hipHalfSpan: 15,
     hipDrop: 26,
-    upperArmLength: 50,
-    forearmLength: 48,
-    thighLength: 28,
-    shinLength: 28,
-    armWidth: 10.4,
-    legWidth: 14,
+    upperArmLength: CHARACTER_TUNING.upperArm.length,
+    forearmLength: CHARACTER_TUNING.forearm.length,
+    thighLength: CHARACTER_TUNING.thigh.length,
+    shinLength: CHARACTER_TUNING.shin.length,
+    armWidth: CHARACTER_TUNING.upperArm.width,
+    legWidth: CHARACTER_TUNING.thigh.width,
     skirtLength: 32,
     skirtHemHalfWidth: 40,
   },
@@ -60,8 +61,8 @@ export const classicBarista: CharacterBlueprint = {
     bangStyle: 'sweptCurtain',
     tailStyle: 'none',
     strands: [backLobe(-28), backLobe(28)],
-    stiffness: 60,
-    damping: 7,
+    stiffness: CHARACTER_TUNING.springStiffness,
+    damping: CHARACTER_TUNING.springDamping,
     gravity: 900,
     bangSwayGain: 0.2,
   },

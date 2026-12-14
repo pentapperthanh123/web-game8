@@ -10,6 +10,7 @@ import {
   PlayCircle,
   RotateCcw,
   SkipForward,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
   UserCheck,
@@ -44,6 +45,7 @@ import { AutoBotBarPanel } from './components/AutoBotBarPanel';
 import { CharacterSkinControls } from './components/CharacterSkinControls';
 import { LiveControlsPanel } from './components/LiveControlsPanel';
 import { LivePreviewPanel } from './components/LivePreviewPanel';
+import { ManualPoseTuner } from './components/ManualPoseTuner';
 import { ManualVoicePanel } from './components/ManualVoicePanel';
 import { ThemeSwitcherCard } from './components/ThemeSwitcherCard';
 import { TtsVoicePanel } from './components/TtsVoicePanel';
@@ -58,7 +60,13 @@ import {
 } from './services/adminBridge';
 import { autoBotBar } from './services/autoBotBar';
 
+type ControlPanelTab = 'main' | 'poseTuner';
+
+const CONTROL_PANEL_TAB_ACTIVE_CLASS = 'bg-[#FFE7B3] text-[#3B2820] ring-2 ring-[#3B2820]/25';
+const CONTROL_PANEL_TAB_IDLE_CLASS = 'bg-[#FFFDF9] hover:bg-[#F9EFE2] text-[#6B5044]';
+
 export const App: React.FC = () => {
+  const [activeControlTab, setActiveControlTab] = useState<ControlPanelTab>('main');
   const [config, setConfig] = useState<DrinkBarConfig>(() => ({
     ...DEFAULT_DRINK_BAR_CONFIG,
     showSafeZone: false,
@@ -622,55 +630,93 @@ export const App: React.FC = () => {
           </div>
         </header>
 
+        {/* Control Panel Tab Switcher (kept strictly outside Live Preview 720x1280) */}
+        <div
+          role="tablist"
+          aria-label="Tab Bảng Điều Khiển"
+          className="shrink-0 mx-2 flex items-center gap-1.5"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeControlTab === 'main'}
+            onClick={() => setActiveControlTab('main')}
+            className={`bar-btn px-3 py-1.5 text-[11px] font-black inline-flex items-center gap-1.5 cursor-pointer ${
+              activeControlTab === 'main' ? CONTROL_PANEL_TAB_ACTIVE_CLASS : CONTROL_PANEL_TAB_IDLE_CLASS
+            }`}
+          >
+            <Coffee className="w-3.5 h-3.5 shrink-0" />
+            <span>Điều Khiển Chính</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeControlTab === 'poseTuner'}
+            onClick={() => setActiveControlTab('poseTuner')}
+            className={`bar-btn px-3 py-1.5 text-[11px] font-black inline-flex items-center gap-1.5 cursor-pointer ${
+              activeControlTab === 'poseTuner' ? CONTROL_PANEL_TAB_ACTIVE_CLASS : CONTROL_PANEL_TAB_IDLE_CLASS
+            }`}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+            <span>Chỉnh Dáng Tay</span>
+          </button>
+        </div>
+
         {/* Scrollable Controls Stack */}
         <div className="flex-1 min-h-0 overflow-y-auto bar-scroll px-2 space-y-2.5 pb-2">
-          <ThemeSwitcherCard
-            activeThemeId={config.themeId ?? DEFAULT_DRINK_BAR_THEME_ID}
-            language={config.language}
-            onSelectTheme={handleChangeTheme}
-          />
+          {activeControlTab === 'poseTuner' ? (
+            <ManualPoseTuner language={config.language} />
+          ) : (
+            <>
+              <ThemeSwitcherCard
+                activeThemeId={config.themeId ?? DEFAULT_DRINK_BAR_THEME_ID}
+                language={config.language}
+                onSelectTheme={handleChangeTheme}
+              />
 
-          <CharacterSkinControls language={config.language} />
+              <CharacterSkinControls language={config.language} />
 
-          <AutoBotBarPanel
-            language={config.language}
-            inventory={liveSnapshot?.inventory ?? null}
-            unlimitedInventory={config.unlimitedInventory}
-            ordersPaused={Boolean(config.ordersPaused)}
-            isBotEnabled={isBotEnabled}
-            pace={botPace}
-            onToggleBot={handleToggleBot}
-            onChangePace={handleChangePace}
-          />
+              <AutoBotBarPanel
+                language={config.language}
+                inventory={liveSnapshot?.inventory ?? null}
+                unlimitedInventory={config.unlimitedInventory}
+                ordersPaused={Boolean(config.ordersPaused)}
+                isBotEnabled={isBotEnabled}
+                pace={botPace}
+                onToggleBot={handleToggleBot}
+                onChangePace={handleChangePace}
+              />
 
-          <ManualVoicePanel
-            language={config.language}
-            ttsEnabled={config.ttsEnabled}
-          />
+              <ManualVoicePanel
+                language={config.language}
+                ttsEnabled={config.ttsEnabled}
+              />
 
-          <TtsVoicePanel language={config.language} ttsEnabled={config.ttsEnabled} />
+              <TtsVoicePanel language={config.language} ttsEnabled={config.ttsEnabled} />
 
-          <LiveControlsPanel
-            config={config}
-            inventory={liveSnapshot?.inventory ?? null}
-            tiktokStatus={tiktokStatus}
-            onChangeLanguage={handleChangeLanguage}
-            onChangeBrewDuration={handleChangeBrewDuration}
-            onChangeMaxOrdersPerUser={handleChangeMaxOrdersPerUser}
-            onChangeDefaultCapacity={handleChangeDefaultCapacity}
-            onToggleAutoRestock={handleToggleAutoRestock}
-            onToggleUnlimitedInventory={handleToggleUnlimitedInventory}
-            onToggleSfx={handleToggleSfx}
-            onToggleMusic={handleToggleMusic}
-            onToggleBgm={handleToggleBgm}
-            onToggleTts={handleToggleTts}
-            onChangeMasterVolume={handleChangeMasterVolume}
-            onChangeGiftOverlaySfxVolume={handleChangeGiftOverlaySfxVolume}
-            onToggleMicMode={handleToggleMicMode}
-            onToggleSafeZone={handleToggleSafeZone}
-            onToggleVipLeaderboard={handleToggleVipLeaderboard}
-            onToggleSpeechBannerDonateOnly={handleToggleSpeechBannerDonateOnly}
-          />
+              <LiveControlsPanel
+                config={config}
+                inventory={liveSnapshot?.inventory ?? null}
+                tiktokStatus={tiktokStatus}
+                onChangeLanguage={handleChangeLanguage}
+                onChangeBrewDuration={handleChangeBrewDuration}
+                onChangeMaxOrdersPerUser={handleChangeMaxOrdersPerUser}
+                onChangeDefaultCapacity={handleChangeDefaultCapacity}
+                onToggleAutoRestock={handleToggleAutoRestock}
+                onToggleUnlimitedInventory={handleToggleUnlimitedInventory}
+                onToggleSfx={handleToggleSfx}
+                onToggleMusic={handleToggleMusic}
+                onToggleBgm={handleToggleBgm}
+                onToggleTts={handleToggleTts}
+                onChangeMasterVolume={handleChangeMasterVolume}
+                onChangeGiftOverlaySfxVolume={handleChangeGiftOverlaySfxVolume}
+                onToggleMicMode={handleToggleMicMode}
+                onToggleSafeZone={handleToggleSafeZone}
+                onToggleVipLeaderboard={handleToggleVipLeaderboard}
+                onToggleSpeechBannerDonateOnly={handleToggleSpeechBannerDonateOnly}
+              />
+            </>
+          )}
         </div>
       </div>
 

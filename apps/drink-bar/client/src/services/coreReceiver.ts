@@ -1,6 +1,8 @@
 import { normalizeTtsSettings, storeTtsSettings } from '@shared/tts/ttsSettings';
 import { isFrogMascotTestMode, storeFrogMascotEnabled } from '@shared/frogMascot';
 import { normalizeCharacterSettings, storeCharacterSettings } from '@shared/characterCatalog';
+import { normalizePoseTunerState } from '@shared/poseTuner';
+import { setPoseTunerState } from '../engine/poseTunerRuntime';
 import { setCharacterSettings } from '../engine/riggedBarista';
 import {
   DEFAULT_DRINK_BAR_THEME_ID,
@@ -594,6 +596,9 @@ export class DrinkBarCoreReceiver {
           setCharacterSettings(characterSettings);
           storeCharacterSettings(characterSettings);
         }
+        break;
+      case 'SET_POSE_TUNER':
+        setPoseTunerState(payload.poseTuner ? normalizePoseTunerState(payload.poseTuner) : null);
         break;
       case 'TEST_FROG_MASCOT':
         if (isFrogMascotTestMode(payload.frogMascotTestMode)) {

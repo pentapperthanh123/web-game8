@@ -149,6 +149,7 @@ import {
   resolveGiftShakeOffset,
 } from './drawGiftSpectacle';
 import { drawGiftIconRain } from './giftIconRain';
+import { getPoseTunerState } from './poseTunerRuntime';
 
 /** The 1000-heart like dance gets pastel party lights on the wall. */
 const SOFT_LIKE_DANCE_STYLE = 'heart_sway' as const;
@@ -543,6 +544,11 @@ export class DrinkBarCanvasLoop {
     const isFastBoost = nowEpoch < state.speedBoostUntil || nowEpoch < (state.turboUntil ?? 0);
     const isWaving = nowEpoch < state.waveUntil;
     const isDancing = nowEpoch < state.danceUntil;
+    const poseTuner = getPoseTunerState();
+    const isTunerActive = Boolean(poseTuner?.enabled);
+    const effectiveIsDancing = isTunerActive || isDancing;
+    const effectiveDanceStyle = isTunerActive && poseTuner ? poseTuner.danceStyle : state.danceStyle;
+    const effectiveDanceStartedAt = isTunerActive ? 0 : state.danceStartedAt;
 
     const prevWasDancing = this.wasDancing;
     if (isDancing) {
@@ -579,14 +585,16 @@ export class DrinkBarCanvasLoop {
     this.wasDancing = isDancing;
 
     const danceMotion = stepDanceKinematics(
-      isDancing,
-      state.danceStyle,
-      state.danceStartedAt,
+      effectiveIsDancing,
+      effectiveDanceStyle,
+      effectiveDanceStartedAt,
       this.elapsedSec,
       dtSec
     );
-    // Sync beat- and move-locked chibi SFX for every dance (including Làng Lá smoke poof, seals, shuriken)
-    this.danceSfxDirector.step(danceMotion, this.playDanceCueSfx);
+    // Sync beat- and move-locked chibi SFX for every dance (skipped during manual pose scrubbing)
+    if (!isTunerActive) {
+      this.danceSfxDirector.step(danceMotion, this.playDanceCueSfx);
+    }
 
     // Bắn Tim (Cupid): one target per routine (donor on the floor, else frog or cat); it reacts when the arrow lands
     if (isDancing && danceMotion.style === 'heart_sway') {
@@ -1075,6 +1083,12 @@ export class DrinkBarCanvasLoop {
     const wakeUpProgress =
       this.wakeUpUntil > nowEpoch ? (this.wakeUpUntil - nowEpoch) / WAKE_UP_DURATION_MS : 0;
 
+    const poseTuner = getPoseTunerState();
+    const isTunerActive = Boolean(poseTuner?.enabled);
+    const effectiveIsDancing = isTunerActive || isDancing;
+    const effectiveDanceStyle = isTunerActive && poseTuner ? poseTuner.danceStyle : state.danceStyle;
+    const effectiveDanceStartedAt = isTunerActive ? 0 : state.danceStartedAt;
+
     // Layer 2: Single central barista walking smoothly between equipment stations (or 3 TikTok dance styles)
     drawBartenderBody(
       ctx,
@@ -1082,10 +1096,10 @@ export class DrinkBarCanvasLoop {
       state.activeSlots[0],
       isFastBoost,
       isWaving,
-      isDancing,
+      effectiveIsDancing,
       state.danceTier,
-      state.danceStyle,
-      state.danceStartedAt,
+      effectiveDanceStyle,
+      effectiveDanceStartedAt,
       this.elapsedSec,
       this.baristaPosX,
       this.baristaWalkVelocity,
@@ -1140,10 +1154,10 @@ export class DrinkBarCanvasLoop {
       speechForBanner,
       isFastBoost,
       isWaving,
-      isDancing,
+      effectiveIsDancing,
       state.danceTier,
-      state.danceStyle,
-      state.danceStartedAt,
+      effectiveDanceStyle,
+      effectiveDanceStartedAt,
       this.elapsedSec,
       this.baristaPosX,
       this.baristaWalkVelocity,

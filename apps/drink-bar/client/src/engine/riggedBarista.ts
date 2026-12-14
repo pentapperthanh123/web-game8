@@ -1,6 +1,8 @@
 import { CHARACTER_RIG } from '@shared/config';
 import { loadCharacterSettings, type CharacterId, type CharacterSettings, type SkinId } from '@shared/characterCatalog';
+import type { PoseTunerArmOverride, PoseTunerState } from '@shared/poseTuner';
 import { DEFAULT_DRINK_BAR_THEME_ID, type DrinkBarThemeId } from '@shared/themes';
+import { degToRad } from '../core/character/characterTuning';
 import {
   createAmbientParticleField,
   setAmbientParticleConfig,
@@ -34,7 +36,7 @@ import {
   type RigOutfitOverlay,
 } from '../core/character/skinRenderer';
 import { applyTransform } from '../core/character/transform2d';
-import type { CharacterBlueprint, FaceState, RigAnchor, SkeletonPose } from '../core/character/types';
+import type { ArmChainPose, CharacterBlueprint, FaceState, RigAnchor, SkeletonPose, Vec2 } from '../core/character/types';
 import { getCharacterBlueprint } from '../features/characters';
 import type { DanceModule, RiggedDanceEnv, RiggedDanceSpec } from '../features/dances';
 import { getSkinDefinition, resolveActiveSkin } from '../features/skins';
@@ -47,6 +49,7 @@ import {
   type RigFaceContext,
 } from './baristaExpression';
 import type { DanceMotion } from './danceChoreography';
+import { getPoseTunerState, isPoseTunerDebugJointsVisible } from './poseTunerRuntime';
 
 /**
  * Glue between the stage (drawBartender) and the core character rig: settings from the Admin, one runtime per
@@ -240,7 +243,9 @@ function drawFrame(
     ctx.restore();
   }
   renderAmbientParticles(ctx, frame, 1);
-  if (settings.debugSkeleton) drawSkeletonDebug(ctx, frame.rig, frame.pose);
+  if (settings.debugSkeleton || isPoseTunerDebugJointsVisible()) {
+    drawSkeletonDebug(ctx, frame.rig, frame.pose);
+  }
 }
 
 /** Sleeve / shirt / skin colors of the worn skin, for the legacy arms drawn over the rigged body (one reused object). */
@@ -365,6 +370,44 @@ export function createRiggedDanceInput(): RiggedDanceInput {
 }
 
 let cloneLayer: HTMLCanvasElement | null = null;
+const tunerLeftHandTarget: Vec2 = { x: 0, y: 0 };
+const tunerRightHandTarget: Vec2 = { x: 0, y: 0 };
+
+function applyArmPoseOverride(
+  arm: ArmChainPose,
+  override: Readonly<PoseTunerArmOverride>,
+  targetScratch: Vec2
+): void {
+  arm.shoulderAngle = degToRad(override.shoulderDeg);
+  arm.elbowAngle = degToRad(override.elbowDeg);
+  arm.wristAngle = degToRad(override.wristDeg);
+  arm.armLayer = override.armLayer;
+  arm.handSprite = override.handSprite;
+  arm.curveCp1 = null;
+  arm.curveCp2 = null;
+  arm.elbowTarget = null;
+  arm.elbowTargetWeight = 0;
+  if (override.useIk) {
+    targetScratch.x = override.handTargetX;
+    targetScratch.y = override.handTargetY;
+    arm.handTarget = targetScratch;
+  } else {
+    arm.handTarget = null;
+  }
+}
+
+function applyPoseTunerOverride(pose: SkeletonPose, tuner: Readonly<PoseTunerState>): void {
+  pose.pelvis.offsetX = tuner.pelvisOffsetX;
+  pose.pelvis.offsetY = tuner.pelvisOffsetY;
+  pose.head.tilt = degToRad(tuner.headTiltDeg);
+  applyArmPoseOverride(pose.leftArm, tuner.leftArm, tunerLeftHandTarget);
+  applyArmPoseOverride(pose.rightArm, tuner.rightArm, tunerRightHandTarget);
+  const kneeRad = degToRad(tuner.kneeDeg);
+  pose.leftLeg.kneeAngle = kneeRad;
+  pose.rightLeg.kneeAngle = kneeRad;
+  pose.leftLeg.footTarget = null;
+  pose.rightLeg.footTarget = null;
+}
 
 function getCloneLayer(width: number, height: number): CanvasRenderingContext2D | null {
   if (typeof document === 'undefined') return null;
@@ -455,7 +498,16 @@ export function drawRiggedDancer(
   faceContext.lookX = 0;
   resolveRigFaceState(faceContext, runtime.targetFace);
   spec.applyPose(dance, input.env, runtime.pose, runtime.targetFace);
-  runtime.animator.resolve('dancing', runtime.pose, dt);
+  const tuner = getPoseTunerState();
+  const isTunerActive = Boolean(tuner?.enabled);
+  const isTunerPaused = Boolean(isTunerActive && tuner?.isPaused);
+  const isTunerOverride = Boolean(isTunerActive && tuner?.overridePose);
+  if (isTunerOverride && tuner) {
+    applyPoseTunerOverride(runtime.pose, tuner);
+  }
+  if (!isTunerOverride && !isTunerPaused) {
+    runtime.animator.resolve('dancing', runtime.pose, dt);
+  }
 
   const anchor = runtime.anchor;
   anchor.x = input.env.restCenterX;
@@ -464,7 +516,8 @@ export function drawRiggedDancer(
   // Back-facing poses (booty shake, party turn) render the back view
   anchor.turnScaleX = dance.isBackFacing ? -Math.abs(dance.turnScaleX) : dance.turnScaleX;
   const skinId = resolveWornSkinId(spec.resolveSkinOverride?.(dance) ?? null);
-  const frame = finishFrame(runtime, skinId, elapsedSec, dt, dance.beatPulse, true, true);
+  const effectiveDt = isTunerPaused ? 0 : dt;
+  const frame = finishFrame(runtime, skinId, elapsedSec, effectiveDt, dance.beatPulse, true, true);
 
   ctx.save();
   // Stand on the counter top, not across its front
@@ -473,7 +526,7 @@ export function drawRiggedDancer(
   if (cloneAlpha > 0 && spec.cloneOffsetsX && spec.cloneTint) {
     drawShadowClones(ctx, frame, dance, input, cloneAlpha, spec.cloneOffsetsX, spec.cloneTint, spec.drawProps);
   }
-  applyDancerLean(ctx, dance, input);
+  if (!isTunerOverride) applyDancerLean(ctx, dance, input);
   drawFrame(ctx, frame, input.fx, elapsedSec);
   spec.drawProps?.(ctx, dance, frame.rig);
   ctx.restore();

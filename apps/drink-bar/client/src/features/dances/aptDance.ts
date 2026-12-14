@@ -1,4 +1,6 @@
 import { DANCE_BEATS_PER_COUNT, DANCE_CUES, isBeatInRanges } from '@shared/danceCatalog';
+import type { HandSprite } from '../../core/character/types';
+import type { DanceHandShape } from '../../engine/danceChoreography';
 import { drawAptEffects, drawPartyHypeSpotlights } from '../../engine/drawDanceEffects';
 import { danceDisplayNameVi } from './danceModuleUtils';
 import { createRiggedDanceSpec } from './riggedDancePose';
@@ -42,11 +44,27 @@ function stepAptSfx(cue: Readonly<DanceSfxCue>, play: PlayDanceSfx): void {
   }
 }
 
+function resolveAptHandSprite(shape: DanceHandShape): HandSprite {
+  switch (shape) {
+    case 'palm':
+    case 'blade':
+      return 'flatPalmDown';
+    case 'fist':
+      return 'fist';
+    case 'point':
+      return 'handSealPoint';
+    case 'finger_heart':
+      return 'fingerHeart';
+    default:
+      return 'open';
+  }
+}
+
 export const aptDance: DanceModule = {
   id: 'apt',
   displayName: danceDisplayNameVi('apt'),
   renderMode: 'rigged',
-  rig: createRiggedDanceSpec({ legMode: 'beat' }),
+  rig: createRiggedDanceSpec({ legMode: 'beat', resolveHandSprite: resolveAptHandSprite }),
   drawStageBackdrop(ctx, dance, env) {
     drawPartyHypeSpotlights(ctx, dance.blend, env.elapsedSec, dance.beatPulse);
   },

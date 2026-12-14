@@ -58,12 +58,39 @@ function truncateGraphemes(input: string, maxChars: number): string {
   return `${chars.slice(0, Math.max(1, maxChars - 1)).join('')}…`;
 }
 
+// Invisible / control characters some TikTok names carry (they would draw as empty boxes); the zero-width
+// joiner stays so joined emoji keep their shape
+const INVISIBLE_NAME_CHARS = /(?!‍)[\p{Cc}\p{Cf}]/gu;
+
+// Phone-like digit runs: PHONE_MIN_DIGITS digits or more, with spaces / dots / dashes / underscores between them
+const PHONE_DIGIT_RUN = new RegExp(`\\p{Nd}(?:[\\s.\\-_]*\\p{Nd}){${NAME_STICKER.PHONE_MIN_DIGITS - 1},}`, 'gu');
+const DIGIT = /\p{Nd}/gu;
+
+/** "Lan 0912 345 678" -> "Lan 091***": the start of the number stays, the rest is hidden. */
+function maskPhoneNumbers(name: string): string {
+  return name.replace(PHONE_DIGIT_RUN, (run) => {
+    const digits = run.match(DIGIT) ?? [];
+    return `${digits.slice(0, NAME_STICKER.PHONE_KEEP_DIGITS).join('')}${NAME_STICKER.PHONE_MASK}`;
+  });
+}
+
+/**
+ * Name written on the cup: the viewer's own TikTok nickname, as the queue panels show it, with phone numbers
+ * masked. The TTS name filter (sanitizeTtsNickname) only decides what the voice reads; a name it blocks is still
+ * shown here. The "bạn yêu" / "friend" fallback is kept for an empty name only.
+ */
+function resolveCupDisplayName(nickname: string | undefined, language: Language): string {
+  const visible = (nickname ?? '').replace(INVISIBLE_NAME_CHARS, '').replace(/\s+/g, ' ').trim();
+  const clean = maskPhoneNumbers(visible);
+  return clean || sanitizeTtsNickname('', language);
+}
+
 function resolveCachedNames(drink: ActiveDrink, language: Language): { sticker: string; pill: string } {
   const key = `${drink.orderId}|${drink.user.nickname}|${language}`;
   if (key === cachedKey) {
     return { sticker: cachedStickerText, pill: cachedPillText };
   }
-  const clean = sanitizeTtsNickname(drink.user.nickname, language);
+  const clean = resolveCupDisplayName(drink.user.nickname, language);
   cachedKey = key;
   cachedStickerText = truncateGraphemes(clean, NAME_STICKER.MAX_STICKER_CHARS);
   cachedPillText = truncateGraphemes(clean, NAME_STICKER.MAX_PILL_CHARS);

@@ -1,4 +1,5 @@
 import { blossomPath, roundedRectPath } from './canvasShapes';
+import { CHARACTER_TUNING } from './characterTuning';
 import type {
   CharacterBlueprint,
   CharacterProportions,
@@ -30,7 +31,7 @@ const FUR_WHITE = '#FFFDF9';
 /** Sock starts this share of the shin below the knee (legacy DANCE_LEG_RIG.SOCK_START). */
 const SOCK_START = 0.12;
 const KNEE_CORNER_RADIUS_PX = 6;
-const ELBOW_CORNER_RADIUS_MULT = 1.2;
+const ELBOW_CORNER_RADIUS_MULT = CHARACTER_TUNING.elbowCurveTension;
 const MIN_LIMB_CORNER_SHARE = 0.4;
 export const LIMB_RENDER_STYLE = {
   SOCK_CUFF_SPAN_SCALE: 0.84,

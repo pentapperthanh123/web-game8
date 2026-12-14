@@ -1,118 +1,158 @@
-// Renders the gift reward stings (GIFT_REWARD_LADDER R4..R9) into shared/audio/stinger-<id>.mp3.
-// Synthesized in-house (no third-party recordings, no license to track). Each sting builds up to one "hit"
-// at a fixed time (hitSec below = GIFT_STINGERS hitMs) where the show banner pops; the file length is the
-// sting length. Loudness is normalized to -14 LUFS so the stings sit level with the dance tracks.
+// Renders the 6 gift reward stings (GIFT_REWARD_LADDER R4..R9) into lush stereo shared/audio/stinger-<id>.mp3.
 // Usage: node apps/drink-bar/scripts/render-stingers.mjs   (needs ffmpeg on PATH)
-// Check: PYTHONUTF8=1 python -I apps/drink-bar/scripts/analyze-audio.py --stingers
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
-  DRINK_BAR_AUDIO_DIR, N, applyTailFade, bell, boom, brass, createTrack, exportMp3, noiseHit, pad, riser, shimmer,
-  timpaniRoll,
-} from './synthKit.mjs';
+  DRINK_BAR_AUDIO_DIR, N, applyStereoHallReverb, createStereoTrack, exportStereoMp3, finalizeStereoTrack,
+  measureHitMs, stereoBell, stereoBrass, stereoClap, stereoCymbal, stereoRiser, stereoShimmer,
+  stereoSubImpact, stereoSupersawChord, stereoTimpaniRoll,
+} from './stingerStereoSynth.mjs';
 
 const STINGERS = {
-  // R4 Doughnut: quick sparkle arpeggio up to a bright top note (hit), glitter tail
+  // R4 Sparkle (2.0s, hit 0.28s): quick crystalline coin run -> bright crystal chord pop -> shimmering cascade
   sparkle: {
     durationSec: 2.0,
     hitSec: 0.28,
+    reverb: [0.28, 0.72, 0.3],
     render(track, hit) {
-      shimmer(track, 0.0, [N.C6, N.E6, N.G6], 0.07, 0.22, 0.35);
-      bell(track, hit, N.C7, 0.32, 0.7);
-      bell(track, hit, N.C6, 0.18, 0.9);
-      noiseHit(track, hit, 0.05, 0.35, 11, 0.95);
-      shimmer(track, hit + 0.18, [N.G6, N.E6, N.C7, N.G6], 0.12, 0.08, 0.4);
+      stereoShimmer(track, 0.0, [N.C6, N.E6, N.G6, N.B6], 0.058, 0.22, 0.32, 0.65);
+      stereoSubImpact(track, hit, 0.42, 0.24, 150, 58);
+      stereoClap(track, hit, 0.16, 11, 0.55);
+      stereoSupersawChord(track, hit, [N.C5, N.E5, N.G5, N.B5], 0.22, 0.25, 0.85, 900, 6500, 1800);
+      stereoBell(track, hit, N.C7, 0.34, 0.9, -0.15, 1.3);
+      stereoBell(track, hit, N.G6, 0.22, 0.95, 0.2, 1.1);
+      stereoShimmer(track, hit + 0.16, [N.E6, N.G6, N.B6, N.C7, N.E7], 0.085, 0.12, 0.52, 0.8);
     },
   },
-  // R5 Golden hour: warm riser into a sunny major-9 chord with a cymbal swell and bells
+  // R5 Golden (3.0s, hit 0.80s): warm harmonic sweep -> brief breath -> golden Cmaj9 bloom + celesta echo
   golden: {
     durationSec: 3.0,
     hitSec: 0.8,
+    reverb: [0.32, 0.78, 0.32],
     render(track, hit) {
-      riser(track, 0, hit, 0.35, 21);
-      shimmer(track, 0.2, [N.G5, N.A5, N.B5, N.D6], 0.14, 0.025, 0.3);
-      boom(track, hit, 0.8, 0.4);
-      noiseHit(track, hit, 0.22, 0.9, 22, 0.9);
-      pad(track, hit, [N.C4, N.E4, N.G4, N.B4, N.D5], 0.28, 1.2, 1.0);
-      bell(track, hit, N.E6, 0.22, 1.1);
-      bell(track, hit + 0.12, N.G6, 0.16, 1.0);
-      bell(track, hit + 0.24, N.D6, 0.14, 1.0);
+      stereoRiser(track, 0.0, hit - 0.04, 0.32, 21, 220, 1046.5);
+      stereoShimmer(track, 0.18, [N.G5, N.A5, N.B5, N.D6, N.E6], 0.11, 0.1, 0.38, 0.7);
+      stereoSubImpact(track, hit, 0.68, 0.48, 130, 44);
+      stereoCymbal(track, hit, 0.22, 0.85, 22);
+      stereoClap(track, hit, 0.22, 23, 0.6);
+      stereoSupersawChord(track, hit, [N.C4, N.E4, N.G4, N.B4, N.D5], 0.34, 0.75, 1.25, 500, 5800, 1500);
+      stereoBell(track, hit, N.E6, 0.25, 1.15, -0.35, 1.25);
+      stereoBell(track, hit + 0.1, N.G6, 0.22, 1.1, 0.35, 1.25);
+      stereoBell(track, hit + 0.22, N.B6, 0.18, 1.05, -0.2, 1.25);
+      stereoShimmer(track, hit + 0.42, [N.D7, N.B6, N.G6, N.E6], 0.1, 0.1, 0.6, 0.85);
     },
   },
-  // R6 Shop party: snare fill into a chord stab + clap, then two more stabs on the beat (120 BPM)
+  // R6 Party (4.0s, hit 1.00s): accelerating snare build -> huge 3-stab festival future-bass fanfare (120 BPM)
   party: {
     durationSec: 4.0,
     hitSec: 1.0,
+    reverb: [0.3, 0.76, 0.3],
     render(track, hit) {
-      for (let i = 0; i < 8; i += 1) noiseHit(track, 0.5 + i * 0.0625, 0.02 + i * 0.012, 0.07, 31 + i, 0.6);
-      const stab = [N.C4, N.E4, N.G4, N.C5];
-      [0, 0.5, 1.0].forEach((offset, idx) => {
-        const t = hit + offset;
-        boom(track, t, idx === 0 ? 0.8 : 0.45, 0.3);
-        noiseHit(track, t, idx === 0 ? 0.3 : 0.16, 0.12, 40 + idx, 0.5);
-        stab.forEach((f) => brass(track, t, f, 0.05, idx === 2 ? 1.1 : 0.18, idx === 2 ? 0.9 : 0.12));
+      stereoRiser(track, 0.0, hit - 0.05, 0.34, 30, 180, 1280);
+      for (let i = 0; i < 8; i += 1) {
+        const at = 0.42 + i * 0.064;
+        stereoClap(track, at, 0.06 + i * 0.025, 31 + i, 0.7);
+      }
+      const stabs = [
+        { offset: 0, chord: [N.C4, N.E4, N.G4, N.B4, N.D5], bass: N.C3, hold: 0.24, rel: 0.2, sub: 0.78 },
+        { offset: 0.5, chord: [N.D4, N.G4, N.B4, N.D5, N.G5], bass: N.G3, hold: 0.24, rel: 0.2, sub: 0.58 },
+        { offset: 1.0, chord: [N.C4, N.E4, N.G4, N.C5, N.E5], bass: N.C3, hold: 0.85, rel: 1.05, sub: 0.82 },
+      ];
+      stabs.forEach((s, idx) => {
+        const t = hit + s.offset;
+        stereoSubImpact(track, t, s.sub, idx === 2 ? 0.62 : 0.28, 140, 42);
+        stereoClap(track, t, idx === 0 ? 0.32 : 0.24, 40 + idx, 0.7);
+        stereoSupersawChord(track, t, [s.bass, ...s.chord], idx === 2 ? 0.42 : 0.36, s.hold, s.rel, 650, 7200, 1900);
+        stereoBrass(track, t, s.chord[s.chord.length - 1], 0.14, s.hold, s.rel * 0.6, idx % 2 === 0 ? -0.3 : 0.3);
       });
-      noiseHit(track, hit, 0.1, 1.0, 45, 0.92);
-      shimmer(track, hit + 1.2, [N.C6, N.G5, N.E6, N.C6, N.G6], 0.09, 0.07, 0.5);
+      stereoCymbal(track, hit, 0.26, 0.95, 45);
+      stereoCymbal(track, hit + 1.0, 0.22, 1.15, 46);
+      stereoShimmer(track, hit + 1.08, [N.C6, N.E6, N.G6, N.B6, N.C7, N.E7], 0.08, 0.14, 0.62, 0.88);
     },
   },
-  // R7 Honorary owner: timpani roll into a royal brass fanfare (dotted rhythm) and a long final chord
+  // R7 Crown (5.0s, hit 1.20s): royal timpani roll + brass fanfare + regal final bloom
   crown: {
     durationSec: 5.0,
     hitSec: 1.2,
+    reverb: [0.36, 0.82, 0.34],
     render(track, hit) {
-      timpaniRoll(track, 0, hit, 0.22, 98);
-      riser(track, 0.4, hit, 0.18, 51);
-      boom(track, hit, 0.85, 0.6, 110, 49);
-      noiseHit(track, hit, 0.26, 1.4, 52, 0.92);
-      brass(track, hit, N.C5, 0.07, 0.28, 0.1);
-      brass(track, hit + 0.4, N.E5, 0.07, 0.12, 0.08);
-      brass(track, hit + 0.55, N.G5, 0.07, 0.38, 0.1);
+      stereoTimpaniRoll(track, 0.0, hit - 0.06, 0.36, 98);
+      stereoRiser(track, 0.3, hit - 0.04, 0.28, 51, 160, 987.77);
+      stereoSubImpact(track, hit, 0.82, 0.62, 125, 40);
+      stereoCymbal(track, hit, 0.28, 1.35, 52);
+      stereoSupersawChord(track, hit, [N.C3, N.G3, N.C4, N.E4, N.G4], 0.28, 0.4, 0.6, 550, 5200, 1600);
+      stereoBrass(track, hit, N.G4, 0.16, 0.24, 0.14, -0.35);
+      stereoBrass(track, hit, N.C5, 0.18, 0.26, 0.15, 0.25);
+      stereoBrass(track, hit + 0.35, N.E5, 0.18, 0.16, 0.12, -0.2);
+      stereoBrass(track, hit + 0.56, N.G5, 0.2, 0.38, 0.22, 0.2);
+      stereoBell(track, hit, N.C6, 0.2, 0.9, -0.45);
       const finalAt = hit + 1.05;
-      boom(track, finalAt, 0.3, 0.7, 110, 49);
-      noiseHit(track, finalAt, 0.05, 1.6, 53, 0.92);
-      [N.C4, N.G4, N.C5, N.E5, N.G5].forEach((f) => brass(track, finalAt, f, 0.045, 1.6, 1.0));
-      shimmer(track, finalAt + 0.2, [N.C6, N.E6, N.G6, N.C7], 0.11, 0.08, 0.8);
+      stereoSubImpact(track, finalAt, 0.78, 0.85, 118, 36);
+      stereoCymbal(track, finalAt, 0.24, 1.65, 53);
+      stereoClap(track, finalAt, 0.2, 54, 0.5);
+      stereoSupersawChord(track, finalAt, [N.C3, N.G3, N.C4, N.E4, N.G4, N.B4, N.D5], 0.38, 1.4, 1.3, 450, 6200, 1400);
+      [N.C4, N.G4, N.C5, N.E5, N.G5].forEach((f, idx) => {
+        stereoBrass(track, finalAt, f, 0.12, 1.25, 0.9, (idx - 2) * 0.28);
+      });
+      stereoShimmer(track, finalAt + 0.15, [N.C6, N.E6, N.G6, N.B6, N.C7, N.E7], 0.1, 0.15, 0.82, 0.9);
     },
   },
-  // R8 Galaxy / star night: long glittering sweep into a deep boom, big chord and a descending star cascade
+  // R8 Galaxy (6.0s, hit 1.80s): cosmic ascending harp + soaring sweep -> breath gap -> massive star-night chord + waterfall
   galaxy: {
     durationSec: 6.0,
     hitSec: 1.8,
+    reverb: [0.42, 0.85, 0.3],
     render(track, hit) {
-      riser(track, 0, hit, 0.3, 61);
-      shimmer(track, 0.1, [N.C5, N.D5, N.E5, N.G5, N.A5, N.C6, N.D6, N.E6, N.G6, N.C7], 0.165, 0.018, 0.5);
-      boom(track, hit, 0.9, 0.9, 100, 36);
-      noiseHit(track, hit, 0.28, 1.8, 62, 0.94);
-      pad(track, hit, [N.C3, N.G3, N.E4, N.B4, N.D5, N.G5], 0.32, 2.4, 1.6);
-      [N.C4, N.G4, N.E5].forEach((f) => brass(track, hit, f, 0.035, 1.8, 1.2));
-      shimmer(track, hit + 0.15, [N.C7, N.G6, N.E6, N.D6, N.C6, N.G5, N.E5, N.C5], 0.17, 0.1, 1.0);
+      stereoRiser(track, 0.0, hit - 0.08, 0.38, 61, 140, 1567.98);
+      stereoShimmer(track, 0.12, [N.C5, N.D5, N.E5, N.G5, N.A5, N.B5, N.C6, N.D6, N.E6, N.G6, N.C7], 0.135, 0.14, 0.65, 0.9);
+      stereoSubImpact(track, hit, 0.9, 0.92, 118, 34);
+      stereoCymbal(track, hit, 0.28, 1.9, 62);
+      stereoSupersawChord(track, hit, [N.C3, N.G3, N.D4, N.E4, N.Fs4, N.B4, N.D5, N.G5], 0.42, 1.9, 2.0, 380, 6800, 1300);
+      stereoBrass(track, hit, N.C4, 0.12, 1.4, 1.2, -0.4);
+      stereoBrass(track, hit, N.G4, 0.12, 1.4, 1.2, 0.4);
+      stereoBrass(track, hit, N.E5, 0.13, 1.35, 1.1, 0);
+      stereoBell(track, hit, N.G6, 0.26, 1.5, -0.35, 1.3);
+      stereoBell(track, hit + 0.08, N.B6, 0.24, 1.5, 0.35, 1.3);
+      stereoShimmer(track, hit + 0.28, [N.E7, N.D7, N.B6, N.G6, N.Fs6, N.E6, N.D6, N.B5, N.G5], 0.12, 0.15, 0.95, 0.95);
     },
   },
-  // R9 Lion / legend: timpani roll + riser, a first hit, a fanfare, then a huge final chord with a long tail
+  // R9 Legend (8.0s, hit 2.20s): epic timpani + dual riser -> breath -> colossal hit -> heroic brass call -> climactic chord
   legend: {
     durationSec: 8.0,
     hitSec: 2.2,
+    reverb: [0.42, 0.86, 0.32],
     render(track, hit) {
-      // Roll and sweep stop just before the hit: the short gap makes the impact land
-      timpaniRoll(track, 0, hit - 0.12, 0.2, 87);
-      riser(track, 0.6, hit - 0.06, 0.26, 71);
-      boom(track, hit, 0.95, 0.8, 100, 34);
-      noiseHit(track, hit, 0.3, 1.4, 72, 0.93);
-      [N.F3, N.C4, N.F4, N.A4, N.C5].forEach((f) => brass(track, hit, f, 0.06, 0.5, 0.25));
-      bell(track, hit, N.F5, 0.2, 0.9);
-      const fanfareAt = hit + 0.8;
-      [[N.C5, 0.18], [N.C5, 0.1], [N.F5, 0.3], [N.A5, 0.18], [N.C6, 0.55]].reduce((t, [f, len]) => {
-        brass(track, t, f, 0.065, len * 0.85, 0.08);
-        return t + len;
-      }, fanfareAt);
+      stereoTimpaniRoll(track, 0.0, hit - 0.12, 0.4, 87);
+      stereoRiser(track, 0.45, hit - 0.07, 0.38, 71, 130, 1396.91);
+      stereoShimmer(track, 0.9, [N.F5, N.A5, N.C6, N.F6, N.A6], 0.21, 0.12, 0.45, 0.85);
+      stereoSubImpact(track, hit, 0.95, 0.85, 115, 32);
+      stereoCymbal(track, hit, 0.32, 1.5, 72);
+      stereoSupersawChord(track, hit, [N.F2, N.C3, N.F3, N.A3, N.C4, N.F4, N.A4], 0.38, 0.65, 0.55, 420, 6200, 1500);
+      [N.F3, N.C4, N.F4, N.A4, N.C5].forEach((f, idx) => {
+        stereoBrass(track, hit, f, 0.13, 0.48, 0.3, (idx - 2) * 0.28);
+      });
+      stereoBell(track, hit, N.F6, 0.24, 1.1, 0, 1.3);
+      // Heroic triumph motif
+      const motif = [
+        [N.C5, 0.2], [N.C5, 0.12], [N.F5, 0.34], [N.A5, 0.22], [N.C6, 0.62],
+      ];
+      let cursor = hit + 0.78;
+      motif.forEach(([f, dur], idx) => {
+        stereoBrass(track, cursor, f, 0.16, dur * 0.82, 0.12, idx % 2 === 0 ? -0.25 : 0.25);
+        stereoBell(track, cursor, f * 2, 0.1, 0.45, idx % 2 === 0 ? 0.3 : -0.3);
+        cursor += dur;
+      });
+      // Massive final chord
       const finalAt = hit + 2.4;
-      boom(track, finalAt, 0.4, 1.2, 100, 32);
-      noiseHit(track, finalAt, 0.07, 2.2, 73, 0.94);
-      [N.F3, N.C4, N.F4, N.A4, N.C5, N.F5].forEach((f) => brass(track, finalAt, f, 0.026, 2.2, 1.6));
-      pad(track, finalAt, [N.F3, N.C4, N.A4, N.C5, N.E5], 0.16, 2.4, 1.8);
-      shimmer(track, finalAt + 0.3, [N.C7, N.A5, N.F5, N.C6, N.A5, N.C7], 0.2, 0.08, 1.1);
+      stereoSubImpact(track, finalAt, 0.95, 1.25, 112, 30);
+      stereoCymbal(track, finalAt, 0.3, 2.3, 73);
+      stereoClap(track, finalAt, 0.24, 74, 0.7);
+      stereoSupersawChord(track, finalAt, [N.F2, N.C3, N.F3, N.A3, N.C4, N.E4, N.G4, N.A4, N.C5, N.F5], 0.48, 1.85, 1.55, 360, 7400, 1250);
+      [N.F3, N.C4, N.F4, N.A4, N.C5, N.F5].forEach((f, idx) => {
+        stereoBrass(track, finalAt, f, 0.11, 1.65, 1.25, (idx - 2.5) * 0.26);
+      });
+      stereoShimmer(track, finalAt + 0.2, [N.C7, N.A6, N.F6, N.E6, N.C6, N.A5, N.F5, N.C7], 0.11, 0.16, 1.05, 0.95);
     },
   },
 };
@@ -120,11 +160,14 @@ const STINGERS = {
 const workDir = mkdtempSync(path.join(tmpdir(), 'drink-bar-stingers-'));
 try {
   for (const [id, spec] of Object.entries(STINGERS)) {
-    const track = createTrack(spec.durationSec);
+    const track = createStereoTrack(spec.durationSec);
     spec.render(track, spec.hitSec);
-    applyTailFade(track);
-    exportMp3(track, DRINK_BAR_AUDIO_DIR, `stinger-${id}.mp3`, workDir);
-    console.log(`stinger-${id}.mp3  ${spec.durationSec}s  hit ${Math.round(spec.hitSec * 1000)} ms`);
+    const [wet, fb, damp] = spec.reverb;
+    applyStereoHallReverb(track, wet, fb, damp);
+    finalizeStereoTrack(track);
+    const measuredHitMs = measureHitMs(track);
+    exportStereoMp3(track, DRINK_BAR_AUDIO_DIR, `stinger-${id}.mp3`, workDir);
+    console.log(`stinger-${id}.mp3  ${spec.durationSec}s  targetHit=${Math.round(spec.hitSec * 1000)}ms  measuredHit=${measuredHitMs}ms`);
   }
 } finally {
   rmSync(workDir, { recursive: true, force: true });

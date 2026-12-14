@@ -1,5 +1,6 @@
 import { COWBOY_DANCE } from '@shared/config';
 import { DANCE_BEATS_PER_COUNT } from '@shared/danceCatalog';
+import { degToRad } from '../core/character/characterTuning';
 import {
   DANCE_MOVE_TUNING,
   type BeatDanceFrame,
@@ -222,13 +223,14 @@ const LOOK_FRONT = COWBOY_DANCE.LOOK_TILT_RAD * 0.4;
 const SIDE = COWBOY_DANCE.SIDE_TURN_SCALE_X;
 
 /** Hands on the hips: weight on the screen-right leg, the head turning on alternate beats. */
+// Quy ước góc (degToRad): 0° = thẳng đứng / buông xuôi, +90° = nghiêng phải / giang ngang, -90° = giơ thẳng lên.
 function hipSlideBeat(tilt: number): CowboyBeat {
-  return beat(HANDS_HIPS, 'slide', { weight: 0.4, lean: 0.03, tilt });
+  return beat(HANDS_HIPS, 'slide', { weight: 0.4, lean: degToRad(1.7), tilt });
 }
 
-const SIDE_RIDE_BEAT = beat(SIDE_RIDE, 'ride', { move: 'ride', crouch: 12, weight: 0.3, lean: 0.1, turn: SIDE, tilt: 0.06 });
+const SIDE_RIDE_BEAT = beat(SIDE_RIDE, 'ride', { move: 'ride', crouch: 12, weight: 0.3, lean: degToRad(5.7), turn: SIDE, tilt: degToRad(3.4) });
 const FRONT_SQUAT_BEAT = beat(FRONT_SQUAT, 'squat', { crouch: 12 });
-const CHIN_POSE_BEAT = beat(CHIN_POSE, 'lunge', { crouch: 8, weight: 0.3, lean: 0.03, tilt: 0.1, turn: 0.85, glide: 0.5 });
+const CHIN_POSE_BEAT = beat(CHIN_POSE, 'lunge', { crouch: 8, weight: 0.3, lean: degToRad(1.7), tilt: degToRad(5.7), turn: 0.85, glide: 0.5 });
 
 /**
  * "Vũ Điệu Cao Bồi": one key per beat from beat 1 of the reference video (routine beat r = video beat r + 1;
@@ -236,7 +238,7 @@ const CHIN_POSE_BEAT = beat(CHIN_POSE, 'lunge', { crouch: 8, weight: 0.3, lean: 
  */
 const COWBOY_ROUTINE: readonly CowboyBeat[] = [
   // b1-b2: intro, pointing at the sky, then the arms drop
-  beat(POINT_UP, 'stand', { tilt: -0.06 }),
+  beat(POINT_UP, 'stand', { tilt: degToRad(-3.4) }),
   beat(ARMS_DOWN, 'stand', { crouch: 4 }),
   // b3-b10: reins trot
   ...trotBar(REINS, 'reins', 'A'),
@@ -253,7 +255,7 @@ const COWBOY_ROUTINE: readonly CowboyBeat[] = [
   ...trotBar(LASSO, 'lasso', 'B', 1),
   // b32-b34: stop, "Hey!" fist, arms swing down
   beat(REINS, 'stand', { weight: -0.3 }),
-  beat(HEY_FIST, 'stand', { move: 'pop', tilt: -0.08, crouch: 0 }),
+  beat(HEY_FIST, 'stand', { move: 'pop', tilt: degToRad(-4.6), crouch: 0 }),
   beat(ARMS_DOWN, 'stand'),
   // b35-b40: hands on the hips, screen-left foot sliding out, looking around
   hipSlideBeat(LOOK_LEFT),
@@ -290,9 +292,9 @@ const COWBOY_ROUTINE: readonly CowboyBeat[] = [
   beat(SHRUG, 'wide', { off: HANDS_UP, crouch: 3 }),
   // b67-b70: arms out, high side kick (b68), stand, kick with the arms wide (b70)
   beat(ARMS_OUT, 'stand', { crouch: 0 }),
-  beat(KICK_GUARD, 'kick', { move: 'pop', crouch: -2, weight: -0.4, lean: -0.08, glide: 0.5 }),
+  beat(KICK_GUARD, 'kick', { move: 'pop', crouch: -2, weight: -0.4, lean: degToRad(-4.6), glide: 0.5 }),
   beat(ARMS_DOWN, 'stand', { crouch: 0, glide: 0.4 }),
-  beat(ARMS_WIDE, 'kick', { move: 'pop', crouch: -2, weight: -0.4, lean: -0.08, glide: 0.5 }),
+  beat(ARMS_WIDE, 'kick', { move: 'pop', crouch: -2, weight: -0.4, lean: degToRad(-4.6), glide: 0.5 }),
   // b71: jump; b72-b74: land in the final pose and hold it
   beat(JUMP_TUCK, 'jump', { crouch: -12, glide: 0.5 }),
   CHIN_POSE_BEAT,

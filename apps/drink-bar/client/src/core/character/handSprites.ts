@@ -1,3 +1,4 @@
+import { CHARACTER_TUNING } from './characterTuning';
 import type { HandSprite, ResolvedCharacterPalette } from './types';
 
 /**
@@ -132,7 +133,7 @@ export function drawHandSprite(
   if (sprite === 'none') return;
   // Thumb on the local side that faces up on screen
   const ty = Math.cos(handAngle) >= 0 ? -1 : 1;
-  const s = scale * (1 + Math.max(0, Math.min(1, pop)) * POP_GROWTH);
+  const s = scale * CHARACTER_TUNING.handScale * (1 + Math.max(0, Math.min(1, pop)) * POP_GROWTH);
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(handAngle);
@@ -171,6 +172,20 @@ export function drawHandSprite(
       break;
     case 'blade':
       drawBladeHand(ctx, ty, palette);
+      break;
+    case 'flatPalmDown':
+      ctx.beginPath();
+      ctx.ellipse(4.5, -ty * 1.4, 8.6, 4.4, 0, 0, Math.PI * 2);
+      fillAndOutline(ctx, palette.skin, palette.outline);
+      ctx.lineWidth = CREASE_W;
+      ctx.beginPath();
+      ctx.moveTo(6, -ty * 0.2);
+      ctx.lineTo(12.2, -ty * 0.4);
+      ctx.moveTo(6.4, -ty * 2.0);
+      ctx.lineTo(12.4, -ty * 2.2);
+      ctx.moveTo(0.8, -ty * 3.4);
+      ctx.quadraticCurveTo(3.4, -ty * 5.4, 5.8, -ty * 3.8);
+      ctx.stroke();
       break;
     case 'wave':
       for (let i = -1.5; i <= 1.5; i += 1) drawFinger(ctx, 5, i * 2.6, 6.5, i * 0.28, palette);
