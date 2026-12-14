@@ -1,4 +1,5 @@
 import type { Express } from 'express';
+import { TIKTOK_RECONNECT } from '../constants/tiktokReconnect.js';
 import { TikTokConnectionService } from '../services/tiktokConnectionService.js';
 import { ServerContext } from '../types/serverState.js';
 import { getErrorMessage } from '../utils/payloadSanitizers.js';
@@ -42,7 +43,7 @@ export function registerTikTokRoutes(
         username: rawUsername || ctx.state.tiktokUsername,
         isLive: false,
         latencyMs: 0,
-        connectorVersion: '1.2.3',
+        connectorVersion: TIKTOK_RECONNECT.CONNECTOR_VERSION,
         message: errorMessage,
         checkedAt: Date.now(),
       });

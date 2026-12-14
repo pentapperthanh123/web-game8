@@ -1,4 +1,5 @@
 import { GAMEPLAY_LIMITS } from './config';
+import { isGiftPriceMatch, normalizeGiftName } from './giftMatch';
 import type { DanceStyle, GiftTier } from './types';
 
 /**
@@ -325,18 +326,6 @@ export function getDanceRoutineMs(style: DanceStyle): number {
 /** Dances currently on the board, in board order (cheapest gift first). */
 export const ACTIVE_DANCE_CATALOG: readonly DanceCatalogEntry[] = DANCE_CATALOG.filter((entry) => entry.isActive);
 
-function normalizeGiftName(name: string): string {
-  return name
-    .replace(/\(.*?\)/g, ' ')
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/đ/g, 'd')
-    .replace(/Đ/g, 'D')
-    .toLowerCase()
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
 /** Small stable hash: the same gift event picks the same fallback dance on every stage instance. */
 function hashSeed(seed: string): number {
   let h = 2166136261;
@@ -367,16 +356,33 @@ function resolveFallbackCandidates(coins: number): readonly DanceCatalogEntry[] 
   return ACTIVE_DANCE_CATALOG;
 }
 
+function findActiveDanceByGiftName(giftName: string | undefined): DanceCatalogEntry | undefined {
+  if (!giftName) return undefined;
+  const normalized = normalizeGiftName(giftName);
+  return ACTIVE_DANCE_CATALOG.find((entry) => entry.giftNames.includes(normalized));
+}
+
 /**
- * Dance for a gift: its own dance when the gift is on the board, otherwise an active dance of the same
- * price group (or the nearest cheaper one), picked deterministically from `seed` (gift event id / donor id).
+ * Dance started by a gift: only a gift on the board, at exactly its board price (`giftCoins`), starts its dance.
+ * Any other gift, or the right gift at another price, returns null and gets a thank-you without a dance.
+ */
+export function findDanceStyleForGift(
+  giftName: string | undefined,
+  coins: number,
+  repeatCount = 1
+): DanceStyle | null {
+  const entry = findActiveDanceByGiftName(giftName);
+  return entry && isGiftPriceMatch(coins, entry.giftCoins, repeatCount) ? entry.style : null;
+}
+
+/**
+ * Visual style of a gift (alert card accent, particle scene): its own dance when the gift is on the board,
+ * otherwise an active dance of the same price group (or the nearest cheaper one), picked deterministically
+ * from `seed`. Does not start a dance: use findDanceStyleForGift for that.
  */
 export function resolveDanceStyleForGift(giftName: string | undefined, coins: number, seed: string): DanceStyle {
-  if (giftName) {
-    const normalized = normalizeGiftName(giftName);
-    const match = ACTIVE_DANCE_CATALOG.find((entry) => entry.giftNames.includes(normalized));
-    if (match) return match.style;
-  }
+  const match = findActiveDanceByGiftName(giftName);
+  if (match) return match.style;
   const candidates = resolveFallbackCandidates(coins);
   return candidates[hashSeed(seed) % candidates.length].style;
 }

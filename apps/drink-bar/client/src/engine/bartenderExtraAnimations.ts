@@ -1,4 +1,4 @@
-import { DRINK_BAR_PALETTE, FROG_MASCOT, STAGE_METRICS } from '@shared/config';
+import { DRINK_BAR_PALETTE, STAGE_METRICS } from '@shared/config';
 import type { IdleBaristaPhase, MishapKind } from '@shared/types';
 import { clamp01, CUP1_CX, CUP_TOP_Y } from './brewEffects';
 import type { IdleFrame } from './idleDirector';

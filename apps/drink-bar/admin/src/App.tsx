@@ -424,13 +424,25 @@ export const App: React.FC = () => {
                     drinkBarAdminBridge.disconnectTikTok();
                     return;
                   }
+                  const savedPlatform = (typeof window !== 'undefined'
+                    ? (localStorage.getItem(DRINK_BAR_STORAGE_KEYS.LAST_PLATFORM) as
+                        | 'tiktok'
+                        | 'youtube'
+                        | 'twitch'
+                        | 'nimotv'
+                        | 'gateway'
+                        | null)
+                    : null) || 'tiktok';
+                  const targetKey =
+                    savedPlatform === 'tiktok'
+                      ? DRINK_BAR_STORAGE_KEYS.LAST_TIKTOK_ID
+                      : `${DRINK_BAR_STORAGE_KEYS.LAST_TIKTOK_ID}_${savedPlatform}`;
                   const storedId =
-                    typeof window !== 'undefined'
-                      ? localStorage.getItem(DRINK_BAR_STORAGE_KEYS.LAST_TIKTOK_ID)
-                      : null;
-                  const target = (storedId || DEFAULT_TIKTOK_USERNAME).trim();
+                    typeof window !== 'undefined' ? localStorage.getItem(targetKey) : null;
+                  const fallback = savedPlatform === 'tiktok' ? DEFAULT_TIKTOK_USERNAME : '';
+                  const target = (storedId || fallback).trim();
                   if (target) {
-                    void drinkBarAdminBridge.connectTikTok(target);
+                    void drinkBarAdminBridge.connectPlatform(savedPlatform, target);
                   }
                 }}
                 disabled={

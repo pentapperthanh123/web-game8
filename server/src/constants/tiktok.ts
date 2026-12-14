@@ -3,8 +3,8 @@ import { TeamSlotKey } from './teams.js';
 /** Tokens show the champion art; viewers' TikTok profile photos only when an admin turns this on. */
 export const DEFAULT_USE_USER_AVATAR = false;
 
-/** Default TikTok account username to connect (without leading @). */
-export const DEFAULT_TIKTOK_USERNAME = 'bap.daily.lifestyle99';
+/** Default TikTok account username to connect when TIKTOK_USERNAME env var is unset. */
+export const DEFAULT_TIKTOK_USERNAME = '';
 
 export const TIKTOK_PIPELINE_CONSTANTS = {
   AFFINITY_TTL_MS: 4 * 60 * 60 * 1000,
@@ -50,6 +50,7 @@ export interface TeamScoreBalance {
 }
 
 export interface TikTokChatInput {
+  platform?: string;
   uniqueId?: string;
   nickname?: string;
   userAvatarUrl?: string;
@@ -61,6 +62,7 @@ export interface TikTokChatInput {
 }
 
 export interface TikTokGiftInput {
+  platform?: string;
   uniqueId?: string;
   nickname?: string;
   /** Donor's profile picture: shown on the gift card and the gift-finisher cinematic. */
@@ -76,6 +78,7 @@ export interface TikTokGiftInput {
 }
 
 export interface TikTokLikeInput {
+  platform?: string;
   uniqueId?: string;
   nickname?: string;
   userAvatarUrl?: string;
@@ -84,6 +87,7 @@ export interface TikTokLikeInput {
 }
 
 export interface TikTokSocialInput {
+  platform?: string;
   uniqueId?: string;
   nickname?: string;
   explicitTeam?: TeamSlotKey;

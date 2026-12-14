@@ -19,7 +19,7 @@
     "paths": {
       "@shared/*": ["../shared/*"],
       "@tts-safety/*": ["../../../server/src/moderation/ttsSafety/*"],
-      "@dialogue/*": ["../../../server/src/utils/*"],
+      "@dialogue/*": ["../shared/dialogue/*"],
       "react": ["./node_modules/@types/react/index.d.ts"],
       "react/jsx-runtime": ["./node_modules/@types/react/jsx-runtime.d.ts"]
     }

@@ -1,6 +1,6 @@
 import type { Express } from 'express';
-import { getBossThemeForRound, getSeriesFormatSpecs, SeriesFormat } from '../constants/series.js';
-import { sanitizeTeamConfigState } from '../constants/teams.js';
+import { getBossThemeForRound, getSeriesFormatSpecs, SeriesFormat } from '../constants/apps/web-game1/series.js';
+import { sanitizeTeamConfigState } from '../constants/apps/web-game1/teams.js';
 import {
   saveOverlayVisibilityToDisk,
   saveSeriesConfigToDisk,

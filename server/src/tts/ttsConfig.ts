@@ -11,8 +11,8 @@ export const TTS_MODULE = {
   },
   /** server/cache/tts-static/{providerId}/ (relative to the server root). */
   CACHE_DIR: 'cache/tts-static',
-  /** Static lines shared with the overlay (relative to the server root). */
-  PHRASES_FILE: '../apps/drink-bar/shared/baristaVoice.json',
+  /** Optional static phrases file for prewarm (override via TTS_PHRASES_FILE env var). */
+  PHRASES_FILE: '',
   /** Default chain on the overlay: Chị Google, browser voice as backup (Hoài My selectable in the Admin). */
   DEFAULT_PRIMARY: 'google',
   DEFAULT_FALLBACK: 'web-speech',
@@ -80,6 +80,7 @@ export const GOOGLE_TTS = {
   ID: 'google',
   LABEL: 'Chị Google',
   URL: 'https://translate.google.com/translate_tts',
+  REFERER: 'https://translate.google.com/',
   LANG: { VI: 'vi', EN: 'en' } as Record<TtsLanguage, string>,
   MAX_CHARS: 200,
   TIMEOUT_MS: 6000,

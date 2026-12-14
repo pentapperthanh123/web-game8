@@ -1,16 +1,13 @@
 import type { Express } from 'express';
 import type { CasterTtsService } from '../services/caster/casterTtsService.js';
-import { CASTER_VOICE_ROLE } from '../constants/casterTts.js';
+import { CASTER_TTS, CASTER_VOICE_ROLE, GOOGLE_TRANSLATE_TTS } from '../constants/casterTts.js';
 
 const TTS_PROXY = {
   ROUTE: '/api/tts',
   MAX_TEXT_CHARS: 180,
   MAX_CACHE_ENTRIES: 50,
-  GOOGLE_TTS_URL: 'https://translate.google.com/translate_tts',
   CONTENT_TYPE: 'audio/mpeg',
   CACHE_CONTROL: 'public, max-age=86400',
-  USER_AGENT:
-    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
   FETCH_TIMEOUT_MS: 8000,
 } as const;
 
@@ -74,7 +71,7 @@ export function registerTtsProxyRoute(app: Express, casterTts?: CasterTtsService
     }
 
     // Fallback to Google Translate TTS
-    const url = `${TTS_PROXY.GOOGLE_TTS_URL}?ie=UTF-8&tl=${tl}&client=tw-ob&q=${encodeURIComponent(text)}`;
+    const url = `${GOOGLE_TRANSLATE_TTS.URL}?ie=UTF-8&tl=${tl}&client=${GOOGLE_TRANSLATE_TTS.CLIENT}&q=${encodeURIComponent(text)}`;
 
     try {
       const controller = new AbortController();
@@ -83,8 +80,8 @@ export function registerTtsProxyRoute(app: Express, casterTts?: CasterTtsService
       const response = await fetch(url, {
         signal: controller.signal,
         headers: {
-          'User-Agent': TTS_PROXY.USER_AGENT,
-          Referer: 'https://translate.google.com/',
+          'User-Agent': CASTER_TTS.USER_AGENT,
+          Referer: GOOGLE_TRANSLATE_TTS.REFERER,
         },
       });
       clearTimeout(timeout);

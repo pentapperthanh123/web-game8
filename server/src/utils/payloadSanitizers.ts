@@ -1,5 +1,5 @@
-import { findChampion, getRandomChampion } from '../constants/champions.js';
-import { matchCommentTeam, TeamConfigState, TeamSlotKey } from '../constants/teams.js';
+import { findChampion, getRandomChampion } from '../constants/apps/web-game1/champions.js';
+import { matchCommentTeam, TeamConfigState, TeamSlotKey } from '../constants/apps/web-game1/teams.js';
 import { OVERLAY_VISIBILITY_KEYS, OverlayVisibility } from '../types/serverState.js';
 
 /**

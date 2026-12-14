@@ -1,4 +1,4 @@
-import { findChampion, normalizeQuery } from '../constants/champions.js';
+import { findChampion, normalizeQuery } from '../constants/apps/web-game1/champions.js';
 import { CasterConfig, MODERATION_LIMITS } from '../constants/liveOps.js';
 import { ContentFilter, ViewerTextModerator } from './contentFilter.js';
 import { loadModerationFromDisk, ModerationData, saveModerationToDisk } from './moderationStore.js';

@@ -8,8 +8,8 @@ import {
   isStaleNextRoundRequest,
   SERIES_EVENT,
   SeriesFormat,
-} from '../constants/series.js';
-import { sanitizeTeamConfigState } from '../constants/teams.js';
+} from '../constants/apps/web-game1/series.js';
+import { sanitizeTeamConfigState } from '../constants/apps/web-game1/teams.js';
 import { DuelService } from '../services/duelService.js';
 import { saveSeriesConfigToDisk, saveTeamConfigToDisk } from '../storage/jsonFileStore.js';
 import { ServerContext } from '../types/serverState.js';

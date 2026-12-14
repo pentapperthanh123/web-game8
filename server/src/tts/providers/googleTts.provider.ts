@@ -34,7 +34,7 @@ export class GoogleTtsProvider implements IServerTtsProvider {
     try {
       const response = await fetch(url, {
         signal: controller.signal,
-        headers: { 'User-Agent': GOOGLE_TTS.USER_AGENT, Referer: 'https://translate.google.com/' },
+        headers: { 'User-Agent': GOOGLE_TTS.USER_AGENT, Referer: GOOGLE_TTS.REFERER },
       });
       if (!response.ok) {
         throw new TtsProviderError(`Google returned ${response.status}`, response.status);

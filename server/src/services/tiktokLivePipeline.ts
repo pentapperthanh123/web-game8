@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import type { GiftRule, GiftRulePayload } from '../constants/giftConfig.js';
-import { ActiveTeamsMap, TeamSlotKey } from '../constants/teams.js';
+import type { GiftRule, GiftRulePayload } from '../constants/apps/web-game1/giftConfig.js';
+import { ActiveTeamsMap, TeamSlotKey } from '../constants/apps/web-game1/teams.js';
 import type { ParticipationRuleConfig } from '../types/serverState.js';
 import {
   AffinityResolutionSource,
@@ -102,18 +102,23 @@ export class TikTokLivePipeline {
     return this.deps.nowFn ? this.deps.nowFn() : Date.now();
   }
 
-  private buildViewerKey(uniqueId?: string, nickname?: string): string {
+  private buildViewerKey(uniqueId?: string, nickname?: string, platform?: string): string {
     const raw = (uniqueId || nickname || 'viewer').trim().toLowerCase();
-    return raw.replace(/^@+/, '') || 'viewer';
+    const cleanId = raw.replace(/^@+/, '') || 'viewer';
+    const cleanPlatform = platform?.trim().toLowerCase();
+    if (!cleanPlatform || cleanPlatform === 'tiktok') {
+      return cleanId;
+    }
+    return `${cleanPlatform}:${cleanId}`;
   }
 
   private resolveViewerIdentity(
-    input: { uniqueId?: string; nickname?: string },
+    input: { uniqueId?: string; nickname?: string; platform?: string },
     fallbackName: string
   ): ViewerIdentity {
     const rawName = input.nickname || input.uniqueId || fallbackName;
     return {
-      viewerKey: this.buildViewerKey(input.uniqueId, input.nickname),
+      viewerKey: this.buildViewerKey(input.uniqueId, input.nickname, input.platform),
       displayName: this.deps.textModerator.toDisplayName(rawName) || fallbackName,
       speechName: this.deps.textModerator.toSpeechName(rawName),
     };
@@ -309,6 +314,7 @@ export class TikTokLivePipeline {
       parsed.champion || (parsed.team && allowTeamOnly ? this.deps.getRandomChampionName() : undefined);
 
     this.deps.emit('game:chat', {
+      platform: input.platform,
       uniqueId: viewerKey,
       userName: displayName,
       avatarUrl: input.userAvatarUrl,
@@ -353,7 +359,8 @@ export class TikTokLivePipeline {
   } {
     const now = this.now();
     const { viewerKey, displayName, speechName } = this.resolveViewerIdentity(input, VIEWER_FALLBACK_NAME.GIFT);
-    const giftName = input.giftName || 'Quà TikTok';
+    const defaultGiftName = !input.platform || input.platform === 'tiktok' ? 'Quà TikTok' : 'Quà Tặng';
+    const giftName = input.giftName || defaultGiftName;
     const isRose =
       String(input.giftId) === '5655' ||
       /rose|hoa\s*h[ồo]ng/i.test(giftName);
@@ -400,6 +407,7 @@ export class TikTokLivePipeline {
     this.deps.emit('game:gift', {
       // One id per accepted gift tick: overlays with several synced instances use it to count a gift once
       eventId: `gift_${randomUUID()}`,
+      platform: input.platform,
       uniqueId: viewerKey,
       donorName: displayName,
       donorAvatarUrl: input.userAvatarUrl,
@@ -451,6 +459,7 @@ export class TikTokLivePipeline {
     const { team, source } = this.resolveViewerTeam(viewerKey, input.explicitTeam);
 
     this.deps.emit('game:like', {
+      platform: input.platform,
       uniqueId: viewerKey,
       count: clampedCount,
       team,
@@ -495,6 +504,7 @@ export class TikTokLivePipeline {
 
     this.deps.emit('game:follow', {
       // Same viewer key as game:chat / game:gift so overlays can match the follower to their orders
+      platform: input.platform,
       uniqueId: viewerKey,
       userName: displayName,
       speechName,
@@ -538,6 +548,7 @@ export class TikTokLivePipeline {
     const { team, source, shouldRemind } = this.resolveViewerTeam(viewerKey, input.explicitTeam);
 
     this.deps.emit('game:share', {
+      platform: input.platform,
       uniqueId: viewerKey,
       userName: displayName,
       speechName,

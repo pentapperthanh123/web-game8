@@ -6,6 +6,12 @@ import { getDrinkBarTheme } from '@shared/themes';
 import type { DrinkOrder, Language, RecipeId } from '@shared/types';
 import { selectActiveThemeId, useDrinkBarStore } from '../store/drinkBarStore';
 
+function resolveCustomerBadge(isVip?: boolean, isFollower?: boolean): string {
+  if (isVip) return '👑 ';
+  if (isFollower) return '❤️ ';
+  return '';
+}
+
 const CompactActiveBrewBar: React.FC<{
   nickname: string;
   recipeId: RecipeId;
@@ -18,7 +24,7 @@ const CompactActiveBrewBar: React.FC<{
 }> = React.memo(({ nickname, recipeId, specialName, pct, language, hasVipBadge, hasFollowerBadge }) => {
   const recipeShort = specialName || getRecipeLabel(recipeId, language, true);
   const barColor = RECIPE_MAP[recipeId].baseColor;
-  const activeBadge = hasVipBadge ? '👑 ' : hasFollowerBadge ? '❤️ ' : '';
+  const activeBadge = resolveCustomerBadge(hasVipBadge, hasFollowerBadge);
 
   return (
     <div className="flex-1 min-w-0 flex flex-col justify-center gap-1">
@@ -84,7 +90,7 @@ const NextQueueStrip: React.FC<{
           const swatch = RECIPE_MAP[order.recipeId].baseColor;
           const hasVip = order.isVip || Boolean(order.hasVipBadge);
           const hasFollower = Boolean(order.hasFollowerBadge);
-          const customerBadge = hasVip ? '👑 ' : hasFollower ? '❤️ ' : '';
+          const customerBadge = resolveCustomerBadge(hasVip, hasFollower);
           const chipTone = order.isVip
             ? 'bg-[#FFF5D6] border-[#3B2820]/70'
             : 'bg-[#FFFDF9] border-[#3B2820]/25';

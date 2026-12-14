@@ -1,0 +1,12 @@
+export * from './types.js';
+export * from './connectorConfig.js';
+export * from './connectorRegistry.js';
+export * from './connectorManager.js';
+export * from './connectorRoutes.js';
+export * from './registerConnectorHandlers.js';
+export * from './createDefaultConnectors.js';
+export { TikTokConnector } from './providers/tiktok.connector.js';
+export { TwitchConnector } from './providers/twitch.connector.js';
+export { YouTubeConnector } from './providers/youtube.connector.js';
+export { NimoTvConnector } from './providers/nimotv.connector.js';
+export { GatewayConnector } from './providers/gateway.connector.js';

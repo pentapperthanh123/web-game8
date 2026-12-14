@@ -95,7 +95,7 @@ export function isMishapHolding(drink: ActiveDrink | null): boolean {
 export function resolveMishapProgress(drink: ActiveDrink | null, now: number): number {
   if (!drink?.mishap || drink.mishap.startedAt === undefined || !isMishapHolding(drink)) return 0;
   const t = (now - drink.mishap.startedAt) / drink.mishap.durationMs;
-  return t < 0 ? 0 : t > 1 ? 1 : t;
+  return Math.max(0, Math.min(1, t));
 }
 
 /** Topping the "bonus" mishap adds by accident: one the cup does not have yet. */

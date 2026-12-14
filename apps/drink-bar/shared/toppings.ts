@@ -239,7 +239,7 @@ export function isFlanFetching(drink: ActiveDrink | null): boolean {
 export function resolveFlanFetchT(drink: ActiveDrink | null, now: number): number {
   if (!drink?.flanFetch || !isFlanFetching(drink)) return -1;
   const t = (now - drink.flanFetch.startedAt) / drink.flanFetch.durationMs;
-  return t < 0 ? 0 : t > 1 ? 1 : t;
+  return Math.max(0, Math.min(1, t));
 }
 
 /** Pearl toppings: a boba milk tea uses the chosen pearls instead of its built-in black ones. */

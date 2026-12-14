@@ -14,7 +14,7 @@ import cors from 'cors';
 import express from 'express';
 import { createServer } from 'http';
 import { Server } from 'socket.io';
-import { DEFAULT_DUEL_STATE, getBossThemeForRound } from './constants/series.js';
+import { DEFAULT_DUEL_STATE, getBossThemeForRound } from './constants/apps/web-game1/series.js';
 import { registerConfigRoutes } from './routes/configRoutes.js';
 import { registerPlayerLeaderboardRoutes } from './routes/playerLeaderboardRoutes.js';
 import { registerTikTokRoutes } from './routes/tiktokRoutes.js';
@@ -40,6 +40,7 @@ import { createLiveOpsService } from './services/liveOpsService.js';
 import { createOpsAlertService } from './services/opsAlertService.js';
 import { createPlayerProfileService } from './services/playerProfileService.js';
 import { createTikTokConnectionService } from './services/tiktokConnectionService.js';
+import { createConnectorManager, registerConnectorRoutes } from './connectors/index.js';
 import { GatewayAdapter } from './services/gatewayAdapter.js';
 import { registerSocketHub } from './socket/registerSocketHub.js';
 import {
@@ -58,7 +59,8 @@ import {
 } from './types/serverState.js';
 import { attachServerLifecycle, logServerListeningBanner } from './utils/serverLifecycle.js';
 
-const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 4000;
+const DEFAULT_SERVER_PORT = 4000;
+const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : DEFAULT_SERVER_PORT;
 
 const corsOrigin = resolveCorsOrigin();
 logAdminAuthMode();
@@ -126,9 +128,20 @@ const duelService = createDuelService(ctx);
 const tiktokService = createTikTokConnectionService(ctx, duelService, { moderation, opsAlerts });
 const playerProfileService = createPlayerProfileService(ctx);
 const liveOpsService = createLiveOpsService(ctx, moderation, opsAlerts);
+const connectorManager = createConnectorManager({
+  tiktokService,
+  pipeline: tiktokService.getPipeline(),
+  emit: (eventName, payload) => {
+    ctx.io.emit(eventName, payload);
+  },
+  emitToRoom: (room, eventName, payload) => {
+    ctx.io.to(room).emit(eventName, payload);
+  },
+});
 
 registerConfigRoutes(app, ctx);
 registerTikTokRoutes(app, ctx, tiktokService);
+registerConnectorRoutes(app, connectorManager);
 // server/ (SERVER_ROOT resolved at top of file for dotenv initialization)
 const casterTts = createCasterTtsService({
   providers: createTtsProviderChain(process.env, SERVER_ROOT),
@@ -155,7 +168,7 @@ const ttsOrchestrator = new TtsOrchestrator(
 );
 registerModularTtsRoutes(app, ttsRegistry, ttsOrchestrator);
 registerPlayerLeaderboardRoutes(app, playerProfileService);
-registerSocketHub(ctx, duelService, tiktokService, playerProfileService, liveOpsService);
+registerSocketHub(ctx, duelService, tiktokService, playerProfileService, liveOpsService, connectorManager);
 
 // Optional connection to live-connect-gateway service
 const gatewayUrl = process.env.LIVE_GATEWAY_URL?.trim();
@@ -172,6 +185,7 @@ attachServerLifecycle(httpServer, io, PORT, () => {
   if (gatewayAdapter) {
     gatewayAdapter.stop();
   }
+  void connectorManager.disconnectAll();
   tiktokService.disconnectOnShutdown();
   playerProfileService.flush();
 });

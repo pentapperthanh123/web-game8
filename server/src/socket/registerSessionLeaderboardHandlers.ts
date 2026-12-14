@@ -1,5 +1,5 @@
 import type { Socket } from 'socket.io';
-import { SESSION_LEADERBOARD_EVENT } from '../constants/sessionLeaderboard.js';
+import { SESSION_LEADERBOARD_EVENT } from '../constants/apps/web-game1/sessionLeaderboard.js';
 import { ServerContext } from '../types/serverState.js';
 import { extractSenderId } from '../utils/payloadSanitizers.js';
 

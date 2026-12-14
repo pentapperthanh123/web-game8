@@ -1,8 +1,8 @@
 import type { Socket } from 'socket.io';
-import type { TeamSlotKey } from '../constants/teams.js';
+import type { TeamSlotKey } from '../constants/apps/web-game1/teams.js';
 import { DuelService } from '../services/duelService.js';
 import { saveOverlayVisibilityToDisk } from '../storage/jsonFileStore.js';
-import { MEME_AUDIO_EVENT, MemeTriggerPayload } from '../constants/memeAudio.js';
+import { MEME_AUDIO_EVENT, MemeTriggerPayload } from '../constants/apps/web-game1/memeAudio.js';
 import {
   AutoProBattleConfig,
   BossSkillConfig,

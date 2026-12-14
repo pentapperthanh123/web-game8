@@ -76,7 +76,7 @@
     "roi": null,
     "fallback_full_screen": false,
     "capture_monitor": "all",
-    "activate_window": false
+    "activate_window": true
   },
   "web": {
     "cdp_url": "http://127.0.0.1:9222",

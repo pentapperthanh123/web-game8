@@ -42,8 +42,8 @@ export default defineConfig(({ mode }) => {
         '@shared': path.resolve(__dirname, '../shared'),
         // Shared TikTok LIVE TTS safety filter (isomorphic, lives with the server's moderation code)
         '@tts-safety': path.resolve(__dirname, '../../../server/src/moderation/ttsSafety'),
-        // Shared dialogue composer + knowledge packs (isomorphic, lives in server/src)
-        '@dialogue': path.resolve(__dirname, '../../../server/src/utils'),
+        // Drink-bar dialogue composer + knowledge packs (isomorphic, lives in apps/drink-bar/shared/dialogue)
+        '@dialogue': path.resolve(__dirname, '../shared/dialogue'),
       },
     },
     server: {

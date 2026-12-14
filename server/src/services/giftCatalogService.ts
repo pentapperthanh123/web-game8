@@ -1,4 +1,4 @@
-import { GIFT_CATALOG_ERROR, GIFT_CONFIG_EVENT } from '../constants/giftConfig.js';
+import { GIFT_CATALOG_ERROR, GIFT_CONFIG_EVENT } from '../constants/apps/web-game1/giftConfig.js';
 import { ServerContext } from '../types/serverState.js';
 import { toGiftCatalog } from '../utils/giftConfigSanitizer.js';
 

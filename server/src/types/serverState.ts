@@ -1,9 +1,9 @@
-import type { ChampionshipTallyReport } from '../constants/championshipTally.js';
-import type { GiftCatalogState, GiftConfigState } from '../constants/giftConfig.js';
+import type { ChampionshipTallyReport } from '../constants/apps/web-game1/championshipTally.js';
+import type { GiftCatalogState, GiftConfigState } from '../constants/apps/web-game1/giftConfig.js';
 import type { Server } from 'socket.io';
 import type { WebcastPushConnection } from 'tiktok-live-connector/legacy';
-import type { TeamConfigState } from '../constants/teams.js';
-import type { GameThemeType, SeriesFormatConfig, SilverScrapesDuelState } from '../constants/series.js';
+import type { TeamConfigState } from '../constants/apps/web-game1/teams.js';
+import type { GameThemeType, SeriesFormatConfig, SilverScrapesDuelState } from '../constants/apps/web-game1/series.js';
 import type { CasterConfig, ChatLimitConfig } from '../constants/liveOps.js';
 
 export interface OverlayVisibility {

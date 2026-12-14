@@ -14,7 +14,7 @@
  * Safety (TikTok LIVE): names go through sanitizeDisplayName, and the finished line must
  * pass validateTtsText or it is not spoken at all.
  *
- * Isomorphic (no Node/DOM imports): the drink-bar apps import it through `@dialogue`.
+ * Isomorphic (no Node/DOM imports): lives in apps/drink-bar/shared/dialogue and imported via `@dialogue`.
  */
 
 import {
@@ -28,10 +28,10 @@ import {
   type DialogueIntent,
   type DialoguePack,
   type TimeOfDay,
-} from '../knowledge/dialogue/index.js';
-import { TTS_SAFETY_LIMITS, sanitizeDisplayName, validateTtsText } from '../moderation/ttsSafety/ttsSafetyFilter.js';
+} from './packs/index.js';
+import { TTS_SAFETY_LIMITS, sanitizeDisplayName, validateTtsText } from '../../../../server/src/moderation/ttsSafety/ttsSafetyFilter.js';
 
-export { DIALOGUE_INTENT, type DialogueIntent } from '../knowledge/dialogue/index.js';
+export { DIALOGUE_INTENT, type DialogueIntent } from './packs/index.js';
 
 export const DIALOGUE_COMPOSER_LIMITS = {
   GLOBAL_HISTORY_SIZE: 40,

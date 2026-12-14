@@ -131,7 +131,11 @@ function extensionFor(mimeType: string): string {
 }
 
 export function loadStaticPhrases(serverRoot: string, env: NodeJS.ProcessEnv): StaticPhrase[] {
-  const file = path.resolve(serverRoot, env[TTS_ENV.PHRASES_FILE]?.trim() || TTS_MODULE.PHRASES_FILE);
+  const configuredPath = env[TTS_ENV.PHRASES_FILE]?.trim() || TTS_MODULE.PHRASES_FILE;
+  if (!configuredPath) {
+    return [];
+  }
+  const file = path.resolve(serverRoot, configuredPath);
   let parsed: PhraseFile;
   try {
     parsed = JSON.parse(readFileSync(file, 'utf8')) as PhraseFile;

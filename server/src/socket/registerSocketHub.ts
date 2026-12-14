@@ -1,3 +1,6 @@
+import { CONNECTOR_ROOM, CONNECTOR_SOCKET_EVENT } from '../connectors/connectorConfig.js';
+import type { ConnectorManager } from '../connectors/connectorManager.js';
+import { registerConnectorHandlers } from '../connectors/registerConnectorHandlers.js';
 import { DuelService } from '../services/duelService.js';
 import { LiveOpsService } from '../services/liveOpsService.js';
 import { PlayerProfileService } from '../services/playerProfileService.js';
@@ -18,7 +21,8 @@ export function registerSocketHub(
   duelService: DuelService,
   tiktokService: TikTokConnectionService,
   playerProfileService: PlayerProfileService,
-  liveOpsService: LiveOpsService
+  liveOpsService: LiveOpsService,
+  connectorManager?: ConnectorManager
 ): void {
   ctx.io.on('connection', (socket) => {
     console.log(`[Socket] Client connected: ${socket.id}`);
@@ -46,6 +50,10 @@ export function registerSocketHub(
       attempt: ctx.state.reconnectAttempt,
       nextRetryAt: ctx.state.nextRetryAt,
     });
+    if (connectorManager) {
+      void socket.join(CONNECTOR_ROOM.ALL);
+      socket.emit(CONNECTOR_SOCKET_EVENT.ALL_STATUS, connectorManager.getStates());
+    }
 
     registerAdminHandlers(socket, ctx, duelService);
     registerChampionshipTallyHandlers(socket, ctx);
@@ -53,6 +61,9 @@ export function registerSocketHub(
     registerSessionLeaderboardHandlers(socket, ctx);
     registerTeamAndSeriesHandlers(socket, ctx, duelService);
     registerTikTokHandlers(socket, tiktokService);
+    if (connectorManager) {
+      registerConnectorHandlers(socket, connectorManager);
+    }
     playerProfileService.registerSocketHandlers(socket);
     liveOpsService.registerSocketHandlers(socket);
 

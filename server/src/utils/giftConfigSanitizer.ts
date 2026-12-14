@@ -5,8 +5,8 @@ import {
   GiftConfigState,
   GiftEffect,
   GiftRule,
-} from '../constants/giftConfig.js';
-import type { TeamSlotKey } from '../constants/teams.js';
+} from '../constants/apps/web-game1/giftConfig.js';
+import type { TeamSlotKey } from '../constants/apps/web-game1/teams.js';
 
 const TEAM_SLOTS: ReadonlySet<string> = new Set<TeamSlotKey>(['BLG', 'GENG']);
 const EFFECTS: ReadonlySet<string> = new Set(Object.values(GIFT_EFFECT));

@@ -202,7 +202,7 @@ class DesktopConfig:
     roi: list[int] | None = None  # [x, y, w, h] in absolute screen pixels
     fallback_full_screen: bool = False
     capture_monitor: str = MonitorScope.ALL.value
-    activate_window: bool = False
+    activate_window: bool = True
 
 
 @dataclass

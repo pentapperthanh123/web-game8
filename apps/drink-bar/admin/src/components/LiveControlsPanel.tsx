@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   BatteryLow,
-  CheckCircle2,
   Crown,
   CloudLightning,
   FlaskConical,
@@ -16,12 +15,8 @@ import {
   Music,
   Plus,
   RefreshCw,
-  RotateCcw,
-  SkipForward,
   SlidersHorizontal,
   Smile,
-  Sparkles,
-  Trash2,
   Volume2,
   VolumeX,
   Zap,

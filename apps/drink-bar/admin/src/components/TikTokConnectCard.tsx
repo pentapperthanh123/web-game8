@@ -9,10 +9,52 @@ import {
 import { getConnectionStatusLabel, getMessages } from '@shared/i18n';
 import type {
   Language,
+  LivePlatformId,
   TikTokConnectionState,
   TikTokStatusPayload,
 } from '@shared/types';
 import { drinkBarAdminBridge, getClientStageUrl } from '../services/adminBridge';
+
+interface PlatformMeta {
+  label: string;
+  placeholder: string;
+}
+
+const PLATFORM_META_MAP: Record<LivePlatformId, PlatformMeta> = {
+  tiktok: { label: 'TikTok', placeholder: '@username / room_id' },
+  youtube: { label: 'YouTube', placeholder: 'https://youtube.com/@channel/live' },
+  twitch: { label: 'Twitch', placeholder: 'shroud' },
+  nimotv: { label: 'NimoTV', placeholder: 'NimoTV Room ID / URL' },
+  gateway: { label: 'Gateway', placeholder: 'http://127.0.0.1:5000' },
+};
+
+const PLATFORM_LIST: readonly LivePlatformId[] = ['tiktok', 'youtube', 'twitch', 'nimotv', 'gateway'];
+
+function platformStorageKey(platform: LivePlatformId): string {
+  return platform === 'tiktok'
+    ? DRINK_BAR_STORAGE_KEYS.LAST_TIKTOK_ID
+    : `${DRINK_BAR_STORAGE_KEYS.LAST_TIKTOK_ID}_${platform}`;
+}
+
+function readInitialPlatform(): LivePlatformId {
+  if (typeof window === 'undefined') return 'tiktok';
+  const stored = localStorage.getItem(DRINK_BAR_STORAGE_KEYS.LAST_PLATFORM) as LivePlatformId | null;
+  return stored && stored in PLATFORM_META_MAP ? stored : 'tiktok';
+}
+
+function readTargetForPlatform(platform: LivePlatformId): string {
+  if (typeof window === 'undefined') {
+    return platform === 'tiktok' ? DEFAULT_TIKTOK_USERNAME : '';
+  }
+  const stored = localStorage.getItem(platformStorageKey(platform));
+  if (stored) {
+    if (platform === 'tiktok' && TIKTOK_ROOM_ID_REGEX.test(stored)) {
+      return DEFAULT_TIKTOK_USERNAME;
+    }
+    return stored;
+  }
+  return platform === 'tiktok' ? DEFAULT_TIKTOK_USERNAME : '';
+}
 
 interface TikTokConnectCardProps {
   language: Language;
@@ -38,22 +80,12 @@ function normalizeTikTokTarget(rawInput: string): string {
   return candidate.replace(/^@+/, '').replace(/\/+$/, '');
 }
 
-function readInitialTikTokId(): string {
-  if (typeof window === 'undefined') {
-    return DEFAULT_TIKTOK_USERNAME;
-  }
-  const stored = localStorage.getItem(DRINK_BAR_STORAGE_KEYS.LAST_TIKTOK_ID);
-  if (!stored || TIKTOK_ROOM_ID_REGEX.test(stored)) {
-    return DEFAULT_TIKTOK_USERNAME;
-  }
-  return stored;
-}
-
 export const TikTokConnectCard: React.FC<TikTokConnectCardProps> = ({
   language,
   tiktokStatus,
 }) => {
-  const [tiktokId, setTiktokId] = useState<string>(readInitialTikTokId);
+  const [platform, setPlatform] = useState<LivePlatformId>(readInitialPlatform);
+  const [tiktokId, setTiktokId] = useState<string>(() => readTargetForPlatform(readInitialPlatform()));
   const [resolvedRoomId, setResolvedRoomId] = useState<string>('');
   const [connectError, setConnectError] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
@@ -77,22 +109,27 @@ export const TikTokConnectCard: React.FC<TikTokConnectCardProps> = ({
 
   const handleConnect = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanTarget = normalizeTikTokTarget(tiktokId);
+    const cleanTarget =
+      platform === 'tiktok' ? normalizeTikTokTarget(tiktokId) : tiktokId.trim();
     if (!cleanTarget) {
       setConnectError(msg.connectErrorMissingId);
       return;
     }
 
-    if (!TIKTOK_ROOM_ID_REGEX.test(cleanTarget) && !/[?&]room_id=/i.test(cleanTarget)) {
+    localStorage.setItem(DRINK_BAR_STORAGE_KEYS.LAST_PLATFORM, platform);
+    const shouldPersistTarget =
+      platform !== 'tiktok' ||
+      (!TIKTOK_ROOM_ID_REGEX.test(cleanTarget) && !/[?&]room_id=/i.test(cleanTarget));
+    if (shouldPersistTarget) {
       setTiktokId(cleanTarget);
-      localStorage.setItem(DRINK_BAR_STORAGE_KEYS.LAST_TIKTOK_ID, cleanTarget);
+      localStorage.setItem(platformStorageKey(platform), cleanTarget);
     }
 
     setConnectError('');
     setResolvedRoomId('');
     setIsSubmitting(true);
     try {
-      const res = await drinkBarAdminBridge.connectTikTok(cleanTarget);
+      const res = await drinkBarAdminBridge.connectPlatform(platform, cleanTarget);
       if (!res.ok) {
         setConnectError(res.error || msg.connectErrorServer);
       }
@@ -151,12 +188,29 @@ export const TikTokConnectCard: React.FC<TikTokConnectCardProps> = ({
       </div>
 
       <form onSubmit={(e) => void handleConnect(e)} className="flex flex-wrap gap-1.5">
+        <select
+          value={platform}
+          onChange={(e) => {
+            const next = e.target.value as LivePlatformId;
+            setPlatform(next);
+            setTiktokId(readTargetForPlatform(next));
+            setConnectError('');
+            localStorage.setItem(DRINK_BAR_STORAGE_KEYS.LAST_PLATFORM, next);
+          }}
+          className="bg-[#FFFDF9] border-2 border-[#3B2820] rounded-[11px] px-2 py-1 text-[11px] font-black text-[#3B2820] focus:outline-none cursor-pointer"
+        >
+          {PLATFORM_LIST.map((id) => (
+            <option key={id} value={id}>
+              {PLATFORM_META_MAP[id].label}
+            </option>
+          ))}
+        </select>
         <input
           type="text"
           value={tiktokId}
           onChange={(e) => setTiktokId(e.target.value)}
-          placeholder={msg.tiktokPlaceholder}
-          className="flex-1 min-w-[160px] bg-[#FFFDF9] border-2 border-[#3B2820] rounded-[11px] px-2.5 py-1 text-[11.5px] font-bold text-[#3B2820] placeholder:text-[#9A7F70] focus:outline-none"
+          placeholder={platform === 'tiktok' ? msg.tiktokPlaceholder : PLATFORM_META_MAP[platform].placeholder}
+          className="flex-1 min-w-[140px] bg-[#FFFDF9] border-2 border-[#3B2820] rounded-[11px] px-2.5 py-1 text-[11.5px] font-bold text-[#3B2820] placeholder:text-[#9A7F70] focus:outline-none"
         />
         {tiktokStatus.status !== 'CONNECTED' && (
           <button

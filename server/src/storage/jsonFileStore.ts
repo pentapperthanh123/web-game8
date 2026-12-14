@@ -6,12 +6,12 @@ import {
   getSeriesFormatSpecs,
   SeriesFormat,
   SeriesFormatConfig,
-} from '../constants/series.js';
+} from '../constants/apps/web-game1/series.js';
 import {
   createDefaultTeamConfig,
   sanitizeTeamConfigState,
   TeamConfigState,
-} from '../constants/teams.js';
+} from '../constants/apps/web-game1/teams.js';
 import {
   CasterConfig,
   ChatLimitConfig,
@@ -21,7 +21,7 @@ import {
 import { DEFAULT_OVERLAY_VISIBILITY, OverlayVisibility } from '../types/serverState.js';
 import { pickCasterConfigPatch, pickChatLimitPatch } from '../utils/liveOpsSanitizers.js';
 import { pickOverlayVisibilityPatch } from '../utils/payloadSanitizers.js';
-import { GiftConfigState } from '../constants/giftConfig.js';
+import { GiftConfigState } from '../constants/apps/web-game1/giftConfig.js';
 import { sanitizeGiftConfig } from '../utils/giftConfigSanitizer.js';
 
 const __filename = fileURLToPath(import.meta.url);

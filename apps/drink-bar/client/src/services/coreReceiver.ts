@@ -36,57 +36,60 @@ import { drinkBarTts } from './ttsEngine';
 import { useDrinkBarStore } from '../store/drinkBarStore';
 import { markGiftOverlayLiveDetected } from '../store/giftOverlayStore';
 
-interface ServerChatPayload {
-  uniqueId?: string;
-  userName?: string;
-  text?: string;
-  rawText?: string;
+interface ServerLiveUser {
+  id?: string;
+  username?: string;
+  nickname?: string;
   avatarUrl?: string;
-  userAvatar?: string;
   followRole?: number;
   isFollower?: boolean;
 }
 
-interface ServerGiftPayload {
-  /** Unique per accepted gift tick; every connected stage gets the same id. */
-  eventId?: string;
-  uniqueId?: string;
-  donorName?: string;
-  userName?: string;
-  donorAvatarUrl?: string;
-  userAvatar?: string;
-  avatarUrl?: string;
-  giftName?: string;
-  coins?: number;
-  diamonds?: number;
-  streakCount?: number;
-  isComboFinal?: boolean;
-}
-
-function buildTikTokUserId(uniqueId: string | undefined, nickname: string): string {
-  const userKey = (uniqueId || nickname).trim().toLowerCase().replace(/\s+/g, '_');
-  return `tt_${userKey}`;
-}
-
-interface ServerLikePayload {
-  uniqueId?: string;
-  count?: number;
-  userName?: string;
-}
-
-/** game:follow / game:share from the core server. */
-interface ServerSocialPayload {
-  uniqueId?: string;
-  userName?: string;
-}
-
-interface ServerJoinPayload {
-  uniqueId?: string;
-  userName?: string;
-  viewerCount?: number;
+interface ServerLiveEventPayload extends Omit<NormalizedLiveEvent, 'user'> {
+  user?: ServerLiveUser;
   topViewerIds?: string[];
-  followRole?: number;
-  isFollower?: boolean;
+}
+
+function buildPlatformUserId(
+  platform: string | undefined,
+  rawId: string | undefined,
+  nickname: string
+): string {
+  const cleanPlatform = (platform || 'tiktok').trim().toLowerCase();
+  const prefix = cleanPlatform === 'tiktok' ? 'tt' : cleanPlatform;
+  const userKey = (rawId || nickname).trim().toLowerCase().replace(/\s+/g, '_');
+  return `${prefix}_${userKey}`;
+}
+
+function toDrinkBarNormalizedEvent(raw: ServerLiveEventPayload): NormalizedLiveEvent {
+  const nickname = (raw.user?.nickname || raw.user?.username || raw.user?.id || 'Guest').trim();
+  const rawUserId = raw.user?.username || raw.user?.id;
+  const followRole = raw.followRole ?? raw.user?.followRole;
+  const isFollower =
+    Boolean(raw.isFollower ?? raw.user?.isFollower) ||
+    (typeof followRole === 'number' && followRole >= 1);
+  const activeUserIds =
+    raw.activeUserIds ??
+    (Array.isArray(raw.topViewerIds)
+      ? raw.topViewerIds.map((id) => buildPlatformUserId(raw.platform, id, id))
+      : undefined);
+
+  return {
+    ...raw,
+    source: raw.source ?? 'REAL',
+    timestamp: raw.timestamp || Date.now(),
+    cleanText: raw.cleanText ?? raw.text,
+    followRole,
+    isFollower,
+    activeUserIds,
+    user: raw.user
+      ? {
+          id: buildPlatformUserId(raw.platform, rawUserId, nickname),
+          nickname,
+          avatarUrl: raw.user.avatarUrl,
+        }
+      : undefined,
+  };
 }
 
 const MAX_SEEN_EVENT_IDS = 600;
@@ -744,9 +747,18 @@ export class DrinkBarCoreReceiver {
         timeout: 2500,
       });
 
-      // Canonical NormalizedLiveEvent stream from Core Connect / Gateway
-      this.socket.on('live:event', (event: NormalizedLiveEvent) => {
-        this.processNormalizedEvent({ ...event, source: event.source ?? 'REAL' });
+      // Canonical NormalizedLiveEvent stream from Core Connector Hub (TikTok, YouTube, Twitch, NimoTV, Gateway)
+      this.socket.on('live:event', (rawEvent: ServerLiveEventPayload) => {
+        const normalized = toDrinkBarNormalizedEvent(rawEvent);
+        this.processNormalizedEvent(normalized);
+        if (
+          normalized.type === 'CHAT' ||
+          normalized.type === 'GIFT' ||
+          normalized.type === 'FOLLOW' ||
+          normalized.type === 'SHARE'
+        ) {
+          this.scheduleImmediateSnapshot();
+        }
       });
 
       // Cross-process Admin <-> OBS relay via server/
@@ -754,119 +766,6 @@ export class DrinkBarCoreReceiver {
         if (!isSyncMessage(msg)) return;
         this.handleIncomingSync(msg, 'SOCKET');
       });
-
-      // Core server legacy events normalized into NormalizedLiveEvent
-      this.socket.on('game:chat', (data: ServerChatPayload) => {
-        const nickname = (data.userName || data.uniqueId || 'Guest').trim();
-        if (nickname === 'Hệ Thống') return;
-        const chatText = data.rawText || data.text || '';
-        const followRole = typeof data.followRole === 'number' ? data.followRole : undefined;
-        const isFollower = Boolean(data.isFollower) || (followRole !== undefined && followRole >= 1);
-        this.processNormalizedEvent({
-          type: 'CHAT',
-          source: 'REAL',
-          timestamp: Date.now(),
-          user: {
-            id: buildTikTokUserId(data.uniqueId, nickname),
-            nickname,
-            avatarUrl: data.avatarUrl || data.userAvatar,
-          },
-          text: chatText,
-          cleanText: chatText,
-          followRole,
-          isFollower,
-        });
-        this.scheduleImmediateSnapshot();
-      });
-
-      this.socket.on('game:gift', (data: ServerGiftPayload) => {
-        const nickname = (data.donorName || data.userName || 'VIP').trim();
-        const coinValue = Math.max(1, Number(data.coins ?? data.diamonds ?? 1) || 1);
-        this.processNormalizedEvent({
-          type: 'GIFT',
-          eventId: data.eventId,
-          source: 'REAL',
-          timestamp: Date.now(),
-          user: {
-            id: buildTikTokUserId(data.uniqueId, nickname),
-            nickname,
-            avatarUrl: data.donorAvatarUrl || data.userAvatar || data.avatarUrl,
-          },
-          giftName: data.giftName || 'Gift',
-          coinValue,
-          repeatCount: data.streakCount ?? 1,
-          isStreakEnd: data.isComboFinal,
-        });
-        this.scheduleImmediateSnapshot();
-      });
-
-      this.socket.on('game:like', (data: ServerLikePayload) => {
-        const nickname = (data.userName || data.uniqueId || '').trim();
-        const user =
-          data.uniqueId || nickname
-            ? {
-                id: buildTikTokUserId(data.uniqueId, nickname || 'guest'),
-                nickname: nickname || 'Guest',
-              }
-            : undefined;
-        this.processNormalizedEvent({
-          type: 'LIKE',
-          source: 'REAL',
-          timestamp: Date.now(),
-          user,
-          count: Math.max(1, Number(data.count) || 1),
-        });
-      });
-
-      this.socket.on('game:join', (data: ServerJoinPayload) => {
-        if (data.uniqueId || data.userName) {
-          const nickname = (data.userName || data.uniqueId || 'Guest').trim();
-          const followRole = typeof data.followRole === 'number' ? data.followRole : undefined;
-          const isFollower = Boolean(data.isFollower) || (followRole !== undefined && followRole >= 1);
-          this.processNormalizedEvent({
-            type: 'JOIN',
-            source: 'REAL',
-            timestamp: Date.now(),
-            user: {
-              id: buildTikTokUserId(data.uniqueId, nickname),
-              nickname,
-            },
-            followRole,
-            isFollower,
-          });
-        }
-        const hasViewerCount =
-          typeof data.viewerCount === 'number' &&
-          Number.isFinite(data.viewerCount) &&
-          data.viewerCount > 0;
-        const hasTopViewers = Array.isArray(data.topViewerIds) && data.topViewerIds.length > 0;
-        if (hasViewerCount || hasTopViewers) {
-          this.processNormalizedEvent({
-            type: 'ROOM_STATS',
-            source: 'REAL',
-            timestamp: Date.now(),
-            viewerCount: hasViewerCount ? data.viewerCount : undefined,
-            activeUserIds: hasTopViewers
-              ? data.topViewerIds!.map((id) => buildTikTokUserId(id, id))
-              : undefined,
-          });
-        }
-      });
-
-      // Follow / share unlock that viewer's toppings (same user id as their chat orders)
-      const forwardSocialEvent = (type: 'FOLLOW' | 'SHARE') => (data: ServerSocialPayload) => {
-        if (!data.uniqueId && !data.userName) return;
-        const nickname = (data.userName || data.uniqueId || 'Guest').trim();
-        this.processNormalizedEvent({
-          type,
-          source: 'REAL',
-          timestamp: Date.now(),
-          user: { id: buildTikTokUserId(data.uniqueId, nickname), nickname },
-        });
-        this.scheduleImmediateSnapshot();
-      };
-      this.socket.on('game:follow', forwardSocialEvent('FOLLOW'));
-      this.socket.on('game:share', forwardSocialEvent('SHARE'));
     } catch (err) {
       console.warn('[DrinkBarCoreReceiver] Socket init warning:', err);
     }

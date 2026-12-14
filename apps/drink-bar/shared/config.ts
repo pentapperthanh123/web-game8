@@ -1,3 +1,4 @@
+import type { PricedGift } from './giftMatch';
 import { DEFAULT_DRINK_BAR_THEME_ID, DRINK_BAR_THEME_STORAGE_KEY, type DrinkBarThemeId } from './themes';
 import type {
   AutoBotPace,
@@ -32,6 +33,7 @@ export const DRINK_BAR_SOCKET_EVENTS = {
 
 export const DRINK_BAR_STORAGE_KEYS = {
   LAST_TIKTOK_ID: 'drink_bar_last_tiktok_id',
+  LAST_PLATFORM: 'drink_bar_last_platform',
   ADMIN_PREFS: 'drink_bar_admin_prefs_v1',
   SHOW_LIVE_PREVIEW: 'drink_bar_show_live_preview',
   MANUAL_TTS_HISTORY: 'drink_bar_manual_tts_history_v1',
@@ -50,6 +52,13 @@ export const DEFAULT_TIKTOK_USERNAME = 'bap.daily.lifestyle99' as const;
 export const TIKTOK_ROOM_ID_REGEX = /^\d{15,22}$/;
 export const DEFAULT_TIKTOK_ROOM_ID = '7713147571686476565' as const;
 export const SHOP_PLAQUE_TITLE = '♡ BẮP DAILY ♡' as const;
+
+export const CONNECTOR_API_ENDPOINTS = {
+  LIST: '/api/connectors',
+  CONNECT: '/api/connectors/connect',
+  DISCONNECT: '/api/connectors/disconnect',
+  CHECK: (id: string) => `/api/connectors/${encodeURIComponent(id)}/check`,
+} as const;
 
 export const TIKTOK_API_ENDPOINTS = {
   CHECK: '/api/tiktok/check',
@@ -811,6 +820,15 @@ export const HONORARY_OWNER_RULES = {
   /** Party shows (rank 2+, i.e. 20+ coins) nudge the active cup forward immediately as a shop treat. */
   PARTY_ACTIVE_CUP_PROGRESS_BOOST: 15,
   PARTY_ACTIVE_CUP_MAX_PROGRESS: 99,
+  /**
+   * The only gifts that put a donor on the shop sign (the owner board on Slide 2), each at exactly its price.
+   * Any other gift, whatever its coins, stops at the Shop Party show (no Honorary Owner / Star Night / Legend).
+   */
+  OWNER_GIFTS: [
+    { names: ['doughnut', 'banh donut'], coins: 30 },
+    { names: ['little crown', 'vuong mien nho'], coins: 99 },
+    { names: ['hand hearts', 'tim bang tay'], coins: 100 },
+  ] as readonly PricedGift[],
 } as const;
 
 export function resolveHonoraryOwnerTier(coins: number): 'HONORARY' | 'OWNER' {
@@ -821,8 +839,9 @@ export function resolveHonoraryOwnerTier(coins: number): 'HONORARY' | 'OWNER' {
 export const SHOP_TREAT_RULES = {
   FREE_TOPPING_DURATION_MS: 5 * 60_000,
   THEME_SWITCH_DURATION_MS: 10 * 60_000,
-  FREE_TOPPING_GIFT_NAMES: ['peach', 'qua dao'] as readonly string[],
-  THEME_SWITCH_GIFT_NAMES: ['rosa', 'hoa rosa'] as readonly string[],
+  /** Treat gifts on the owner board, each at exactly its price (another price gives no treat). */
+  FREE_TOPPING_GIFT: { names: ['peach', 'qua dao'], coins: 5 } as PricedGift,
+  THEME_SWITCH_GIFT: { names: ['rosa', 'hoa rosa'], coins: 10 } as PricedGift,
   THEME_ROTATION_ORDER: ['default', 'noel', 'tet'] as readonly DrinkBarThemeId[],
 } as const;
 
@@ -918,7 +937,7 @@ export const IDLE_AUTO_ORDER_RULES = {
 
 /** Auto-greet newly joined viewers when the live room is quiet and the barista has an opening. */
 /**
- * Composed dialogue (server/src/utils/dialogueComposer via @dialogue): Vietnamese lines are drawn from
+ * Composed dialogue (apps/drink-bar/shared/dialogue via @dialogue): Vietnamese lines are drawn from
  * 30–50 variants per intent with anti-repetition; English keeps its short fixed lists.
  */
 export const DIALOGUE_RULES = {

@@ -1,5 +1,5 @@
 import type { Socket } from 'socket.io';
-import { GIFT_CONFIG_EVENT } from '../constants/giftConfig.js';
+import { GIFT_CONFIG_EVENT } from '../constants/apps/web-game1/giftConfig.js';
 import { refreshGiftCatalog } from '../services/giftCatalogService.js';
 import { saveGiftConfigToDisk } from '../storage/jsonFileStore.js';
 import { ServerContext } from '../types/serverState.js';

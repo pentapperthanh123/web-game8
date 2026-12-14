@@ -34,7 +34,6 @@ import type {
   DanceStyle,
   DrinkCategoryId,
   DrinkInventoryMap,
-  GiftTier,
   IceLevel,
   Language,
 } from '@shared/types';

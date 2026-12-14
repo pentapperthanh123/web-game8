@@ -224,7 +224,7 @@ function minutesUntilEnd(phase: WindowTimePhase, minute: number): number {
 }
 
 function clamp01(value: number): number {
-  return value < 0 ? 0 : value > 1 ? 1 : value;
+  return Math.max(0, Math.min(1, value));
 }
 
 function mix(from: number, to: number, t: number): number {

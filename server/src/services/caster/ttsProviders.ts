@@ -125,7 +125,7 @@ const createGoogleTranslateProvider = (): TtsProvider => ({
       {
         headers: {
           'User-Agent': CASTER_TTS.USER_AGENT,
-          Referer: 'https://translate.google.com/',
+          Referer: GOOGLE_TRANSLATE_TTS.REFERER,
         },
       },
       options.timeoutMs ?? CASTER_TTS.REQUEST_TIMEOUT_MS

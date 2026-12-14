@@ -3,7 +3,7 @@ import {
   CHAMPIONSHIP_TALLY_EVENT,
   CHAMPIONSHIP_TALLY_LIMITS,
   ChampionshipTallyReport,
-} from '../constants/championshipTally.js';
+} from '../constants/apps/web-game1/championshipTally.js';
 import { ServerContext } from '../types/serverState.js';
 import { extractSenderId } from '../utils/payloadSanitizers.js';
 

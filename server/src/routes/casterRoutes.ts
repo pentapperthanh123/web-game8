@@ -3,7 +3,13 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { Express } from 'express';
 import type { Server } from 'socket.io';
-import { CASTER_TTS, CASTER_TTS_FAILURE, CASTER_TTS_HTTP_STATUS, CASTER_TTS_WARM } from '../constants/casterTts.js';
+import {
+  CASTER_TTS,
+  CASTER_TTS_FAILURE,
+  CASTER_TTS_HTTP_STATUS,
+  CASTER_TTS_WARM,
+  VIET_TTS,
+} from '../constants/casterTts.js';
 import { CasterTtsService } from '../services/caster/casterTtsService.js';
 import { ServerContext } from '../types/serverState.js';
 import { saveLiveOpsConfigToDisk } from '../storage/jsonFileStore.js';
@@ -302,7 +308,7 @@ export function registerCasterRoutes(
   const voicesDir = path.join(repoRoot, 'scripts', 'viet-tts', 'voices');
   const samplesDir = path.join(repoRoot, 'server', 'data', 'viet-tts-samples');
   const generatorScriptPath = path.join(repoRoot, 'scripts', 'generateCasterAudio.mjs');
-  const vietTtsBaseUrl = (process.env.VIET_TTS_URL || 'http://localhost:8298').replace(/\/+$/, '');
+  const vietTtsBaseUrl = (process.env.VIET_TTS_URL || VIET_TTS.DEFAULT_URL).replace(/\/+$/, '');
 
   // 1. GET /api/caster/tts?text=... (Standard Live Caster Route)
   app.get(CASTER_TTS.ROUTE, async (req, res) => {

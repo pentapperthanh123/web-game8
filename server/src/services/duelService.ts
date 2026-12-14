@@ -2,7 +2,7 @@ import {
   DuelFighter,
   DuelLaneKey,
   SilverScrapesDuelEvent,
-} from '../constants/series.js';
+} from '../constants/apps/web-game1/series.js';
 import { ServerContext } from '../types/serverState.js';
 
 const LANE_INDEX_MAP: Record<DuelLaneKey, number> = {

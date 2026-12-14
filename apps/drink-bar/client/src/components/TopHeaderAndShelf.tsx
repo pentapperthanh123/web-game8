@@ -6,8 +6,6 @@ import { getDrinkBarTheme } from '@shared/themes';
 import { selectActiveThemeId, useDrinkBarStore } from '../store/drinkBarStore';
 import { DonorAvatarBadge } from './DonorAvatarBadge';
 
-const TICKER_MAX_CHARS = 32;
-
 function formatClockDateTime(ms: number): string {
   const date = new Date(ms);
   const dd = String(date.getDate()).padStart(2, '0');
@@ -16,12 +14,6 @@ function formatClockDateTime(ms: number): string {
   const mm = String(date.getMinutes()).padStart(2, '0');
   const ss = String(date.getSeconds()).padStart(2, '0');
   return `${dd}/${mo} · ${hh}:${mm}:${ss}`;
-}
-
-function formatTickerText(text: string, kind: 'join' | 'chat' | 'gift' | 'like'): string {
-  const trimmed = text.trim();
-  if (kind === 'gift' || trimmed.length <= TICKER_MAX_CHARS) return trimmed;
-  return `${trimmed.slice(0, TICKER_MAX_CHARS - 1)}…`;
 }
 
 export const TopHeaderAndShelf: React.FC = () => {

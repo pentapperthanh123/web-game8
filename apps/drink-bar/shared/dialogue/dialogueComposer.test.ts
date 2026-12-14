@@ -10,8 +10,8 @@ import {
   NAMED_OPENINGS,
   TIME_OF_DAY,
   type DialogueIntent,
-} from '../knowledge/dialogue/index.js';
-import { validateTtsText } from '../moderation/ttsSafety/ttsSafetyFilter.js';
+} from './packs/index.js';
+import { validateTtsText } from '../../../../server/src/moderation/ttsSafety/ttsSafetyFilter.js';
 import {
   AntiRepetitionTracker,
   DIALOGUE_COMPOSER_LIMITS,

@@ -2,7 +2,7 @@ import dotenv from 'dotenv';
 import path from 'node:path';
 import { refreshGiftCatalog } from './giftCatalogService.js';
 import { findGiftRule } from '../utils/giftConfigSanitizer.js';
-import { getRandomChampion } from '../constants/champions.js';
+import { getRandomChampion } from '../constants/apps/web-game1/champions.js';
 import {
   DEFAULT_TIKTOK_USERNAME,
   PipelineStatsSummary,
@@ -31,6 +31,7 @@ import {
 import { OpsAlertService } from './opsAlertService.js';
 import { DEFAULT_SESSION_LOG_DIRECTORY, SessionLogger } from './sessionLogger.js';
 import { SESSION_END_REASON, SESSION_LOG_CONSTANTS } from '../constants/sessionLog.js';
+import { LIVE_PLATFORM, type NormalizedLiveEvent } from '../connectors/types.js';
 import { TikTokLivePipeline } from './tiktokLivePipeline.js';
 import { WebcastPushConnection, simplifyObject } from 'tiktok-live-connector/legacy';
 
@@ -400,6 +401,7 @@ export interface TikTokConnectionService {
   getStats: () => PipelineStatsSummary;
   resetStats: () => PipelineStatsSummary;
   getPipeline: () => TikTokLivePipeline;
+  setNormalizedEventListener: (listener: ((event: NormalizedLiveEvent) => void) | null) => void;
   updateScoreHint: (leftScore: number, rightScore: number) => void;
   runSimulation: (rawPayload: unknown) => SimulationResult | null;
   connectToRoom: (rawUsername: string) => { cleanUsername: string };
@@ -518,6 +520,10 @@ export function createTikTokConnectionService(
   deps: TikTokConnectionDeps
 ): TikTokConnectionService {
   const eventDeduper = new EventDeduper();
+  let normalizedEventListener: ((event: NormalizedLiveEvent) => void) | null = null;
+  const emitNormalized = (event: NormalizedLiveEvent): void => {
+    normalizedEventListener?.(event);
+  };
   // Real TikTok events only (simulations from the admin portal are not logged)
   const sessionLogger = new SessionLogger(DEFAULT_SESSION_LOG_DIRECTORY);
   const downtimeTracker = createConnectionDowntimeTracker({
@@ -695,6 +701,23 @@ export function createTikTokConnectionService(
           followRole,
           isFollower,
         });
+        emitNormalized({
+          type: 'CHAT',
+          platform: LIVE_PLATFORM.TIKTOK,
+          connectorId: LIVE_PLATFORM.TIKTOK,
+          timestamp: Date.now(),
+          eventId: typeof data.msgId === 'string' ? data.msgId : undefined,
+          user: {
+            id: uniqueId,
+            username: uniqueId,
+            nickname,
+            avatarUrl: extractAvatarUrlFromTikTokEvent(data),
+            fansLevel: extractFansLevelFromTikTokEvent(data),
+            followRole,
+            isFollower,
+          },
+          text: comment,
+        });
         ctx.io.emit('tiktok:pipeline-stats', tiktokPipeline.getStats());
       } catch (err: unknown) {
         console.error('[TikTok Live] Error processing chat event:', getErrorMessage(err, 'unknown'));
@@ -743,6 +766,26 @@ export function createTikTokConnectionService(
           repeatEnd: data.repeatEnd,
           fansLevel: extractFansLevelFromTikTokEvent(data),
         });
+        emitNormalized({
+          type: 'GIFT',
+          platform: LIVE_PLATFORM.TIKTOK,
+          connectorId: LIVE_PLATFORM.TIKTOK,
+          timestamp: Date.now(),
+          eventId: typeof data.msgId === 'string' ? data.msgId : undefined,
+          user: {
+            id: uniqueId,
+            username: uniqueId,
+            nickname,
+            avatarUrl: extractAvatarUrlFromTikTokEvent(data),
+            fansLevel: extractFansLevelFromTikTokEvent(data),
+          },
+          giftId,
+          giftName: String(giftName),
+          coinValue: resolvedDiamondCount,
+          giftType: typeof data.giftType === 'number' ? data.giftType : undefined,
+          repeatCount: typeof data.repeatCount === 'number' ? data.repeatCount : 1,
+          isStreakEnd: Boolean(data.repeatEnd),
+        });
         ctx.io.emit('tiktok:pipeline-stats', tiktokPipeline.getStats());
       } catch (err: unknown) {
         console.error('[TikTok Live] Error processing gift event:', getErrorMessage(err, 'unknown'));
@@ -761,6 +804,20 @@ export function createTikTokConnectionService(
           userAvatarUrl: extractAvatarUrlFromTikTokEvent(data),
           likeCount: rawCount,
         });
+        emitNormalized({
+          type: 'LIKE',
+          platform: LIVE_PLATFORM.TIKTOK,
+          connectorId: LIVE_PLATFORM.TIKTOK,
+          timestamp: Date.now(),
+          eventId: typeof data.msgId === 'string' ? data.msgId : undefined,
+          user: {
+            id: uniqueId,
+            username: uniqueId,
+            nickname,
+            avatarUrl: extractAvatarUrlFromTikTokEvent(data),
+          },
+          count: rawCount,
+        });
       } catch (err: unknown) {
         console.error('[TikTok Live] Error processing like event:', getErrorMessage(err, 'unknown'));
       }
@@ -775,6 +832,18 @@ export function createTikTokConnectionService(
           uniqueId: data.uniqueId,
           nickname: data.nickname,
         });
+        emitNormalized({
+          type: 'FOLLOW',
+          platform: LIVE_PLATFORM.TIKTOK,
+          connectorId: LIVE_PLATFORM.TIKTOK,
+          timestamp: Date.now(),
+          eventId: typeof data.msgId === 'string' ? data.msgId : undefined,
+          user: {
+            id: followerId,
+            username: String(data.uniqueId || followerId),
+            nickname: String(data.nickname || followerId),
+          },
+        });
         ctx.io.emit('tiktok:pipeline-stats', tiktokPipeline.getStats());
       } catch (err: unknown) {
         console.error('[TikTok Live] Error processing follow event:', getErrorMessage(err, 'unknown'));
@@ -787,6 +856,18 @@ export function createTikTokConnectionService(
         tiktokPipeline.handleShare({
           uniqueId: data.uniqueId,
           nickname: data.nickname,
+        });
+        emitNormalized({
+          type: 'SHARE',
+          platform: LIVE_PLATFORM.TIKTOK,
+          connectorId: LIVE_PLATFORM.TIKTOK,
+          timestamp: Date.now(),
+          eventId: typeof data.msgId === 'string' ? data.msgId : undefined,
+          user: {
+            id: String(data.uniqueId || 'anonymous'),
+            username: String(data.uniqueId || 'anonymous'),
+            nickname: String(data.nickname || data.uniqueId || 'Sharer'),
+          },
         });
         ctx.io.emit('tiktok:pipeline-stats', tiktokPipeline.getStats());
       } catch (err: unknown) {
@@ -804,6 +885,19 @@ export function createTikTokConnectionService(
           userName,
           followRole,
           isFollower,
+        });
+        emitNormalized({
+          type: 'JOIN',
+          platform: LIVE_PLATFORM.TIKTOK,
+          connectorId: LIVE_PLATFORM.TIKTOK,
+          timestamp: Date.now(),
+          user: {
+            id: uniqueId || 'anonymous',
+            username: uniqueId || 'anonymous',
+            nickname: userName,
+            followRole,
+            isFollower,
+          },
         });
       } catch {
         // Non-critical viewer join event
@@ -830,6 +924,19 @@ export function createTikTokConnectionService(
           followRole: 1,
           isFollower: true,
         });
+        emitNormalized({
+          type: 'JOIN',
+          platform: LIVE_PLATFORM.TIKTOK,
+          connectorId: LIVE_PLATFORM.TIKTOK,
+          timestamp: Date.now(),
+          user: {
+            id: uniqueId || 'anonymous',
+            username: uniqueId || 'anonymous',
+            nickname: userName,
+            followRole: 1,
+            isFollower: true,
+          },
+        });
       } catch {
         // Non-critical super-fan join event
       }
@@ -847,6 +954,14 @@ export function createTikTokConnectionService(
 
         if ((Number.isFinite(viewerCount) && viewerCount > 0) || topViewerIds.length > 0) {
           ctx.io.emit('game:join', {
+            viewerCount: Number.isFinite(viewerCount) && viewerCount > 0 ? viewerCount : undefined,
+            topViewerIds: topViewerIds.length > 0 ? topViewerIds : undefined,
+          });
+          emitNormalized({
+            type: 'ROOM_STATS',
+            platform: LIVE_PLATFORM.TIKTOK,
+            connectorId: LIVE_PLATFORM.TIKTOK,
+            timestamp: Date.now(),
             viewerCount: Number.isFinite(viewerCount) && viewerCount > 0 ? viewerCount : undefined,
             topViewerIds: topViewerIds.length > 0 ? topViewerIds : undefined,
           });
@@ -1276,6 +1391,9 @@ export function createTikTokConnectionService(
     getStats,
     resetStats,
     getPipeline: () => tiktokPipeline,
+    setNormalizedEventListener: (listener) => {
+      normalizedEventListener = listener;
+    },
     updateScoreHint,
     runSimulation,
     connectToRoom,

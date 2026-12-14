@@ -174,6 +174,7 @@ export const EDGE_TTS = {
 /** Unofficial, free, no key: good enough for demos; may be throttled. Use Azure for the 24/7 live. */
 export const GOOGLE_TRANSLATE_TTS = {
   URL: 'https://translate.google.com/translate_tts',
+  REFERER: 'https://translate.google.com/',
   CLIENT: 'tw-ob',
 } as const;
 

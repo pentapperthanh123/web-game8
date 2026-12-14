@@ -323,9 +323,25 @@ export type TikTokConnectionState =
   | 'RECONNECTING'
   | 'ERROR';
 
+export type LivePlatformId = 'tiktok' | 'youtube' | 'twitch' | 'nimotv' | 'gateway';
+
+export interface ConnectorStatusItem {
+  connectorId: string;
+  platform: string;
+  label: string;
+  status: TikTokConnectionState;
+  targetId: string;
+  roomId?: string;
+  lastError: string;
+  reconnectAttempt?: number;
+  nextRetryAt?: number | null;
+}
+
 export interface TikTokStatusPayload {
   status: TikTokConnectionState;
   username: string;
+  platform?: string;
+  connectorId?: string;
   roomId?: string;
   error?: string;
   attempt?: number;
