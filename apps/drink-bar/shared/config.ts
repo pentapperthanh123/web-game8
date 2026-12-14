@@ -625,6 +625,11 @@ export const POUR_FX = {
 } as const;
 
 /** Customer name sticker on cup body & readable pill below cup (see client/src/engine/cupNameSticker.ts). */
+/** Spoken cup names: a cup with this many extra toppings or more is read "thêm full topping" instead of listing each. */
+export const SPOKEN_TOPPING_RULES = {
+  FULL_TOPPING_MIN_COUNT: 3,
+} as const;
+
 export const NAME_STICKER = {
   MAX_STICKER_CHARS: 8,
   MAX_PILL_CHARS: 16,

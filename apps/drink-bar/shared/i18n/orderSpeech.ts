@@ -1,6 +1,7 @@
 import { composeDialogue, DIALOGUE_INTENT } from '@dialogue/dialogueComposer';
 import { getRecipeLabel, isColdOnlyRecipe, RECIPE_MAP } from '../recipes';
 import { getToppingLabel, PEARL_TOPPINGS } from '../toppings';
+import { getFullToppingWord, isSpokenAsFullTopping } from '../tts/voiceSegments';
 import type { DanceStyle, IceLevel, Language, RecipeId, SugarLevel, ToppingId } from '../types';
 import { pickNonRepeatingVariant, pickRandomVariant, pickStableNonRepeatingVariant, sanitizeTtsNickname } from './speechHelpers';
 import { getDanceSpokenName, getMessages } from './uiLabels';
@@ -545,8 +546,12 @@ export function formatTtsOrderMessage(
   ]);
 }
 
-/** "trân châu trắng và bánh plan" / "White Pearls and Flan". */
+/**
+ * "trân châu trắng và bánh plan" / "White Pearls and Flan"; a long list (SPOKEN_TOPPING_RULES) is just
+ * "full topping" so the voice does not read every topping.
+ */
 export function formatToppingNameList(toppings: readonly ToppingId[], language: Language): string {
+  if (isSpokenAsFullTopping(toppings.length)) return getFullToppingWord(language);
   const names = toppings.map((id) =>
     language === 'EN' ? getToppingLabel(id, language) : getToppingLabel(id, language).toLowerCase()
   );

@@ -42,8 +42,17 @@ export type BaristaPhraseGroup =
 interface BaristaVoiceConfig {
   groupEmotions: Record<BaristaPhraseGroup, TtsEmotion>;
   phrases: Record<Language, Record<BaristaPhraseGroup, readonly string[]>>;
-  /** Per-drink / per-topping pieces ("một ly {drink}", "thêm {topping}"), generated from the menu. */
-  segmentTemplates: Record<Language, { drink: string; topping: string }>;
+  /**
+   * Per-drink / per-topping pieces ("một ly {drink}", "thêm {topping}"), generated from the menu; `fullTopping`
+   * replaces a long topping list (SPOKEN_TOPPING_RULES).
+   */
+  segmentTemplates: Record<Language, SegmentTemplates>;
+}
+
+export interface SegmentTemplates {
+  drink: string;
+  topping: string;
+  fullTopping: string;
 }
 
 const CONFIG = voiceConfig as BaristaVoiceConfig;
@@ -56,7 +65,7 @@ export function getBaristaGroupEmotion(group: BaristaPhraseGroup): TtsEmotion {
   return CONFIG.groupEmotions[group];
 }
 
-export function getSegmentTemplates(language: Language): { drink: string; topping: string } {
+export function getSegmentTemplates(language: Language): SegmentTemplates {
   return CONFIG.segmentTemplates[language];
 }
 

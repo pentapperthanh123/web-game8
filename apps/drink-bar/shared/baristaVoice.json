@@ -447,11 +447,13 @@
   "segmentTemplates": {
     "VI": {
       "drink": "một ly {drink}",
-      "topping": "thêm {topping}"
+      "topping": "thêm {topping}",
+      "fullTopping": "full topping"
     },
     "EN": {
       "drink": "one {drink}",
-      "topping": "with {topping}"
+      "topping": "with {topping}",
+      "fullTopping": "full toppings"
     }
   }
 }
