@@ -23,6 +23,16 @@ export function isMishapEligible(kind: MishapKind, order: DrinkOrder): boolean {
       return drinkUsesShaker(order);
     case 'dropped_ice':
       return order.iceLevel !== 'NONE' && hasNormalIceStep && !order.isHot;
+    case 'foam_volcano':
+      return (
+        drinkUsesShaker(order) ||
+        recipe.recipeType === 'matcha' ||
+        recipe.recipeType === 'cacao' ||
+        recipe.recipeType === 'coffee' ||
+        recipe.recipeType === 'soda'
+      );
+    case 'power_flicker':
+    case 'spoon_drop':
     case 'bonus_topping':
       return true;
   }
@@ -37,11 +47,13 @@ export function resolveMishapChance(ratePercent: number, waitingOrders: number):
 }
 
 export function createDrinkMishap(kind: MishapKind): DrinkMishap {
-  const span = MISHAP_RULES.MAX_DURATION_MS - MISHAP_RULES.MIN_DURATION_MS;
+  const minMs = kind === 'power_flicker' ? MISHAP_RULES.POWER_FLICKER_MIN_MS : MISHAP_RULES.MIN_DURATION_MS;
+  const maxMs = kind === 'power_flicker' ? MISHAP_RULES.POWER_FLICKER_MAX_MS : MISHAP_RULES.MAX_DURATION_MS;
+  const span = maxMs - minMs;
   return {
     kind,
     atProgress: MISHAP_TRIGGER_PROGRESS[kind],
-    durationMs: Math.round(MISHAP_RULES.MIN_DURATION_MS + Math.random() * span),
+    durationMs: Math.round(minMs + Math.random() * span),
   };
 }
 

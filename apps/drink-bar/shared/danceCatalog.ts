@@ -2,19 +2,23 @@ import { GAMEPLAY_LIMITS } from './config';
 import type { DanceStyle, GiftTier } from './types';
 
 /**
- * The barista's dance repertoire. Every dance is tied to one cheap real TikTok gift (1, 5 or 10 coins) so
- * viewers know exactly which gift starts which dance; an unknown gift picks a dance from its price group.
- * Active dances follow a real TikTok trend so viewers recognize the moves (music is always original):
- * Bắn Tim = "Cupid" challenge, Hây Hây = "Pikki Pikki" cheer, Làng Lá = "Nhất Tiếu Giang Hồ" Remix
- * (Vũ điệu Làng Lá / Môn Tam), Tháp Tay Funky = "APT." hand-stack dance, Vũ Điệu Cao Bồi = "Gangnam Style"
- * horse dance, Vũ Đạo Idol = YOASOBI "Idol" star wink + wotagei light sticks.
+ * The barista's dance repertoire. Every dance is tied to one cheap real TikTok gift (1, 1, 5, 10, 20 coins on the
+ * board) so viewers know exactly which gift starts which dance; an unknown gift picks a dance from its price group.
+ * Active dances follow a real TikTok trend and are named after it (see i18n danceName*): Cupid (Heart Me, 1),
+ * Hey Hey Hey (TikTok, 1), Làng Lá ("Nhất Tiếu Giang Hồ" remix, free chat keyword), APT (Finger Heart, 5),
+ * Gangnam Style (Whistle, 10), Idol (YOASOBI star wink + wotagei light sticks; Perfume, 20).
+ * None of these gifts is used by the shop treats / Honorary Owner tiers (SHOP_TREAT_RULES, owner board slide),
+ * so every gift icon on the stage boards is unique.
  */
+/** Price groups of the dance gifts (TikTok coins). */
+export type DanceGiftCoins = 1 | 5 | 10 | 20;
+
 export interface DanceCatalogEntry {
   style: DanceStyle;
   /** TikTok gift name(s) that start this dance (compared lowercase, without accents or "(...)" notes). */
   giftNames: readonly string[];
   /** Price group of that gift; unknown gifts fall back to a dance of the same group. */
-  giftCoins: 1 | 5 | 10;
+  giftCoins: DanceGiftCoins;
   /** Shown on the stage board / Admin and picked for gifts. Inactive dances are parked (code kept) for later. */
   isActive: boolean;
   /** Tier used when the Admin starts this dance by hand (gift dances use the gift's own coin tier). */
@@ -60,7 +64,7 @@ export const DANCE_CATALOG: readonly DanceCatalogEntry[] = [
   {
     style: 'heart_sway',
     isActive: true,
-    giftNames: ['rose', 'hoa hong'],
+    giftNames: ['heart me'],
     giftCoins: 1,
     manualTier: 'SMALL',
     // Measured tempo of dance-heart_sway.mp3 (was 120, which put the moves off-beat)
@@ -71,7 +75,20 @@ export const DANCE_CATALOG: readonly DanceCatalogEntry[] = [
     musicStartSec: 0.265,
     musicGain: 1,
   },
-  { style: 'hay_hay', isActive: true, giftNames: ['tiktok'], giftCoins: 1, manualTier: 'SMALL', bpm: 128, routineBeats: 16, accentColors: ['#FF5C8A', '#5CE1E6', '#FFD166'] },
+  {
+    style: 'hay_hay',
+    isActive: true,
+    giftNames: ['tiktok'],
+    giftCoins: 1,
+    manualTier: 'SMALL',
+    // Measured via scripts/analyze-audio.py: 140.02 BPM, firstBeat=0.187s, duration=14.002s (32 beats = 13.71s)
+    bpm: 140,
+    routineBeats: 32,
+    accentColors: ['#FF5C8A', '#5CE1E6', '#FFD166'],
+    musicFile: resolveBundledDanceAudio(() => new URL('./audio/dance-hay_hay.mp3', import.meta.url).href, '/audio/dance-hay_hay.mp3'),
+    musicStartSec: 0.187,
+    musicGain: 1,
+  },
   {
     // Shown as "Ảo thuật Ninja" / "Ninja Mirage" (see i18n danceNameLangLa). Also starts free from chat
     // keywords (CHAT_DANCE_TRIGGER in config.ts), so the board shows the keyword instead of a gift icon.
@@ -93,9 +110,9 @@ export const DANCE_CATALOG: readonly DanceCatalogEntry[] = [
   {
     style: 'apt',
     isActive: true,
-    giftNames: ['ice cream cone', 'kem oc que'],
-    giftCoins: 1,
-    manualTier: 'SMALL',
+    giftNames: ['finger heart', 'ban tim'],
+    giftCoins: 5,
+    manualTier: 'MEDIUM',
     bpm: 149,
     // Beats 0-75 of the reference video (30.6 s); DANCE_CUES.APT follows it
     routineBeats: 76,
@@ -108,9 +125,9 @@ export const DANCE_CATALOG: readonly DanceCatalogEntry[] = [
   {
     style: 'cuoi_ngua',
     isActive: true,
-    giftNames: ['finger heart', 'ban tim'],
-    giftCoins: 5,
-    manualTier: 'MEDIUM',
+    giftNames: ['whistle', 'coi'],
+    giftCoins: 10,
+    manualTier: 'LARGE',
     // Moves follow shared/videos/YTSave.to_Shorts_Media_52fgfXjW2rA_...Gangnam-Style...720p.mp4 (same audio as
     // the mp3): 132.00 BPM, beats at 0.0857 s + n x 0.4545 s. The routine starts on beat 1 (0.540 s) and runs
     // 74 beats (37 counts = 33.64 s) to the final pose, held until the music fades.
@@ -126,12 +143,12 @@ export const DANCE_CATALOG: readonly DanceCatalogEntry[] = [
   { style: 'groove_wave', isActive: false, giftNames: [], giftCoins: 5, manualTier: 'MEDIUM', bpm: 114, routineBeats: 16, accentColors: ['#7FC8D9', '#A8E6CF', '#F4A6BE'], musicFile: '/audio/dance-groove_wave.mp3' },
   { style: 'chat_thit', isActive: false, giftNames: ['okay', 'ok'], giftCoins: 5, manualTier: 'MEDIUM', bpm: 132, routineBeats: 16, accentColors: ['#FF8A5B', '#FFD166', '#F4A6BE'], musicFile: '/audio/dance-chat_thit.mp3' },
   { style: 'tinh_tang', isActive: false, giftNames: ['peach', 'qua dao'], giftCoins: 5, manualTier: 'MEDIUM', bpm: 110, routineBeats: 16, accentColors: ['#FFA3B5', '#FFCBA4', '#FF6F91'], musicFile: '/audio/dance-tinh_tang.mp3' },
-  { style: 'party_hype', isActive: false, giftNames: ['rosa'], giftCoins: 10, manualTier: 'LARGE', bpm: 138, routineBeats: 24, accentColors: ['#F7C95B', '#7FC8D9', '#F0788C'], musicFile: '/audio/dance-party_hype.mp3' },
+  { style: 'party_hype', isActive: false, giftNames: [], giftCoins: 10, manualTier: 'LARGE', bpm: 138, routineBeats: 24, accentColors: ['#F7C95B', '#7FC8D9', '#F0788C'], musicFile: '/audio/dance-party_hype.mp3' },
   {
     style: 'super_spin',
     isActive: true,
-    giftNames: ['drip brewing', 'ca phe phin'],
-    giftCoins: 10,
+    giftNames: ['perfume', 'nuoc hoa'],
+    giftCoins: 20,
     manualTier: 'SUPER',
     // 40 counts (80 beats = 30.00 s) across full 220.96 s track without looping
     bpm: 160,
@@ -163,7 +180,27 @@ export const DANCE_CUES = {
     FINGER_HEART_COUNTS: [6, 7],
     CAMERA_HEART_COUNT: 7,
   },
-  HAY: { SHOUT_COUNTS: [0, 1, 6], PIKKI_COUNTS: [2, 3], WIPER_COUNT: 4, BACK_CLAP_COUNT: 5 },
+  /**
+   * "Cổ Động Vui" (client/src/engine/danceHeyHey.ts). Routine beat r = beat r of the reference video. `_BEATS` are
+   * [first, last] routine beat ranges (see isBeatInRanges).
+   */
+  HAY: {
+    /** Jazz hands at the waist. */
+    JAZZ_BEATS: [[0, 1]],
+    /** "Hey!" fist up beside the head, palm back to the cheek on the "and". */
+    HEY_FIST_BEATS: [[3, 5]],
+    POINT_BEAT: 6,
+    /** "Đánh tay": a fist pumps up on every beat, the fists bump together on the "and", the hips swing along. */
+    PUMP_BEATS: [[7, 13]],
+    /** Beats a spin starts on. */
+    SPIN_START_BEATS: [14, 18],
+    /** "YEAH!" bursts (and the synth's "hey" shouts). */
+    SHOUT_BEATS: [[3, 3], [7, 7], [9, 9], [11, 11], [13, 13], [17, 17], [21, 21], [31, 31]],
+    /** Hands on the head, hips shaking one side per beat: facing the camera, then turned around. */
+    HEAD_SHAKE_BEATS: [[23, 26]],
+    BACK_SHAKE_BEATS: [[27, 30]],
+    FINALE_BEAT: 31,
+  },
   /**
    * Act 1 (counts 0-11): star wink, point, cheeks, wotagei light sticks, spin, heart crown.
    * Act 2 (counts 12-23): aegyo set with bunny hops, cat paws, shy peekaboo, blown kiss.
@@ -256,7 +293,7 @@ export const DANCE_CUES = {
     PRAYER_SEAL_BEAT: 1,
     /** Seal thrust at the camera. */
     THRUST_COUNT: 22,
-    /** Wide T release -> smoke poof + headband + 2 shadow clones. */
+    /** Wide T release -> smoke poof + 2 shadow clones (the barista keeps her own outfit). */
     POOF_COUNT: 23,
     /** Palm strikes with the other fist pulled back. */
     PALM_STRIKE_COUNTS: [24, 25],
@@ -310,7 +347,8 @@ function hashSeed(seed: string): number {
   return h >>> 0;
 }
 
-function resolvePriceGroup(coins: number): 1 | 5 | 10 {
+function resolvePriceGroup(coins: number): DanceGiftCoins {
+  if (coins >= 20) return 20;
   if (coins >= 10) return 10;
   if (coins >= 5) return 5;
   return 1;

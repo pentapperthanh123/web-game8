@@ -19,6 +19,7 @@ import {
   ambientSnowPool,
   drawNoelCounterFrontDecor,
   drawNoelFairyLights,
+  drawNoelFramedWindowMullions,
   drawNoelMiniTree,
   drawNoelPlaqueFrame,
   drawNoelPoinsettiaPlant,
@@ -29,6 +30,7 @@ import {
   drawNoelWinterWindow,
   drawPastelCafeWindow,
   drawPastelCafeWindowSkyLife,
+  drawPastelFramedWindowMullions,
   drawSantaHat,
   drawSnowCap,
 } from './drawThemeDecor';
@@ -45,6 +47,7 @@ import {
   drawTetPlaqueFrame,
   drawTetSilkScarf,
   drawTetWallLanterns,
+  drawTetWindowMullions,
 } from './drawTetDecor';
 
 /**
@@ -81,6 +84,12 @@ const WINDOW_SKY_LIFE_HANDLERS: Partial<
 > = {
   pastel_cafe: drawPastelCafeWindowSkyLife,
   winter_snow: drawNoelWindowSkyLife,
+};
+
+const WINDOW_MULLIONS_HANDLERS: Partial<Record<ThemeWindowSceneVariant, (ctx: CanvasRenderingContext2D) => void>> = {
+  pastel_cafe: drawPastelFramedWindowMullions,
+  winter_snow: drawNoelFramedWindowMullions,
+  tet_fireworks: drawTetWindowMullions,
 };
 
 const CORNER_PROP_HANDLERS: Partial<
@@ -159,6 +168,14 @@ export function drawThemeWindowSkyLife(
   isWeatherRaining = false
 ): void {
   WINDOW_SKY_LIFE_HANDLERS[variant]?.(ctx, scene, elapsedSec, dtSec, isWeatherRaining);
+}
+
+/** Redraws window frames & crossbars over outdoor sky/weather/passersby so view stays inside-out. */
+export function drawThemeWindowMullions(
+  ctx: CanvasRenderingContext2D,
+  variant: ThemeWindowSceneVariant
+): void {
+  WINDOW_MULLIONS_HANDLERS[variant]?.(ctx);
 }
 
 export function drawThemeCornerProp(

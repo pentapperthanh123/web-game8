@@ -1,3 +1,4 @@
+import type { CharacterSettings } from './characterCatalog';
 import type { DrinkBarThemeId } from './themes';
 import type { TtsEmotion, TtsEngineSettings } from './tts/types';
 import type { WindowTimeMode } from './windowTimePhase';
@@ -167,7 +168,13 @@ export type IdleBaristaPhase =
   | 'ADJUST_APRON'
   | 'STRETCH_YAWN'
   | 'DOZE'
-  | 'WAKE_LOOK';
+  | 'WAKE_LOOK'
+  | 'CROUCH_SEARCH'
+  | 'JUGGLE_SHAKER'
+  | 'FRIDGE_PEEK'
+  | 'HIGHFIVE_FROG'
+  | 'TASTE_TEST'
+  | 'CHASE_BUBBLE';
 
 /** Randomly picked idle actions while the shop has no customers. */
 export type IdleActionId =
@@ -183,7 +190,13 @@ export type IdleActionId =
   | 'check_machine'
   | 'look_outside'
   | 'adjust_apron'
-  | 'sleep_sequence';
+  | 'sleep_sequence'
+  | 'crouch_search'
+  | 'juggle_shaker'
+  | 'fridge_peek'
+  | 'highfive_frog'
+  | 'taste_test'
+  | 'chase_bubble';
 
 /** Funny brewing mishaps ("pha lỗi hài hước"); every one is fixed on the spot and the cup is still served. */
 export type MishapKind =
@@ -192,7 +205,10 @@ export type MishapKind =
   | 'too_much_sugar'
   | 'shaker_overflow'
   | 'dropped_ice'
-  | 'bonus_topping';
+  | 'bonus_topping'
+  | 'power_flicker'
+  | 'foam_volcano'
+  | 'spoon_drop';
 
 /** Mishap attached to a brewing drink: progress freezes at `atProgress` for `durationMs` while it plays out. */
 export interface DrinkMishap {
@@ -745,7 +761,8 @@ export type DrinkBarAdminActionName =
   | 'TEST_FROG_MASCOT'
   | 'SET_WINDOW_TIME_MODE'
   | 'SET_WEATHER_MODE'
-  | 'TRIGGER_WINDOW_NATURE';
+  | 'TRIGGER_WINDOW_NATURE'
+  | 'SET_CHARACTER_SETTINGS';
 
 export interface DrinkBarAdminActionPayload {
   language?: Language;
@@ -798,6 +815,8 @@ export interface DrinkBarAdminActionPayload {
   weatherMode?: WeatherMode;
   /** Instant outdoor window effect trigger (TRIGGER_WINDOW_NATURE). */
   windowNatureTrigger?: WindowNatureTriggerKind;
+  /** Barista character model, outfit skin and debug skeleton (SET_CHARACTER_SETTINGS). */
+  characterSettings?: CharacterSettings;
   userId?: string;
   nickname?: string;
   unlocked?: boolean;

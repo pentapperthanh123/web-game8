@@ -98,7 +98,9 @@ interface PatternTrackSpec {
 
 /** Hây Hây cheer track: bass per beat (C C F G per bar) and the brass stab chords for beats 3 / 4. */
 /** Pikki Pikki squeak: a high "pi" and a lower "kki" on every beat. */
-const PIKKI_SQUEAK = { HIGH_FROM: 1500, HIGH_TO: 1800, LOW_FROM: 1100, LOW_TO: 900 } as const;
+/** Cổ Động Vui: "boing" squeak of each hip shake (up on one side, down on the other), riser of a spin. */
+const HEY_HEY_SHAKE_SQUEAK = { HIGH_FROM: 900, HIGH_TO: 1500, LOW_FROM: 1300, LOW_TO: 750 } as const;
+const HEY_HEY_SPIN_RISER = { FROM: 600, TO: 2400 } as const;
 const HAY_HAY_BASS: readonly number[] = [65.41, 65.41, 87.31, 98.0];
 const HAY_HAY_STABS: readonly (readonly number[])[] = [
   [261.63, 329.63, 392.0],
@@ -2139,31 +2141,47 @@ export class WebAudioSoundEngine {
   }
 
   /**
-   * "Hây Hây" cheer track: four-on-the-floor kick, claps on 2 & 4, a voiced "HÂY!" chant on beats 1 & 2 of
-   * every bar (matching the fist punches), short brass stabs on beats 3 & 4 and offbeat hats.
+   * "Cổ Động Vui" cheer track (DANCE_CUES.HAY routine beats): four-on-the-floor kick, claps on 2 & 4, a voiced
+   * "HÂY!" on the shout beats, offbeat brass stabs, a clap on each fist bump, a "boing" per hip shake, a riser
+   * under each spin.
    */
   private scheduleHayHayTrack(ctx: AudioContext, now: number, totalSec: number, beatSec: number): void {
+    const Q = DANCE_CUES.HAY;
     const totalBeats = Math.max(4, Math.floor(totalSec / beatSec));
-    this.scheduleVocalHey(ctx, now, 233.08);
+    const routineBeats = DANCE_CATALOG_MAP.hay_hay.routineBeats;
     for (let b = 0; b < totalBeats; b += 1) {
       const t = now + b * beatSec;
       const barBeat = b % 4;
+      const routineBeat = b % routineBeats;
       this.scheduleKickDrum(ctx, t, 150, 45, 0.3, 0.14);
       this.scheduleWarmSubBass(ctx, t + 0.01, HAY_HAY_BASS[barBeat], 0.26, beatSec * 0.85);
       if (barBeat === 1 || barBeat === 3) {
         this.scheduleMusicPercussion(ctx, t, 2300, 0.2, 0.07);
         this.scheduleMusicPercussion(ctx, t + 0.012, 1200, 0.14, 0.06);
       }
-      const count = Math.floor(b / DANCE_BEATS_PER_COUNT);
-      if ((DANCE_CUES.HAY.PIKKI_COUNTS as readonly number[]).includes(count)) {
-        // "Pi-kki" squeak on every beat while the thumbs swap
-        this.schedulePopChirp(ctx, t, PIKKI_SQUEAK.HIGH_FROM, PIKKI_SQUEAK.HIGH_TO, 0.12, beatSec * 0.22);
-        this.schedulePopChirp(ctx, t + beatSec * 0.5, PIKKI_SQUEAK.LOW_FROM, PIKKI_SQUEAK.LOW_TO, 0.1, beatSec * 0.2);
-      } else if (barBeat <= 1) {
-        this.scheduleVocalHey(ctx, t + 0.005, barBeat === 0 ? 220.0 : 246.94);
+      if (isBeatInRanges(Q.SHOUT_BEATS, routineBeat)) {
+        this.scheduleVocalHey(ctx, t + 0.005, barBeat % 2 === 0 ? 220.0 : 246.94);
       } else {
         const chord = HAY_HAY_STABS[Math.floor(b / 4) % HAY_HAY_STABS.length];
         this.scheduleBrassStab(ctx, t + beatSec * 0.5, chord, beatSec * 0.32);
+      }
+      if (isBeatInRanges(Q.PUMP_BEATS, routineBeat)) {
+        // Clap where the fists bump together on the "and"
+        this.scheduleMusicPercussion(ctx, t + beatSec * 0.5, 2000, 0.16, 0.05);
+      }
+      if (isBeatInRanges(Q.HEAD_SHAKE_BEATS, routineBeat) || isBeatInRanges(Q.BACK_SHAKE_BEATS, routineBeat)) {
+        const isUp = routineBeat % 2 === 0;
+        this.schedulePopChirp(
+          ctx,
+          t,
+          isUp ? HEY_HEY_SHAKE_SQUEAK.HIGH_FROM : HEY_HEY_SHAKE_SQUEAK.LOW_FROM,
+          isUp ? HEY_HEY_SHAKE_SQUEAK.HIGH_TO : HEY_HEY_SHAKE_SQUEAK.LOW_TO,
+          0.1,
+          beatSec * 0.3
+        );
+      }
+      if ((Q.SPIN_START_BEATS as readonly number[]).includes(routineBeat)) {
+        this.schedulePopChirp(ctx, t + beatSec * 0.5, HEY_HEY_SPIN_RISER.FROM, HEY_HEY_SPIN_RISER.TO, 0.08, beatSec * 1.5);
       }
       this.scheduleMusicPercussion(ctx, t + beatSec * 0.5, 6800, 0.08, 0.03);
     }

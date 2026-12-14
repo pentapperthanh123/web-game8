@@ -78,6 +78,7 @@ import {
   drawThemeWallTop,
   drawThemeWindowScene,
   drawThemeWindowSkyLife,
+  drawThemeWindowMullions,
   stepThemeAmbientParticles,
   type RoyalOwnerSkinTier,
 } from './themeDecorRegistry';
@@ -289,6 +290,13 @@ export interface BarEquipmentState {
   activeBulletinPair: BulletinPair | null;
   /** Active Honorary Owner / Owner royal skin tier (`NONE` | `HONORARY` | `OWNER`). */
   ownerTier: RoyalOwnerSkinTier;
+  /** Shared stage gaze coordinate (e.g. chasing bubble / juggling), or null. */
+  gazeTargetX: number | null;
+  gazeTargetY: number | null;
+  /** Frog raises a paw for an idle high-five with the barista. */
+  isFrogHighFiving: boolean;
+  /** Café brownout spotlight gag active now (`power_flicker` mishap). */
+  isPowerFlicker: boolean;
 }
 
 const IDLE_EQUIPMENT_STATE: BarEquipmentState = {
@@ -340,7 +348,39 @@ const IDLE_EQUIPMENT_STATE: BarEquipmentState = {
   activeMenuCategory: DRINK_CATEGORIES[0].id,
   activeBulletinPair: null,
   ownerTier: 'NONE',
+  gazeTargetX: null,
+  gazeTargetY: null,
+  isFrogHighFiving: false,
+  isPowerFlicker: false,
 };
+
+const reusableLookDelta = { dx: 0, dy: 0 };
+
+function resolveNormalizedLookDelta(
+  originX: number,
+  originY: number,
+  targetX: number | null,
+  targetY: number | null,
+  maxDx: number,
+  maxDy: number
+): typeof reusableLookDelta {
+  if (targetX === null || targetY === null) {
+    reusableLookDelta.dx = 0;
+    reusableLookDelta.dy = 0;
+    return reusableLookDelta;
+  }
+  const vx = targetX - originX;
+  const vy = targetY - originY;
+  const dist = Math.hypot(vx, vy);
+  if (dist < 1) {
+    reusableLookDelta.dx = 0;
+    reusableLookDelta.dy = 0;
+    return reusableLookDelta;
+  }
+  reusableLookDelta.dx = Math.max(-maxDx, Math.min(maxDx, (vx / dist) * maxDx));
+  reusableLookDelta.dy = Math.max(-maxDy, Math.min(maxDy, (vy / dist) * maxDy));
+  return reusableLookDelta;
+}
 
 export function roundedRectPath(
   ctx: CanvasRenderingContext2D,
@@ -595,8 +635,8 @@ function renderBackdropInternal(
 }
 
 const WEATHER_ORDER: readonly WeatherKind[] = ['clear', 'sunset', 'rain', 'cozy_night'];
-const WEATHER_MIN_SEC = 12 * 60;
-const WEATHER_MAX_SEC = 18 * 60;
+const WEATHER_MIN_SEC = 150;
+const WEATHER_MAX_SEC = 240;
 
 const weatherCycleState: {
   index: number;
@@ -639,12 +679,98 @@ const GLASS_DROP_X = new Float32Array([148, 224, 312, 418, 492, 578]);
 const GLASS_DROP_Y = new Float32Array([230, 290, 250, 310, 240, 275]);
 const GLASS_DROP_SPEED = new Float32Array([14, 18, 12, 16, 15, 13]);
 
+type AmbientPasserbyKind = 0 | 1 | 2 | 3;
+
+interface OutdoorViewportBounds {
+  glassX: number;
+  glassY: number;
+  glassW: number;
+  glassH: number;
+  glassR: number;
+  leftEdgeX: number;
+  rightEdgeX: number;
+  skyMinY: number;
+  skySpanY: number;
+  sillY: number;
+  scale: number;
+  sunbeamXs: readonly number[];
+  sunbeamTopY: number;
+  sunbeamBotY: number;
+  fireflyXMin: number;
+  fireflyXSpan: number;
+  fireflyYMin: number;
+  fireflyYSpan: number;
+  rainXMin: number;
+  rainXSpan: number;
+  rainTopY: number;
+  rainBotY: number;
+}
+
+const FRAMED_OUTDOOR_BOUNDS: OutdoorViewportBounds = {
+  glassX: 231,
+  glassY: 437,
+  glassW: 258,
+  glassH: 190,
+  glassR: 23,
+  leftEdgeX: 204,
+  rightEdgeX: 516,
+  skyMinY: 454,
+  skySpanY: 44,
+  sillY: 622,
+  scale: 0.86,
+  sunbeamXs: [284, 360, 434],
+  sunbeamTopY: 437,
+  sunbeamBotY: 627,
+  fireflyXMin: 242,
+  fireflyXSpan: 236,
+  fireflyYMin: 448,
+  fireflyYSpan: 162,
+  rainXMin: 232,
+  rainXSpan: 256,
+  rainTopY: 437,
+  rainBotY: 627,
+};
+
+const OPEN_ARCH_OUTDOOR_BOUNDS: OutdoorViewportBounds = {
+  glassX: 92,
+  glassY: 196,
+  glassW: 536,
+  glassH: COUNTER_TOP_Y - 196,
+  glassR: 0,
+  leftEdgeX: 70,
+  rightEdgeX: 650,
+  skyMinY: 235,
+  skySpanY: 55,
+  sillY: 444,
+  scale: 1,
+  sunbeamXs: [185, 340, 485],
+  sunbeamTopY: 196,
+  sunbeamBotY: COUNTER_TOP_Y,
+  fireflyXMin: 135,
+  fireflyXSpan: 450,
+  fireflyYMin: 265,
+  fireflyYSpan: 150,
+  rainXMin: 100,
+  rainXSpan: 520,
+  rainTopY: 192,
+  rainBotY: COUNTER_TOP_Y,
+};
+
+const AMBIENT_PASSERBY_RULES = {
+  MIN_DURATION_SEC: 5.5,
+  DURATION_SPAN_SEC: 3.5,
+  MIN_PAUSE_SEC: 10,
+  PAUSE_SPAN_SEC: 14,
+  FIREFLY_COUNT: 5,
+  SUNBEAM_COLOR: 'rgba(255, 245, 200, 0.09)',
+} as const;
+
 interface AmbientDriftState {
   active: boolean;
   startSec: number;
   durationSec: number;
   nextTriggerSec: number;
-  kind: 0 | 1;
+  kind: AmbientPasserbyKind;
   direction: 1 | -1;
   yOffset: number;
 }
@@ -659,6 +785,188 @@ const ambientDriftState: AmbientDriftState = {
   yOffset: 280,
 };
 
+function drawPasserbyCloud(ctx: CanvasRenderingContext2D, x: number, y: number, fade: number): void {
+  ctx.fillStyle = `rgba(255, 253, 245, ${(0.22 * fade).toFixed(3)})`;
+  ctx.beginPath();
+  ctx.arc(x, y, 24, 0, Math.PI * 2);
+  ctx.arc(x + 20, y - 6, 18, 0, Math.PI * 2);
+  ctx.arc(x - 18, y + 2, 16, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawPasserbyBirds(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  direction: 1 | -1,
+  fade: number,
+  elapsedSec: number
+): void {
+  ctx.save();
+  ctx.globalAlpha *= fade * 0.72;
+  ctx.strokeStyle = '#53414B';
+  ctx.lineWidth = 1.9;
+  for (let i = 0; i < 3; i += 1) {
+    const bx = x - direction * i * 19;
+    const by = y + (i === 1 ? -11 : i * 7) + Math.sin(elapsedSec * 4.2 + i * 1.3) * 3.5;
+    const flap = Math.sin(elapsedSec * 11.5 + i * 1.8) * 3.6;
+    ctx.beginPath();
+    ctx.moveTo(bx - 6.5, by - flap);
+    ctx.quadraticCurveTo(bx - 3, by - 3.5, bx, by);
+    ctx.quadraticCurveTo(bx + 3, by - 3.5, bx + 6.5, by - flap);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawPasserbyWindowCat(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  sillY: number,
+  scale: number,
+  direction: 1 | -1,
+  fade: number,
+  elapsedSec: number
+): void {
+  const walkBob = Math.abs(Math.sin(elapsedSec * 7.5)) * 2.5 * scale;
+  ctx.save();
+  ctx.translate(x, sillY - walkBob);
+  ctx.scale(direction * scale, scale);
+  ctx.globalAlpha *= fade * 0.85;
+  ctx.fillStyle = '#5C444E';
+  ctx.strokeStyle = '#3B2820';
+  ctx.lineWidth = 1.6;
+  // Silhouette cat strolling on outer window sill
+  ctx.beginPath();
+  ctx.ellipse(0, -7, 11, 6.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(9.5, -13, 6, 0, Math.PI * 2);
+  ctx.fill();
+  // Pointed cat ears
+  ctx.beginPath();
+  ctx.moveTo(5.5, -17);
+  ctx.lineTo(7, -23);
+  ctx.lineTo(10.5, -18);
+  ctx.lineTo(13, -23);
+  ctx.lineTo(14.5, -17);
+  ctx.fill();
+  // Curled tail wagging gently
+  const tailSway = Math.sin(elapsedSec * 5.2) * 3;
+  ctx.lineWidth = 2.6;
+  ctx.strokeStyle = '#5C444E';
+  ctx.beginPath();
+  ctx.moveTo(-10, -8);
+  ctx.quadraticCurveTo(-17, -18 + tailSway, -12, -23 + tailSway);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawPasserbyUmbrellaWalker(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  sillY: number,
+  scale: number,
+  direction: 1 | -1,
+  fade: number,
+  isRaining: boolean,
+  elapsedSec: number
+): void {
+  const pathY = sillY - 2;
+  const strideBob = Math.abs(Math.sin(elapsedSec * 6.2)) * 2.8 * scale;
+  ctx.save();
+  ctx.translate(x, pathY - strideBob);
+  ctx.scale(direction * scale, scale);
+  ctx.globalAlpha *= fade * 0.56;
+  // Silhouette head + coat gliding outside window
+  ctx.fillStyle = '#4B3E52';
+  ctx.beginPath();
+  ctx.arc(0, -24, 5.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(-7, 0);
+  ctx.lineTo(-5, -18);
+  ctx.lineTo(5, -18);
+  ctx.lineTo(7, 0);
+  ctx.closePath();
+  ctx.fill();
+  if (isRaining) {
+    // Open pastel umbrella over walker during rain
+    ctx.beginPath();
+    ctx.arc(1, -29, 15, Math.PI, 0, false);
+    ctx.closePath();
+    ctx.fillStyle = '#F28B9E';
+    ctx.fill();
+    ctx.strokeStyle = '#4B3E52';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(1, -29);
+    ctx.lineTo(1, -17);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function pickNextPasserbyKind(weather: WeatherKind): AmbientPasserbyKind {
+  const roll = Math.random();
+  if (weather === 'rain') {
+    if (roll < 0.48) return 3;
+    if (roll < 0.78) return 2;
+    return 0;
+  }
+  if (roll < 0.34) return 1;
+  if (roll < 0.64) return 2;
+  if (roll < 0.85) return 3;
+  return 0;
+}
+
+function drawWindowSunbeamsAndFireflies(
+  ctx: CanvasRenderingContext2D,
+  weather: WeatherKind,
+  hour: number,
+  elapsedSec: number,
+  bounds: OutdoorViewportBounds
+): void {
+  if (weather === 'clear' && hour >= 6 && hour < 17) {
+    // Subtle diagonal warm sunbeams gently swaying strictly within the outdoor glass area
+    const sway = Math.sin(elapsedSec * 0.55) * 10;
+    ctx.save();
+    ctx.fillStyle = AMBIENT_PASSERBY_RULES.SUNBEAM_COLOR;
+    for (let i = 0; i < bounds.sunbeamXs.length; i += 1) {
+      const baseX = bounds.sunbeamXs[i];
+      ctx.beginPath();
+      ctx.moveTo(baseX + sway, bounds.sunbeamTopY);
+      ctx.lineTo(baseX + 36 + sway, bounds.sunbeamTopY);
+      ctx.lineTo(baseX - 28 + sway * 0.7, bounds.sunbeamBotY);
+      ctx.lineTo(baseX - 64 + sway * 0.7, bounds.sunbeamBotY);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+    return;
+  }
+  if (weather === 'cozy_night' || hour >= 19 || hour < 5) {
+    // Soft glowing fireflies drifting asynchronously outside the window
+    ctx.save();
+    for (let i = 0; i < AMBIENT_PASSERBY_RULES.FIREFLY_COUNT; i += 1) {
+      const fx =
+        bounds.fireflyXMin +
+        ((i * 97) % bounds.fireflyXSpan) +
+        Math.sin(elapsedSec * (0.9 + i * 0.17) + i) * 18;
+      const fy =
+        bounds.fireflyYMin +
+        ((i * 53) % bounds.fireflyYSpan) +
+        Math.cos(elapsedSec * (1.1 + i * 0.13) + i * 2) * 12;
+      const glow = 0.25 + 0.55 * Math.max(0, Math.sin(elapsedSec * 2.4 + i * 1.7));
+      ctx.fillStyle = `rgba(255, 240, 150, ${glow.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(fx, fy, 2.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
 let cachedClockHour = new Date().getHours();
 let lastHourCheckMs = Date.now();
 
@@ -671,6 +979,23 @@ function resolveCurrentHourCached(): number {
   return cachedClockHour;
 }
 
+function clipOutdoorWindowPane(
+  ctx: CanvasRenderingContext2D,
+  hasFramedWindow: boolean,
+  bounds: OutdoorViewportBounds
+): void {
+  ctx.beginPath();
+  if (hasFramedWindow) {
+    ctx.roundRect(bounds.glassX, bounds.glassY, bounds.glassW, bounds.glassH, bounds.glassR);
+  } else {
+    ctx.ellipse(360, 344, 268, 144, 0, Math.PI, 0, false);
+    ctx.lineTo(628, COUNTER_TOP_Y);
+    ctx.lineTo(92, COUNTER_TOP_Y);
+    ctx.closePath();
+  }
+  ctx.clip();
+}
+
 function drawNonLoopingAmbientVariation(
   ctx: CanvasRenderingContext2D,
   elapsedSec: number,
@@ -679,6 +1004,7 @@ function drawNonLoopingAmbientVariation(
 ): void {
   const hour = resolveCurrentHourCached();
   const weather = resolveCurrentWeatherKind(elapsedSec);
+  const bounds = hasFramedWindow ? FRAMED_OUTDOOR_BOUNDS : OPEN_ARCH_OUTDOOR_BOUNDS;
   // Incommensurate frequencies prevent short-cycle AI loop detection
   const lampPulse =
     0.5 +
@@ -686,47 +1012,49 @@ function drawNonLoopingAmbientVariation(
     0.25 * Math.sin(elapsedSec * 1.79 + 0.85);
 
   ctx.save();
-  // Clip ambient sky/lighting/weather effects inside the panoramic café arch
-  ctx.beginPath();
-  ctx.ellipse(360, 344, 268, 144, 0, Math.PI, 0, false);
-  ctx.lineTo(628, COUNTER_TOP_Y);
-  ctx.lineTo(92, COUNTER_TOP_Y);
-  ctx.closePath();
-  ctx.clip();
+  // Clip ambient outdoor sky, weather, sunbeams, birds, cat & walkers strictly inside the window glass
+  clipOutdoorWindowPane(ctx, hasFramedWindow, bounds);
 
-  // 1. Real-time hour + weather ambient tone
+  // 1. Real-time hour + weather ambient tone inside the outdoor window glass
   if (weather === 'sunset') {
     ctx.fillStyle = `rgba(255, 196, 124, ${(0.11 + lampPulse * 0.03).toFixed(3)})`;
-    ctx.fillRect(88, 196, 544, COUNTER_TOP_Y - 196);
+    ctx.fillRect(bounds.glassX, bounds.glassY, bounds.glassW, bounds.glassH);
   } else if (weather === 'rain') {
     ctx.fillStyle = `rgba(118, 148, 188, ${(0.11 + (1 - lampPulse) * 0.02).toFixed(3)})`;
-    ctx.fillRect(88, 196, 544, COUNTER_TOP_Y - 196);
+    ctx.fillRect(bounds.glassX, bounds.glassY, bounds.glassW, bounds.glassH);
   } else if (weather === 'cozy_night') {
     ctx.fillStyle = `rgba(56, 46, 102, ${(0.12 + (1 - lampPulse) * 0.02).toFixed(3)})`;
-    ctx.fillRect(88, 196, 544, COUNTER_TOP_Y - 196);
+    ctx.fillRect(bounds.glassX, bounds.glassY, bounds.glassW, bounds.glassH);
   } else if (hour >= 5 && hour < 12) {
     ctx.fillStyle = `rgba(255, 248, 220, ${(0.05 + lampPulse * 0.03).toFixed(3)})`;
-    ctx.fillRect(88, 196, 544, COUNTER_TOP_Y - 196);
+    ctx.fillRect(bounds.glassX, bounds.glassY, bounds.glassW, bounds.glassH);
   } else if (hour >= 12 && hour < 18) {
     ctx.fillStyle = `rgba(255, 218, 165, ${(0.06 + lampPulse * 0.03).toFixed(3)})`;
-    ctx.fillRect(88, 196, 544, COUNTER_TOP_Y - 196);
+    ctx.fillRect(bounds.glassX, bounds.glassY, bounds.glassW, bounds.glassH);
   } else {
     ctx.fillStyle = `rgba(74, 58, 118, ${(0.06 + (1 - lampPulse) * 0.02).toFixed(3)})`;
-    ctx.fillRect(88, 196, 544, COUNTER_TOP_Y - 196);
+    ctx.fillRect(bounds.glassX, bounds.glassY, bounds.glassW, bounds.glassH);
   }
 
-  // 1b. Rain streaks & slow glass droplets clipped inside the open café arch when there is no framed window
-  if (weather === 'rain' && !hasFramedWindow) {
-    ctx.strokeStyle = 'rgba(224, 240, 255, 0.38)';
+  // 1b. Soft sunbeams/fireflies & gentle rain streaks locked inside outdoor window
+  drawWindowSunbeamsAndFireflies(ctx, weather, hour, elapsedSec, bounds);
+
+  if (weather === 'rain') {
+    const rainOpacity = hasFramedWindow ? 0.24 : 0.38;
+    ctx.strokeStyle = `rgba(224, 240, 255, ${rainOpacity.toFixed(2)})`;
     ctx.lineWidth = 1.25;
     ctx.beginPath();
     for (let i = 0; i < RAIN_COUNT; i += 1) {
       const base = i * RAIN_FIELDS;
       RAIN_DATA[base] -= RAIN_DATA[base + 2] * 0.16 * dtSec;
       RAIN_DATA[base + 1] += RAIN_DATA[base + 2] * dtSec;
-      if (RAIN_DATA[base + 1] > COUNTER_TOP_Y) {
-        RAIN_DATA[base + 1] = 192;
-        RAIN_DATA[base] = 100 + ((i * 61 + elapsedSec * 19) % 520);
+      if (
+        RAIN_DATA[base + 1] > bounds.rainBotY ||
+        RAIN_DATA[base] < bounds.rainXMin - 8 ||
+        RAIN_DATA[base] > bounds.rainXMin + bounds.rainXSpan + 8
+      ) {
+        RAIN_DATA[base + 1] = bounds.rainTopY + ((i * 19) % 24);
+        RAIN_DATA[base] = bounds.rainXMin + ((i * 61 + elapsedSec * 19) % bounds.rainXSpan);
       }
       const rx = RAIN_DATA[base];
       const ry = RAIN_DATA[base + 1];
@@ -736,19 +1064,87 @@ function drawNonLoopingAmbientVariation(
     }
     ctx.stroke();
 
-    ctx.fillStyle = 'rgba(235, 246, 255, 0.45)';
-    for (let i = 0; i < GLASS_DROP_COUNT; i += 1) {
-      GLASS_DROP_Y[i] += GLASS_DROP_SPEED[i] * dtSec;
-      if (GLASS_DROP_Y[i] > COUNTER_TOP_Y - 10) {
-        GLASS_DROP_Y[i] = 204 + (i % 3) * 14;
+    if (!hasFramedWindow) {
+      ctx.fillStyle = 'rgba(235, 246, 255, 0.45)';
+      for (let i = 0; i < GLASS_DROP_COUNT; i += 1) {
+        GLASS_DROP_Y[i] += GLASS_DROP_SPEED[i] * dtSec;
+        if (GLASS_DROP_Y[i] > COUNTER_TOP_Y - 10) {
+          GLASS_DROP_Y[i] = 204 + (i % 3) * 14;
+        }
+        ctx.beginPath();
+        ctx.arc(GLASS_DROP_X[i], GLASS_DROP_Y[i], 1.8, 0, Math.PI * 2);
+        ctx.fill();
       }
-      ctx.beginPath();
-      ctx.arc(GLASS_DROP_X[i], GLASS_DROP_Y[i], 1.8, 0, Math.PI * 2);
-      ctx.fill();
     }
   }
 
-  // 2. Soft warm non-periodic lamp breathing halos centered on the two pendant bulbs
+  // 2. Living passerby outside window (clouds, birds, strolling neighbor cat, umbrella walker)
+  if (!ambientDriftState.active && elapsedSec >= ambientDriftState.nextTriggerSec) {
+    ambientDriftState.active = true;
+    ambientDriftState.startSec = elapsedSec;
+    ambientDriftState.durationSec =
+      AMBIENT_PASSERBY_RULES.MIN_DURATION_SEC +
+      Math.random() * AMBIENT_PASSERBY_RULES.DURATION_SPAN_SEC;
+    ambientDriftState.kind = pickNextPasserbyKind(weather);
+    ambientDriftState.direction = Math.random() < 0.5 ? 1 : -1;
+    ambientDriftState.yOffset = bounds.skyMinY + Math.random() * bounds.skySpanY;
+  }
+
+  if (ambientDriftState.active) {
+    const progress =
+      (elapsedSec - ambientDriftState.startSec) / ambientDriftState.durationSec;
+    if (progress >= 1) {
+      ambientDriftState.active = false;
+      ambientDriftState.nextTriggerSec =
+        elapsedSec +
+        AMBIENT_PASSERBY_RULES.MIN_PAUSE_SEC +
+        Math.random() * AMBIENT_PASSERBY_RULES.PAUSE_SPAN_SEC;
+    } else {
+      const startX =
+        ambientDriftState.direction > 0 ? bounds.leftEdgeX : bounds.rightEdgeX;
+      const endX =
+        ambientDriftState.direction > 0 ? bounds.rightEdgeX : bounds.leftEdgeX;
+      const x = startX + (endX - startX) * progress;
+      const fade = Math.sin(progress * Math.PI);
+      // Clamp airborne y inside current viewport bounds (handles theme switches smoothly)
+      const skyY = Math.max(
+        bounds.skyMinY,
+        Math.min(bounds.skyMinY + bounds.skySpanY, ambientDriftState.yOffset)
+      );
+
+      if (ambientDriftState.kind === 1) {
+        drawPasserbyBirds(ctx, x, skyY, ambientDriftState.direction, fade, elapsedSec);
+      } else if (ambientDriftState.kind === 2) {
+        drawPasserbyWindowCat(
+          ctx,
+          x,
+          bounds.sillY,
+          bounds.scale,
+          ambientDriftState.direction,
+          fade,
+          elapsedSec
+        );
+      } else if (ambientDriftState.kind === 3) {
+        drawPasserbyUmbrellaWalker(
+          ctx,
+          x,
+          bounds.sillY,
+          bounds.scale,
+          ambientDriftState.direction,
+          fade,
+          weather === 'rain',
+          elapsedSec
+        );
+      } else {
+        drawPasserbyCloud(ctx, x, skyY, fade);
+      }
+    }
+  }
+
+  ctx.restore();
+
+  // 3. Soft warm non-periodic lamp breathing halos indoors centered on the two pendant bulbs
+  ctx.save();
   const lampBoost = weather === 'rain' || weather === 'cozy_night' ? 0.05 : 0;
   const lampAlpha = (0.08 + lampBoost + lampPulse * 0.07).toFixed(3);
   const haloRadius = 54 + lampPulse * 6;
@@ -759,39 +1155,6 @@ function drawNonLoopingAmbientVariation(
   ctx.beginPath();
   ctx.arc(PENDANT_LAMPS.RIGHT_X, PENDANT_LAMPS.BULB_CENTER_Y, haloRadius, 0, Math.PI * 2);
   ctx.fill();
-
-  // 3. Occasional drifting cloud / light wisp outside window (8s–20s pause)
-  if (!ambientDriftState.active && elapsedSec >= ambientDriftState.nextTriggerSec) {
-    ambientDriftState.active = true;
-    ambientDriftState.startSec = elapsedSec;
-    ambientDriftState.durationSec = 5.5 + Math.random() * 3.5;
-    ambientDriftState.kind = 0;
-    ambientDriftState.direction = Math.random() < 0.5 ? 1 : -1;
-    ambientDriftState.yOffset = 245 + Math.random() * 45;
-  }
-
-  if (ambientDriftState.active) {
-    const progress =
-      (elapsedSec - ambientDriftState.startSec) / ambientDriftState.durationSec;
-    if (progress >= 1) {
-      ambientDriftState.active = false;
-      ambientDriftState.nextTriggerSec = elapsedSec + 8 + Math.random() * 12;
-    } else {
-      const startX = ambientDriftState.direction > 0 ? 70 : 650;
-      const endX = ambientDriftState.direction > 0 ? 650 : 70;
-      const x = startX + (endX - startX) * progress;
-      const fade = Math.sin(progress * Math.PI);
-
-      // Soft sunlit cloud / light wisp
-      ctx.fillStyle = `rgba(255, 253, 245, ${(0.22 * fade).toFixed(3)})`;
-      ctx.beginPath();
-      ctx.arc(x, ambientDriftState.yOffset, 24, 0, Math.PI * 2);
-      ctx.arc(x + 20, ambientDriftState.yOffset - 6, 18, 0, Math.PI * 2);
-      ctx.arc(x - 18, ambientDriftState.yOffset + 2, 16, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-
   ctx.restore();
 }
 
@@ -806,9 +1169,12 @@ function renderLiveBackdropOverlays(
   const hasFramedWindow = theme.slots.windowScene !== 'none';
   const isWeatherRaining = resolveCurrentWeatherKind(elapsedSec) === 'rain';
   drawNonLoopingAmbientVariation(ctx, elapsedSec, dtSec, hasFramedWindow);
-  drawThemeForegroundLights(ctx, theme.slots.foregroundLights, elapsedSec, windowScene.lampWarmth);
   drawThemeWindowSkyLife(ctx, theme.slots.windowScene, windowScene, elapsedSec, dtSec, isWeatherRaining);
   stepThemeAmbientParticles(ctx, ambientParticle, dtSec, elapsedSec);
+  if (hasFramedWindow) {
+    drawThemeWindowMullions(ctx, theme.slots.windowScene);
+  }
+  drawThemeForegroundLights(ctx, theme.slots.foregroundLights, elapsedSec, windowScene.lampWarmth);
 }
 
 export function drawBarBackdrop(
@@ -2393,6 +2759,14 @@ export function drawBarCounter(
       0,
       elapsedSec
     );
+    const frogLook = resolveNormalizedLookDelta(
+      FROG_MASCOT.SEAT_X,
+      FROG_MASCOT.SEAT_BASE_Y - 46,
+      equip.gazeTargetX,
+      equip.gazeTargetY,
+      1.8,
+      1.2
+    );
     drawFrogMascot(
       ctx,
       FROG_MASCOT.SEAT_X,
@@ -2406,10 +2780,22 @@ export function drawBarCounter(
       theme.slots.characterHat,
       theme.slots.characterNeck,
       equip.areMascotShadesOn,
-      equip.ownerTier
+      equip.ownerTier,
+      frogLook.dx,
+      frogLook.dy,
+      equip.isFrogHighFiving,
+      equip.isPowerFlicker
     );
   }
 
+  const manekiLook = resolveNormalizedLookDelta(
+    MANEKI_NEKO_ANCHOR.X,
+    MANEKI_NEKO_ANCHOR.BASE_Y - 32,
+    equip.gazeTargetX,
+    equip.gazeTargetY,
+    1.6,
+    1.1
+  );
   drawManekiNeko(
     ctx,
     MANEKI_NEKO_ANCHOR.X,
@@ -2423,7 +2809,10 @@ export function drawBarCounter(
     theme.slots.characterHat,
     theme.slots.characterNeck,
     equip.areMascotShadesOn,
-    equip.ownerTier
+    equip.ownerTier,
+    manekiLook.dx,
+    manekiLook.dy,
+    equip.isPowerFlicker
   );
 
   // 4. Cozy pastel floor welcome mat beneath waiting customer lanes
@@ -3226,7 +3615,10 @@ function drawManekiNeko(
   hatVariant: ThemeCharacterHatVariant = 'none',
   neckVariant: ThemeCharacterNeckVariant = 'none',
   hasShades = false,
-  ownerTier: RoyalOwnerSkinTier = 'NONE'
+  ownerTier: RoyalOwnerSkinTier = 'NONE',
+  lookDx = 0,
+  lookDy = 0,
+  isPowerFlicker = false
 ): void {
   const isExcited = excitedProgress > 0.01;
   const isDancing = danceStyle !== null;
@@ -3400,6 +3792,19 @@ function drawManekiNeko(
     const pulse = 1 + Math.sin(cupidHitT * Math.PI * 10) * 0.12;
     drawFloatingHeart(ctx, -6, -32.5, 3.4 * pulse, '#FF5E7E');
     drawFloatingHeart(ctx, 6, -32.5, 3.4 * pulse, '#FF5E7E');
+  } else if (isPowerFlicker) {
+    // Surprised wide eyes during power flicker brownout
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(-6, -32.5, 3.0, 0, Math.PI * 2);
+    ctx.arc(6, -32.5, 3.0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = DRINK_BAR_PALETTE.OUTLINE;
+    ctx.beginPath();
+    ctx.arc(-6, -32.5, 1.3, 0, Math.PI * 2);
+    ctx.arc(6, -32.5, 1.3, 0, Math.PI * 2);
+    ctx.fill();
   } else if (hasShades) {
     ctx.save();
     ctx.translate(0, MANEKI_NEKO_SHADES.OFFSET_Y);
@@ -3421,14 +3826,14 @@ function drawManekiNeko(
     ctx.stroke();
   } else {
     ctx.beginPath();
-    ctx.arc(-6, -32.5, 2.2, 0, Math.PI * 2);
-    ctx.arc(6, -32.5, 2.2, 0, Math.PI * 2);
+    ctx.arc(-6 + lookDx, -32.5 + lookDy, 2.2, 0, Math.PI * 2);
+    ctx.arc(6 + lookDx, -32.5 + lookDy, 2.2, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = '#FFFFFF';
     ctx.beginPath();
-    ctx.arc(-6.7, -33.2, 0.85, 0, Math.PI * 2);
-    ctx.arc(5.3, -33.2, 0.85, 0, Math.PI * 2);
+    ctx.arc(-6.7 + lookDx, -33.2 + lookDy, 0.85, 0, Math.PI * 2);
+    ctx.arc(5.3 + lookDx, -33.2 + lookDy, 0.85, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -3729,25 +4134,41 @@ function drawCounterScallopedTrim(
 // Order call-to-action plaque on the counter front: a pastel pill tied to the rail with two ribbon bows.
 // Only the order guide: an unanswered gift call-to-action makes a quiet stream look flopped.
 const COUNTER_GUIDE_RAIL_OFFSET_Y = 21;
-const COUNTER_GUIDE_BADGE_W = 74;
-const COUNTER_GUIDE_BADGE_H = 18;
+const COUNTER_GUIDE_BADGE_W = 80;
+const COUNTER_GUIDE_BADGE_H = 21;
 // Nunito first: Fredoka has no Vietnamese glyphs, so accented letters would fall back glyph by glyph
-const COUNTER_GUIDE_TEXT_FONT = '800 11px "Nunito", "Fredoka", sans-serif';
+const COUNTER_GUIDE_TEXT_FONT = '800 11.2px "Nunito", "Fredoka", sans-serif';
 const COUNTER_GUIDE_SUBTEXT_FONT = '700 9.6px "Nunito", "Fredoka", sans-serif';
-const COUNTER_GUIDE_BADGE_FONT = '900 9px "Nunito", "Fredoka", sans-serif';
+const COUNTER_GUIDE_BADGE_FONT = '900 9.2px "Nunito", "Fredoka", sans-serif';
 /** Two-line bulletin plaque: rotating line on top, fixed line in the other language below. */
-const COUNTER_BULLETIN_PLAQUE_H = 36;
-const COUNTER_BULLETIN_LINE_OFFSET_Y = 7.5;
+const COUNTER_BULLETIN_PLAQUE_H = 40;
+const COUNTER_BULLETIN_LINE_OFFSET_Y = 7.4;
 const COUNTER_BULLETIN_MAIN_TEXT = '#3B2820';
 const COUNTER_BULLETIN_SUB_TEXT = '#7A5C50';
 const COUNTER_BULLETIN_TRIM_Y = COUNTER_TOP_Y + COUNTER_SURFACE_HEIGHT + COUNTER_GUIDE_RAIL_OFFSET_Y;
 /** Plaque centre below the rail line: leaves room for the labels stacked under the served cup. */
 const COUNTER_BULLETIN_CENTER_OFFSET_Y = 9;
 /** Each cached plaque bitmap covers this band around the plaque (bows and shadow included). */
-const COUNTER_BULLETIN_BAND_H = 64;
+const COUNTER_BULLETIN_BAND_H = 66;
 const COUNTER_BULLETIN_BAND_TOP = Math.round(
   COUNTER_BULLETIN_TRIM_Y + COUNTER_BULLETIN_CENTER_OFFSET_Y - COUNTER_BULLETIN_BAND_H / 2
 );
+
+const BULLETIN_EFFECT_STYLE = {
+  RADIUS: 15,
+  SIDE_CLEARANCE: 92,
+  MIN_PLAQUE_W: 376,
+  PROGRESS_BAR_H: 2.5,
+  PROGRESS_INSET_X: 14,
+  SHINE_WIDTH: 74,
+  DOT_RADIUS: 2.1,
+  ACTIVE_PILL_W: 11,
+  DOT_GAP: 4.5,
+  PRIORITY_GLOW: 'rgba(255, 206, 86, 0.34)',
+  PRIORITY_SPARKLE: '#FFD44D',
+  PAUSED_PLAQUE_BOTTOM: '#FFE8EE',
+  OPEN_PLAQUE_BOTTOM: '#FFF4EA',
+} as const;
 
 interface CounterGuidePalette {
   plaqueFill: string;
@@ -3880,6 +4301,13 @@ function fitBulletinLine(
   return lo > 0 ? `${text.slice(0, lo).trimEnd()}${ellipsis}` : ellipsis;
 }
 
+function easeOutBackBulletin(t: number): number {
+  const c1 = 1.15;
+  const c3 = c1 + 1;
+  const u = clamp01(t) - 1;
+  return 1 + c3 * u * u * u + c1 * u * u;
+}
+
 function drawBulletinTextLines(
   ctx: CanvasRenderingContext2D,
   mainText: string,
@@ -3888,6 +4316,7 @@ function drawBulletinTextLines(
   midY: number,
   mainColor: string,
   alpha: number,
+  offsetX: number,
   offsetY: number
 ): void {
   if (alpha <= 0.01) return;
@@ -3897,16 +4326,130 @@ function drawBulletinTextLines(
   ctx.textBaseline = 'middle';
   ctx.font = COUNTER_GUIDE_TEXT_FONT;
   ctx.fillStyle = mainColor;
-  ctx.fillText(mainText, textX, midY - COUNTER_BULLETIN_LINE_OFFSET_Y + 0.5 + offsetY);
+  ctx.fillText(mainText, textX + offsetX, midY - COUNTER_BULLETIN_LINE_OFFSET_Y + offsetY);
   ctx.font = COUNTER_GUIDE_SUBTEXT_FONT;
   ctx.fillStyle = COUNTER_BULLETIN_SUB_TEXT;
-  ctx.fillText(subText, textX, midY + COUNTER_BULLETIN_LINE_OFFSET_Y + 0.5 + offsetY);
+  ctx.fillText(subText, textX + offsetX, midY + COUNTER_BULLETIN_LINE_OFFSET_Y + offsetY);
+  ctx.restore();
+}
+
+function drawBulletinShineSweep(
+  ctx: CanvasRenderingContext2D,
+  plaqueX: number,
+  plaqueY: number,
+  plaqueW: number,
+  plaqueH: number,
+  sweepT: number
+): void {
+  if (sweepT <= 0 || sweepT >= 1) return;
+  const span = plaqueW + BULLETIN_EFFECT_STYLE.SHINE_WIDTH * 2;
+  const center = plaqueX - BULLETIN_EFFECT_STYLE.SHINE_WIDTH + span * sweepT;
+  ctx.save();
+  roundedRectPath(ctx, plaqueX + 1.5, plaqueY + 1.5, plaqueW - 3, plaqueH - 3, BULLETIN_EFFECT_STYLE.RADIUS - 1.5);
+  ctx.clip();
+  const grad = ctx.createLinearGradient(
+    center - BULLETIN_EFFECT_STYLE.SHINE_WIDTH * 0.5,
+    plaqueY,
+    center + BULLETIN_EFFECT_STYLE.SHINE_WIDTH * 0.5,
+    plaqueY + plaqueH
+  );
+  grad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+  grad.addColorStop(0.5, 'rgba(255, 255, 255, 0.44)');
+  grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(plaqueX, plaqueY, plaqueW, plaqueH);
+  ctx.restore();
+}
+
+function drawBulletinProgressRail(
+  ctx: CanvasRenderingContext2D,
+  plaqueX: number,
+  plaqueY: number,
+  plaqueW: number,
+  plaqueH: number,
+  ratio: number,
+  fillColor: string
+): void {
+  const railW = Math.max(0, plaqueW - BULLETIN_EFFECT_STYLE.PROGRESS_INSET_X * 2);
+  const railX = plaqueX + BULLETIN_EFFECT_STYLE.PROGRESS_INSET_X;
+  const railY = plaqueY + plaqueH - BULLETIN_EFFECT_STYLE.PROGRESS_BAR_H - 2;
+  ctx.save();
+  roundedRectPath(ctx, railX, railY, railW, BULLETIN_EFFECT_STYLE.PROGRESS_BAR_H, 1.5);
+  ctx.fillStyle = 'rgba(59, 40, 32, 0.08)';
+  ctx.fill();
+  const fillW = Math.max(3, railW * clamp01(ratio));
+  roundedRectPath(ctx, railX, railY, fillW, BULLETIN_EFFECT_STYLE.PROGRESS_BAR_H, 1.5);
+  ctx.fillStyle = fillColor;
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawBulletinRightIndicators(
+  ctx: CanvasRenderingContext2D,
+  plaqueX: number,
+  plaqueW: number,
+  midY: number,
+  totalSlides: number,
+  activeIdx: number,
+  dotActiveColor: string,
+  heartColor: string,
+  elapsedSec: number,
+  isPriority: boolean
+): void {
+  const B = BULLETIN_EFFECT_STYLE;
+  const rightCenter = plaqueX + plaqueW - COUNTER_BULLETIN_HEART_AREA_W * 0.5 - 2;
+  ctx.save();
+
+  // Gentle breathing heart right-aligned on the card
+  const heartPulse = 1 + Math.max(0, Math.sin(elapsedSec * 3.4)) * (isPriority ? 0.22 : 0.1);
+  ctx.save();
+  ctx.translate(rightCenter + 8, midY - (isPriority ? 0 : 4.5));
+  ctx.scale(heartPulse, heartPulse);
+  ctx.beginPath();
+  traceHeart(ctx, 0, 0, isPriority ? 10.5 : 8.5);
+  ctx.fillStyle = isPriority ? B.PRIORITY_SPARKLE : heartColor;
+  ctx.fill();
+  ctx.lineWidth = 1.3;
+  ctx.strokeStyle = DRINK_BAR_PALETTE.OUTLINE;
+  ctx.stroke();
+  ctx.restore();
+
+  if (isPriority) {
+    // Twinkling gold sparkles around the plaque corners for VIP unlock announcement
+    const glint = 0.55 + 0.45 * Math.sin(elapsedSec * 8.5);
+    ctx.globalAlpha *= glint;
+    ctx.fillStyle = B.PRIORITY_SPARKLE;
+    ctx.beginPath();
+    traceSparkle(ctx, rightCenter - 10, midY - 6, 4.2);
+    ctx.fill();
+    ctx.beginPath();
+    traceSparkle(ctx, plaqueX + 10, midY - 12, 3.6);
+    ctx.fill();
+    ctx.restore();
+    return;
+  }
+
+  // Slide pager capsule-dots (`● ○ ○`) showing the current slide cleanly
+  const totalDotsW =
+    (totalSlides - 1) * (B.DOT_RADIUS * 2 + B.DOT_GAP) + B.ACTIVE_PILL_W;
+  let cursorX = rightCenter + 6 - totalDotsW * 0.5;
+  const dotY = midY + 7.5;
+  for (let i = 0; i < totalSlides; i += 1) {
+    const isActive = i === activeIdx;
+    const w = isActive ? B.ACTIVE_PILL_W : B.DOT_RADIUS * 2;
+    const h = B.DOT_RADIUS * 2;
+    roundedRectPath(ctx, cursorX, dotY - h * 0.5, w, h, h * 0.5);
+    ctx.fillStyle = isActive ? dotActiveColor : 'rgba(59, 40, 32, 0.16)';
+    ctx.fill();
+    cursorX += w + B.DOT_GAP;
+  }
+
   ctx.restore();
 }
 
 /**
  * "📢 BẢNG TIN" plaque on the counter rail: cached plaque shell per theme/language + clipped 2-line bilingual
- * text supporting a high-priority queue (unlocks/new orders for 4.5s) and 7s rotating default slides.
+ * text supporting smooth diagonal slide+shine transitions, slide pager dots, and progress rail.
  */
 function drawCounterBulletin(
   ctx: CanvasRenderingContext2D,
@@ -3918,6 +4461,20 @@ function drawCounterBulletin(
   activeBulletinPair: BulletinPair | null = null
 ): void {
   const plaqueW = resolveCounterBulletinWidth(ctx, language);
+  const plaqueX = Math.round(WIDTH * 0.5 - plaqueW * 0.5);
+  const plaqueH = COUNTER_BULLETIN_PLAQUE_H;
+  const plaqueY = Math.round(COUNTER_BULLETIN_TRIM_Y + COUNTER_BULLETIN_CENTER_OFFSET_Y - plaqueH * 0.5);
+
+  const isPriority = Boolean(!ordersPaused && activeBulletinPair);
+  if (isPriority) {
+    // Subtle golden outer aura when a high-priority unlock banner is playing
+    ctx.save();
+    roundedRectPath(ctx, plaqueX - 3, plaqueY - 3, plaqueW + 6, plaqueH + 6, BULLETIN_EFFECT_STYLE.RADIUS + 2);
+    ctx.fillStyle = BULLETIN_EFFECT_STYLE.PRIORITY_GLOW;
+    ctx.fill();
+    ctx.restore();
+  }
+
   const shellCanvas = resolveCounterBulletinShellCache(language, ordersPaused, theme, plaqueW);
   if (shellCanvas) {
     ctx.drawImage(shellCanvas, 0, COUNTER_BULLETIN_BAND_TOP);
@@ -3926,8 +4483,11 @@ function drawCounterBulletin(
   }
 
   const elapsedMs = elapsedSec * 1000;
+  const defaultSlides = getDefaultBulletinSlides(activeMenuCategory);
   let pair: BulletinPair;
   let slideKey: string;
+  let activeIdx = 0;
+  let cycleRatio = 1;
   if (ordersPaused) {
     pair = COUNTER_BULLETIN_PAUSED_PAIR;
     slideKey = `paused_${language}`;
@@ -3935,17 +4495,15 @@ function drawCounterBulletin(
     pair = activeBulletinPair;
     slideKey = `priority_${language}_${pair.vi}_${pair.en}`;
   } else {
-    const slides = getDefaultBulletinSlides(activeMenuCategory);
-    const slideIdx = Math.floor(elapsedMs / COUNTER_BULLETIN_TIMING.ROTATE_MS) % slides.length;
-    pair = slides[slideIdx];
-    slideKey = `default_${language}_${activeMenuCategory}_${slideIdx}`;
+    activeIdx = Math.floor(elapsedMs / COUNTER_BULLETIN_TIMING.ROTATE_MS) % defaultSlides.length;
+    const localCycleMs = elapsedMs % COUNTER_BULLETIN_TIMING.ROTATE_MS;
+    cycleRatio = 1 - localCycleMs / COUNTER_BULLETIN_TIMING.ROTATE_MS;
+    pair = defaultSlides[activeIdx];
+    slideKey = `default_${language}_${activeMenuCategory}_${activeIdx}`;
   }
 
   const { mainText, subText } = resolveBulletinTextLines(pair, language);
-  const plaqueX = Math.round(WIDTH * 0.5 - plaqueW * 0.5);
-  const plaqueH = COUNTER_BULLETIN_PLAQUE_H;
-  const plaqueY = Math.round(COUNTER_BULLETIN_TRIM_Y + COUNTER_BULLETIN_CENTER_OFFSET_Y - plaqueH * 0.5);
-  const midY = plaqueY + plaqueH * 0.5;
+  const midY = plaqueY + plaqueH * 0.5 - 1;
   const textX = plaqueX + COUNTER_BULLETIN_PAD_X + COUNTER_GUIDE_BADGE_W + COUNTER_BULLETIN_TEXT_GAP;
   const availableTextW =
     plaqueW -
@@ -3993,15 +4551,16 @@ function drawCounterBulletin(
   const rawProgress =
     (elapsedMs - bulletinTransition.transitionStartMs) / COUNTER_BULLETIN_TIMING.TRANSITION_MS;
   const clamped = clamp01(rawProgress);
-  const eased = 1 - Math.pow(1 - clamped, 3);
+  const easedOut = 1 - Math.pow(1 - clamped, 3);
+  const easedIn = easeOutBackBulletin(clamped);
   const mainColor = ordersPaused ? COUNTER_GUIDE_PAUSED.text : COUNTER_BULLETIN_MAIN_TEXT;
 
   ctx.save();
   ctx.beginPath();
-  ctx.rect(textX - 1, plaqueY + 3, availableTextW + 2, plaqueH - 6);
+  ctx.rect(textX - 2, plaqueY + 3, availableTextW + 4, plaqueH - 7);
   ctx.clip();
 
-  if (eased < 1 && bulletinTransition.prevMainFit) {
+  if (clamped < 1 && bulletinTransition.prevMainFit) {
     drawBulletinTextLines(
       ctx,
       bulletinTransition.prevMainFit,
@@ -4009,8 +4568,9 @@ function drawCounterBulletin(
       textX,
       midY,
       mainColor,
-      1 - eased,
-      -COUNTER_BULLETIN_TIMING.SLIDE_OFFSET_PX * eased
+      1 - easedOut,
+      -COUNTER_BULLETIN_TIMING.SLIDE_OFFSET_X_PX * easedOut,
+      -COUNTER_BULLETIN_TIMING.SLIDE_OFFSET_PX * easedOut
     );
     drawBulletinTextLines(
       ctx,
@@ -4019,8 +4579,9 @@ function drawCounterBulletin(
       textX,
       midY,
       mainColor,
-      eased,
-      COUNTER_BULLETIN_TIMING.SLIDE_OFFSET_PX * (1 - eased)
+      easedOut,
+      COUNTER_BULLETIN_TIMING.SLIDE_OFFSET_X_PX * (1 - easedIn),
+      COUNTER_BULLETIN_TIMING.SLIDE_OFFSET_PX * (1 - easedIn)
     );
   } else {
     drawBulletinTextLines(
@@ -4031,10 +4592,43 @@ function drawCounterBulletin(
       midY,
       mainColor,
       1,
+      0,
       0
     );
   }
   ctx.restore();
+
+  // Diagonal glossy shine beam across plaque on each slice transition
+  if (clamped < 1) {
+    drawBulletinShineSweep(ctx, plaqueX, plaqueY, plaqueW, plaqueH, clamped);
+  }
+
+  // Live slide dots + beating heart/priority sparkles + bottom progress rail
+  const activeBadgeColor = ordersPaused ? COUNTER_GUIDE_PAUSED.badgeBottom : theme.palette.bulletinBadgeBottom;
+  const activeHeartColor = ordersPaused ? COUNTER_GUIDE_PAUSED.heart : theme.palette.bulletinHeart;
+  if (!ordersPaused) {
+    drawBulletinProgressRail(
+      ctx,
+      plaqueX,
+      plaqueY,
+      plaqueW,
+      plaqueH,
+      isPriority ? 1 - clamped : cycleRatio,
+      isPriority ? BULLETIN_EFFECT_STYLE.PRIORITY_SPARKLE : activeBadgeColor
+    );
+    drawBulletinRightIndicators(
+      ctx,
+      plaqueX,
+      plaqueW,
+      midY + 1,
+      defaultSlides.length,
+      activeIdx,
+      activeBadgeColor,
+      activeHeartColor,
+      elapsedSec,
+      isPriority
+    );
+  }
 }
 
 function createCounterBulletinBand(): { canvas: HTMLCanvasElement; bandCtx: CanvasRenderingContext2D } | null {
@@ -4064,9 +4658,9 @@ function resolveCounterBulletinShellCache(
   return band.canvas;
 }
 
-const COUNTER_BULLETIN_PAD_X = 6;
-const COUNTER_BULLETIN_TEXT_GAP = 10;
-const COUNTER_BULLETIN_HEART_AREA_W = 22;
+const COUNTER_BULLETIN_PAD_X = 9;
+const COUNTER_BULLETIN_TEXT_GAP = 14;
+const COUNTER_BULLETIN_HEART_AREA_W = 46;
 
 /** Fixed plaque width per language computed across all default slides so rotating tabs/slides never jump. */
 function resolveCounterBulletinWidth(ctx: CanvasRenderingContext2D, language: Language): number {
@@ -4092,9 +4686,9 @@ function resolveCounterBulletinWidth(ctx: CanvasRenderingContext2D, language: La
   ctx.restore();
 
   const resolvedW = Math.min(
-    WIDTH - 64,
+    WIDTH - BULLETIN_EFFECT_STYLE.SIDE_CLEARANCE,
     Math.max(
-      360,
+      BULLETIN_EFFECT_STYLE.MIN_PLAQUE_W,
       Math.ceil(
         COUNTER_BULLETIN_PAD_X * 2 +
           COUNTER_GUIDE_BADGE_W +
@@ -4129,34 +4723,45 @@ function drawCounterBulletinShell(
   const plaqueH = COUNTER_BULLETIN_PLAQUE_H;
   const plaqueX = Math.round(WIDTH * 0.5 - plaqueW * 0.5);
   const plaqueY = Math.round(COUNTER_BULLETIN_TRIM_Y + COUNTER_BULLETIN_CENTER_OFFSET_Y - plaqueH * 0.5);
-  const radius = 14;
+  const radius = BULLETIN_EFFECT_STYLE.RADIUS;
   const midY = plaqueY + plaqueH * 0.5;
 
   ctx.save();
-  // Soft cartoon drop shadow
-  roundedRectPath(ctx, plaqueX, plaqueY + 2.5, plaqueW, plaqueH, radius);
-  ctx.fillStyle = 'rgba(59, 40, 32, 0.24)';
+  // Soft layered cartoon drop shadow
+  roundedRectPath(ctx, plaqueX, plaqueY + 3, plaqueW, plaqueH, radius);
+  ctx.fillStyle = 'rgba(59, 40, 32, 0.22)';
   ctx.fill();
 
-  // Cream plaque body
+  // Warm gradient plaque body
+  const plaqueGrad = ctx.createLinearGradient(0, plaqueY, 0, plaqueY + plaqueH);
+  plaqueGrad.addColorStop(0, palette.plaqueFill);
+  plaqueGrad.addColorStop(
+    1,
+    ordersPaused ? BULLETIN_EFFECT_STYLE.PAUSED_PLAQUE_BOTTOM : BULLETIN_EFFECT_STYLE.OPEN_PLAQUE_BOTTOM
+  );
   roundedRectPath(ctx, plaqueX, plaqueY, plaqueW, plaqueH, radius);
-  ctx.fillStyle = palette.plaqueFill;
+  ctx.fillStyle = plaqueGrad;
   ctx.fill();
   ctx.lineWidth = 2.5;
   ctx.strokeStyle = DRINK_BAR_PALETTE.OUTLINE;
   ctx.stroke();
 
-  // Dotted pink stitch just inside the rim
+  // Crisp inner glossy top highlight rim
+  roundedRectPath(ctx, plaqueX + 10, plaqueY + 2.5, plaqueW - 20, 4.5, 2.2);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+  ctx.fill();
+
+  // Subtle dotted stitch border inside the rim
   ctx.save();
-  ctx.setLineDash([1.6, 3.4]);
+  ctx.setLineDash([1.6, 3.6]);
   ctx.lineCap = 'round';
   roundedRectPath(ctx, plaqueX + 3.5, plaqueY + 3.5, plaqueW - 7, plaqueH - 7, radius - 3.5);
-  ctx.lineWidth = 1.5;
+  ctx.lineWidth = 1.4;
   ctx.strokeStyle = palette.dotBorder;
   ctx.stroke();
   ctx.restore();
 
-  // Candy-pink label badge ("📢 BẢNG TIN" / paused label)
+  // Candy-pink pill badge ("📢 BẢNG TIN" / paused label)
   const badgeX = plaqueX + COUNTER_BULLETIN_PAD_X;
   const badgeY = midY - COUNTER_GUIDE_BADGE_H * 0.5;
   const badgeGrad = ctx.createLinearGradient(0, badgeY, 0, badgeY + COUNTER_GUIDE_BADGE_H);
@@ -4165,11 +4770,11 @@ function drawCounterBulletinShell(
   roundedRectPath(ctx, badgeX, badgeY, COUNTER_GUIDE_BADGE_W, COUNTER_GUIDE_BADGE_H, COUNTER_GUIDE_BADGE_H * 0.5);
   ctx.fillStyle = badgeGrad;
   ctx.fill();
-  ctx.lineWidth = 1.5;
+  ctx.lineWidth = 1.6;
   ctx.strokeStyle = DRINK_BAR_PALETTE.OUTLINE;
   ctx.stroke();
-  roundedRectPath(ctx, badgeX + 5, badgeY + 2.5, COUNTER_GUIDE_BADGE_W - 10, 4, 2);
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+  roundedRectPath(ctx, badgeX + 6, badgeY + 2.5, COUNTER_GUIDE_BADGE_W - 12, 4.5, 2.2);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.48)';
   ctx.fill();
 
   ctx.font = COUNTER_GUIDE_BADGE_FONT;
@@ -4182,16 +4787,16 @@ function drawCounterBulletinShell(
     midY + 0.6
   );
 
-  // Tiny heart at the right end
+  // Delicate vertical divider between badge and rotating news column
+  const dividerX = badgeX + COUNTER_GUIDE_BADGE_W + 6.5;
   ctx.beginPath();
-  traceHeart(ctx, plaqueX + plaqueW - COUNTER_BULLETIN_HEART_AREA_W * 0.5 - 3, midY + 0.5, 9);
-  ctx.fillStyle = palette.heart;
-  ctx.fill();
-  ctx.lineWidth = 1.3;
-  ctx.strokeStyle = DRINK_BAR_PALETTE.OUTLINE;
+  ctx.moveTo(dividerX, plaqueY + 9);
+  ctx.lineTo(dividerX, plaqueY + plaqueH - 10);
+  ctx.lineWidth = 1.4;
+  ctx.strokeStyle = palette.dotBorder;
   ctx.stroke();
 
-  // Ribbon bows tying both ends to the rail
+  // Ribbon bows tying both ends cleanly to the rail
   drawRibbonBow(ctx, plaqueX - 2, midY, palette.bow);
   drawRibbonBow(ctx, plaqueX + plaqueW + 2, midY, palette.bow);
   ctx.restore();

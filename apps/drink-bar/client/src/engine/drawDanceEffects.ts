@@ -999,6 +999,105 @@ export function drawAptEffects(ctx: CanvasRenderingContext2D, dance: DanceMotion
   }
 }
 
+const HEY_FX = {
+  COLORS: ['#FF5C8A', '#FFD166', '#5CE1E6'],
+  /** Skirt (hips) center below the head center (px) and its swing share of the hip shake (front view, as drawn). */
+  HIPS_BELOW_HEAD_PX: 104,
+  SKIRT_SWING_SHARE: 0.6,
+  /** Hip motion arcs show while the hips are at least this far out to a side (px). */
+  HIP_ARC_MIN_SHIFT_PX: 5,
+  /** "YEAH!" bubble: never lower than this far above the head center. */
+  SHOUT_ABOVE_HEAD_PX: 50,
+} as const;
+
+/** Impact lines bursting off a fist right on the beat. */
+function drawFistImpactLines(ctx: CanvasRenderingContext2D, x: number, y: number, beatFrac: number): void {
+  if (beatFrac >= 0.4) return;
+  ctx.save();
+  ctx.globalAlpha *= 1 - beatFrac / 0.4;
+  ctx.strokeStyle = '#FFD166';
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 6; i += 1) {
+    const a = -Math.PI / 2 + (i - 2.5) * 0.42;
+    const r1 = 26 + (1 - beatFrac) * 6;
+    ctx.beginPath();
+    ctx.moveTo(x + Math.cos(a) * 14, y + Math.sin(a) * 14);
+    ctx.lineTo(x + Math.cos(a) * r1, y + Math.sin(a) * r1);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** "))" motion arcs on the side the hips are swinging to (front view; the back view draws its own). */
+function drawHipSwingArcs(ctx: CanvasRenderingContext2D, dance: DanceMotion, cx: number, headY: number): void {
+  const shift = dance.hipShakeX;
+  if (Math.abs(shift) < HEY_FX.HIP_ARC_MIN_SHIFT_PX || dance.isBackFacing) return;
+  const side = shift < 0 ? -1 : 1;
+  const hipX = cx + shift * HEY_FX.SKIRT_SWING_SHARE;
+  const hipY = headY + HEY_FX.HIPS_BELOW_HEAD_PX;
+  ctx.save();
+  ctx.globalAlpha *= Math.min(1, (Math.abs(shift) - HEY_FX.HIP_ARC_MIN_SHIFT_PX) / 6);
+  ctx.strokeStyle = '#F0788C';
+  ctx.lineWidth = 2.6;
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 2; i += 1) {
+    const r = 9 + i * 5;
+    const x = hipX + side * (46 + i * 6);
+    ctx.beginPath();
+    if (side > 0) ctx.arc(x - r, hipY, r, -0.6, 0.6);
+    else ctx.arc(x + r, hipY, r, Math.PI - 0.6, Math.PI + 0.6);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/**
+ * Cổ Động Vui overlays (DANCE_CUES.HAY routine beats): "YEAH!" bursts off the raised fist, impact lines on every
+ * fist pump and a spark where the fists bump on the "and", sparkles on the jazz hands, hip swing arcs, spin
+ * ribbons.
+ */
+export function drawHeyHeyEffects(ctx: CanvasRenderingContext2D, dance: DanceMotion, cx: number, headY: number, shout: string): void {
+  const Q = DANCE_CUES.HAY;
+  const beatInCount = dance.beatIndex % DANCE_BEATS_PER_COUNT;
+  const routineBeat = dance.poseCount * DANCE_BEATS_PER_COUNT + beatInCount;
+  const beatFrac = dance.beatFrac;
+  const pop = 1 - beatFrac;
+  const isLeftHigher = dance.leftHandY < dance.rightHandY;
+  const fistX = isLeftHigher ? dance.leftHandX : dance.rightHandX;
+  const fistY = Math.min(dance.leftHandY, dance.rightHandY);
+
+  if (dance.spinProgress >= 0) drawSpinRibbons(ctx, cx, headY + 70, dance.spinProgress);
+  drawHipSwingArcs(ctx, dance, cx, headY);
+
+  if (isBeatInRanges(Q.JAZZ_BEATS, routineBeat)) {
+    const twinkle = Math.sin(beatFrac * Math.PI * 4);
+    drawDanceSparkleStar(ctx, dance.leftHandX - 14, dance.leftHandY - 10, 3 + Math.abs(twinkle) * 3, HEY_FX.COLORS[1]);
+    drawDanceSparkleStar(ctx, dance.rightHandX + 14, dance.rightHandY - 10, 3 + Math.abs(twinkle) * 3, HEY_FX.COLORS[2]);
+  }
+  const isPump = isBeatInRanges(Q.PUMP_BEATS, routineBeat);
+  if (isPump || isBeatInRanges(Q.HEY_FIST_BEATS, routineBeat)) drawFistImpactLines(ctx, fistX, fistY, beatFrac);
+  if (isPump && beatFrac > 0.35 && beatFrac < 0.75) {
+    // The fists bump together in front of the belly on the "and"
+    const t = (beatFrac - 0.35) / 0.4;
+    const bumpX = (dance.leftHandX + dance.rightHandX) / 2;
+    const bumpY = (dance.leftHandY + dance.rightHandY) / 2 - 8;
+    ctx.save();
+    ctx.globalAlpha *= Math.sin(t * Math.PI);
+    drawDanceSparkleStar(ctx, bumpX, bumpY, 4 + t * 4, HEY_FX.COLORS[routineBeat % HEY_FX.COLORS.length]);
+    ctx.restore();
+  }
+  if (isBeatInRanges(Q.SHOUT_BEATS, routineBeat)) {
+    const isBothUp = Math.abs(dance.leftHandY - dance.rightHandY) < 14;
+    const bx = isBothUp ? cx : fistX + (isLeftHigher ? -18 : 18);
+    const by = Math.min(fistY, headY - HEY_FX.SHOUT_ABOVE_HEAD_PX) - 30;
+    ctx.save();
+    ctx.globalAlpha *= Math.min(1, pop * 1.6);
+    drawShoutBubble(ctx, bx, by - beatFrac * 12, 0.85 + pop * 0.3, shout, '#FFE066', '#E8335E');
+    ctx.restore();
+  }
+}
+
 /** Pastel sweeping spotlights for dances without custom spotlight rigs. */
 export function drawDanceSweepBeams(
   ctx: CanvasRenderingContext2D,
@@ -1075,4 +1174,127 @@ export function drawUniversalDanceStageFx(
   cx: number
 ): void {
   drawDanceFloorPulseRing(ctx, cx, dance, dance.accentColors);
+}
+
+const SPOTLIGHT_ORIGIN_Y = 86;
+const IDOL_HALO_COLORS: readonly string[] = ['#FFD166', '#FF7EB6', '#70D6FF', '#F7C95B', '#FF99C8', '#A0E7E5'];
+
+/** Ngôi Sao Sân Khấu: three swaying idol beams (pink, gold, cyan) from the ceiling to the counter. */
+export function drawIdolStageSpotlights(
+  ctx: CanvasRenderingContext2D,
+  blend: number,
+  elapsedSec: number,
+  beatPulse = 0.5
+): void {
+  ctx.save();
+  ctx.globalAlpha = (0.3 + beatPulse * 0.2) * blend;
+  const swayA = Math.sin(elapsedSec * 4.8) * 34;
+  const swayB = Math.cos(elapsedSec * 3.9) * 30;
+
+  // Sakura pink left stage beam (starts cleanly from ceiling edge with soft top fade)
+  const leftGrad = ctx.createLinearGradient(220, SPOTLIGHT_ORIGIN_Y, 340 + swayA, 660);
+  leftGrad.addColorStop(0, 'rgba(255, 130, 186, 0)');
+  leftGrad.addColorStop(0.18, 'rgba(255, 130, 186, 0.85)');
+  leftGrad.addColorStop(1, 'rgba(255, 130, 186, 0)');
+  ctx.fillStyle = leftGrad;
+  ctx.beginPath();
+  ctx.moveTo(205, SPOTLIGHT_ORIGIN_Y);
+  ctx.lineTo(248, SPOTLIGHT_ORIGIN_Y);
+  ctx.lineTo(425 + swayA, 660);
+  ctx.lineTo(255 + swayA, 660);
+  ctx.closePath();
+  ctx.fill();
+
+  // Golden center Idol beam
+  const centerGrad = ctx.createLinearGradient(360, SPOTLIGHT_ORIGIN_Y, 360 + swayB * 0.4, 660);
+  centerGrad.addColorStop(0, 'rgba(255, 224, 120, 0)');
+  centerGrad.addColorStop(0.18, 'rgba(255, 224, 120, 0.75)');
+  centerGrad.addColorStop(1, 'rgba(255, 224, 120, 0)');
+  ctx.fillStyle = centerGrad;
+  ctx.beginPath();
+  ctx.moveTo(335, SPOTLIGHT_ORIGIN_Y);
+  ctx.lineTo(385, SPOTLIGHT_ORIGIN_Y);
+  ctx.lineTo(445 + swayB * 0.4, 660);
+  ctx.lineTo(275 + swayB * 0.4, 660);
+  ctx.closePath();
+  ctx.fill();
+
+  // Sky cyan right stage beam
+  const rightGrad = ctx.createLinearGradient(500, SPOTLIGHT_ORIGIN_Y, 380 - swayA, 660);
+  rightGrad.addColorStop(0, 'rgba(112, 214, 255, 0)');
+  rightGrad.addColorStop(0.18, 'rgba(112, 214, 255, 0.82)');
+  rightGrad.addColorStop(1, 'rgba(112, 214, 255, 0)');
+  ctx.fillStyle = rightGrad;
+  ctx.beginPath();
+  ctx.moveTo(472, SPOTLIGHT_ORIGIN_Y);
+  ctx.lineTo(515, SPOTLIGHT_ORIGIN_Y);
+  ctx.lineTo(465 - swayA, 660);
+  ctx.lineTo(295 - swayA, 660);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+/** Ngôi Sao Sân Khấu: ring of stars and hearts orbiting the barista. */
+export function drawIdolHaloRing(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  elapsedSec: number,
+  blend: number
+): void {
+  const radiusX = 82;
+  const radiusY = 66;
+  ctx.save();
+  ctx.globalAlpha = 0.85 * blend;
+  for (let i = 0; i < 6; i += 1) {
+    const angle = elapsedSec * 1.9 + (Math.PI * 2 * i) / 6;
+    const ox = cx + Math.cos(angle) * radiusX;
+    const oy = cy + Math.sin(angle) * radiusY;
+    if (i % 2 === 0) {
+      drawDanceSparkleStar(ctx, ox, oy, 7.5 + Math.sin(elapsedSec * 6 + i) * 1.5, IDOL_HALO_COLORS[i]);
+    } else {
+      drawFloatingHeart(ctx, ox, oy, 6.2);
+    }
+  }
+  ctx.restore();
+}
+
+/** Warm + cool party beams (Quẩy Nhiệt, Vũ Điệu Cao Bồi, Tháp Tay Funky). */
+export function drawPartyHypeSpotlights(
+  ctx: CanvasRenderingContext2D,
+  blend: number,
+  elapsedSec: number,
+  beatPulse = 0.5
+): void {
+  ctx.save();
+  ctx.globalAlpha = (0.24 + beatPulse * 0.14) * blend;
+  const sway = Math.sin(elapsedSec * 4.2) * 28;
+
+  const leftGrad = ctx.createLinearGradient(240, SPOTLIGHT_ORIGIN_Y, 330 + sway, 660);
+  leftGrad.addColorStop(0, 'rgba(255, 214, 138, 0)');
+  leftGrad.addColorStop(0.18, 'rgba(255, 214, 138, 0.8)');
+  leftGrad.addColorStop(1, 'rgba(255, 214, 138, 0)');
+  ctx.fillStyle = leftGrad;
+  ctx.beginPath();
+  ctx.moveTo(222, SPOTLIGHT_ORIGIN_Y);
+  ctx.lineTo(262, SPOTLIGHT_ORIGIN_Y);
+  ctx.lineTo(410 + sway, 660);
+  ctx.lineTo(250 + sway, 660);
+  ctx.closePath();
+  ctx.fill();
+
+  const rightGrad = ctx.createLinearGradient(480, SPOTLIGHT_ORIGIN_Y, 390 - sway, 660);
+  rightGrad.addColorStop(0, 'rgba(174, 226, 244, 0)');
+  rightGrad.addColorStop(0.18, 'rgba(174, 226, 244, 0.8)');
+  rightGrad.addColorStop(1, 'rgba(174, 226, 244, 0)');
+  ctx.fillStyle = rightGrad;
+  ctx.beginPath();
+  ctx.moveTo(458, SPOTLIGHT_ORIGIN_Y);
+  ctx.lineTo(498, SPOTLIGHT_ORIGIN_Y);
+  ctx.lineTo(470 - sway, 660);
+  ctx.lineTo(310 - sway, 660);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
 }

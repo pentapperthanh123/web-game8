@@ -504,7 +504,7 @@ export const AutoBotBarPanel: React.FC<AutoBotBarPanelProps> = ({
             <button
               key={rung.rank}
               type="button"
-              onClick={() => triggerGiftRungSimulation(rung.anchorGifts[0], rung.minCoins, viewerName)}
+              onClick={() => triggerGiftRungSimulation(rung.anchorGifts[0], rung.anchorCoins, viewerName)}
               className={`bar-btn ${GIFT_RUNG_BUTTON_CLASSES[rung.rank - 1]} px-1.5 py-1 text-[10px] font-black text-[#3B2820] inline-flex items-center justify-center gap-1 cursor-pointer`}
             >
               <Gift className="w-3 h-3 shrink-0 text-[#B57400]" />
@@ -512,7 +512,7 @@ export const AutoBotBarPanel: React.FC<AutoBotBarPanelProps> = ({
                 {msg.btnGiftRung
                   .replace('{rank}', String(rung.rank))
                   .replace('{gift}', rung.anchorGifts[0])
-                  .replace('{coins}', rung.minCoins.toLocaleString())}
+                  .replace('{coins}', rung.anchorCoins.toLocaleString())}
               </span>
             </button>
           ))}

@@ -41,6 +41,7 @@ import type {
   TikTokStatusPayload,
 } from '@shared/types';
 import { AutoBotBarPanel } from './components/AutoBotBarPanel';
+import { CharacterSkinControls } from './components/CharacterSkinControls';
 import { LiveControlsPanel } from './components/LiveControlsPanel';
 import { LivePreviewPanel } from './components/LivePreviewPanel';
 import { ManualVoicePanel } from './components/ManualVoicePanel';
@@ -616,6 +617,8 @@ export const App: React.FC = () => {
             language={config.language}
             onSelectTheme={handleChangeTheme}
           />
+
+          <CharacterSkinControls language={config.language} />
 
           <AutoBotBarPanel
             language={config.language}

@@ -187,7 +187,7 @@ export function drawTetSilkScarf(
   ctx.restore();
 }
 
-function drawTetWindowMullions(ctx: CanvasRenderingContext2D): void {
+export function drawTetWindowMullions(ctx: CanvasRenderingContext2D): void {
   const { X: winX, Y: winY, W: winW, H: winH, R: winR, MID_Y_OFFSET } = TET_WINDOW_BOUNDS;
   const midX = winX + winW * 0.5;
   const midY = winY + MID_Y_OFFSET;

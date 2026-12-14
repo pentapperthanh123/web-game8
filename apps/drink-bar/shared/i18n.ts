@@ -1,3 +1,4 @@
+import type { CharacterId, SkinChoice } from './characterCatalog';
 import type {
   AutoBotPace,
   BaristaExpression,
@@ -14,6 +15,7 @@ import type {
 import { composeDialogue, DIALOGUE_INTENT } from '@dialogue/dialogueComposer';
 import { sanitizeDisplayName } from '@tts-safety/ttsSafetyFilter';
 import { getBaristaPhrases } from './baristaVoice';
+import { buildSisterGreetingVariants } from './chatGreeting';
 import { getRecipeLabel, isColdOnlyRecipe, RECIPE_MAP } from './recipes';
 import { getToppingLabel, PEARL_TOPPINGS } from './toppings';
 import type { WindowTimeMode } from './windowTimePhase';
@@ -42,12 +44,7 @@ export interface DrinkBarMessages {
   ctaToppingUnlockHint: string;
   ctaToppingUnlockSubHint: string;
   ctaOwnerTitle: string;
-  ctaOwnerLineGolden: string;
-  ctaOwnerLineParty: string;
-  ctaOwnerLineCrown: string;
   ctaOwnerActivePerks: string;
-  ctaOwnerDethroneHint: string;
-  giftCoinsUnit: string;
   toppingFollowHintSpeech: string;
   /** Locked viewer asked for toppings: {name} = nickname, {toppings} = topping names. */
   toppingFollowAddHint: string;
@@ -175,6 +172,16 @@ export interface DrinkBarMessages {
   btnTestFrogShake: string;
   btnTestFrogFrantic: string;
   btnTestFrogCheer: string;
+  /** Admin "Character & Skin" card (never shown on the live view). */
+  characterPanelTitle: string;
+  characterPanelHint: string;
+  characterModelLabel: string;
+  characterSkinLabel: string;
+  characterDebugSkeleton: string;
+  characterDebugOn: string;
+  characterDebugOff: string;
+  characterDisplayNames: Readonly<Record<CharacterId, string>>;
+  skinDisplayNames: Readonly<Record<SkinChoice, string>>;
   /** Admin: window sky time-of-day test (theme card). */
   windowTimeLabel: string;
   windowTimeModes: Readonly<Record<WindowTimeMode, string>>;
@@ -240,6 +247,8 @@ export interface DrinkBarMessages {
   ownerBrandTitle: string;
   /** Right board slide 2 tier copy for Honorary Owner / Owner progression. */
   ownerRoleHonorary: string;
+  /** Guide board tier chip: how long the perk / role lasts, `{mins}` minutes (short: "15p"). */
+  ownerTierDurationLabel: string;
   ownerRoleFull: string;
   treatFreeToppingTitle: string;
   treatThemeSwitchTitle: string;
@@ -247,10 +256,9 @@ export interface DrinkBarMessages {
   treatGiftRosa: string;
   treatActiveFreeToppingLabel: string;
   treatActiveThemeSwitchLabel: string;
-  ownerTierDurationLabel: string;
+  ownerGiftDoughnut: string;
+  ownerGiftLittleCrown: string;
   ownerGiftHandHearts: string;
-  ownerGiftCorgi: string;
-  ownerGiftGalaxy: string;
   ownerPerksSummary: string;
   ownerActiveCrownLabel: string;
   ownerOutbidHint: string;
@@ -365,19 +373,14 @@ const EN_MESSAGES: DrinkBarMessages = {
   ctaOrderCustomizeHint: 'less ice · less sugar · no ice',
   ctaDonateTitle: 'SHOWTIME',
   ctaDanceRowLabel: 'Dance {dance}',
-  ctaDanceSmall: 'VIP + Heart Sway',
+  ctaDanceSmall: 'VIP + Cupid',
   ctaDanceMedium: 'VIP + Groove Wave',
   ctaDanceLarge: 'Top 1 + Party Hype',
   ctaToppingTitle: '+ TOPPING',
   ctaToppingUnlockHint: '🧋 Type: drink + topping',
   ctaToppingUnlockSubHint: 'Gõ: tên món + tên topping',
   ctaOwnerTitle: 'OWNER',
-  ctaOwnerLineGolden: '10+: Golden Hour',
-  ctaOwnerLineParty: '20+: Shop Party',
-  ctaOwnerLineCrown: '30+: Shop Owner + Treat!',
   ctaOwnerActivePerks: '🎁 Free Topping · +25% Speed',
-  ctaOwnerDethroneHint: '30+ coins to take crown!',
-  giftCoinsUnit: 'coins',
   toppingFollowHintSpeech: '💡 Regular Guests enjoy full extra toppings! (Khách Quen thêm full topping)',
   toppingFollowAddHint: '💡 {name}, Regular Guests get {toppings} free! (Khách Quen có thêm {toppings})',
   toppingFollowWelcomeSpeech: '🎉 Welcome Regular Guest! Full Topping unlocked!',
@@ -507,6 +510,24 @@ const EN_MESSAGES: DrinkBarMessages = {
   btnTestFrogShake: '📳 Test Frog Shake',
   btnTestFrogFrantic: '🌀 Test Frog Frenzy',
   btnTestFrogCheer: '🎉 Test Frog Gift Cheer',
+  characterPanelTitle: 'Character & Outfit',
+  characterPanelHint: 'Changes the barista on the stage. These tools stay in the Admin and never show on the live view.',
+  characterModelLabel: 'Character',
+  characterSkinLabel: 'Outfit skin',
+  characterDebugSkeleton: '🦴 Debug skeleton',
+  characterDebugOn: 'On',
+  characterDebugOff: 'Off',
+  characterDisplayNames: {
+    classicBarista: 'Classic Barista',
+    chibiGirlBarista: 'Chibi Girl Barista',
+  },
+  skinDisplayNames: {
+    auto: 'Follow theme',
+    defaultBarista: 'Default',
+    noel: 'Christmas',
+    tet: 'Lunar New Year',
+    ninja: 'Ninja',
+  },
   windowTimeLabel: '🌤️ Window sky',
   windowTimeModes: {
     auto: 'Auto (clock)',
@@ -536,6 +557,9 @@ const EN_MESSAGES: DrinkBarMessages = {
     shaker_overflow: 'Shaker overflow',
     dropped_ice: 'Dropped ice',
     bonus_topping: 'Bonus topping',
+    power_flicker: 'Power flicker',
+    foam_volcano: 'Foam volcano',
+    spoon_drop: 'Dropped spoon',
   },
   mishapTags: {
     forgot_topping: 'Forgot topping -> Double scoop',
@@ -544,6 +568,9 @@ const EN_MESSAGES: DrinkBarMessages = {
     shaker_overflow: 'Foam overload',
     dropped_ice: 'Dropped 1 ice cube',
     bonus_topping: 'On the house',
+    power_flicker: 'Quick blackout (Phone torch!)',
+    foam_volcano: 'Bubble foam eruption',
+    spoon_drop: 'Clinking spoon drop',
   },
   btnPauseOrders: 'Stop New Orders (End Live)',
   btnResumeOrders: 'Orders Paused · Resume',
@@ -568,12 +595,12 @@ const EN_MESSAGES: DrinkBarMessages = {
   voiceToggleOnLabel: 'Voice',
   voiceToggleOffLabel: 'Muted',
   voiceToggleTitle: 'Toggle AI Voice Announcements',
-  danceNameHeart: 'Heart Sway',
+  danceNameHeart: 'Cupid',
   danceNameWave: 'Groove Wave',
   danceNameHype: 'Party Hype',
-  danceNameSuper: 'Star Spotlight',
-  danceNameHayHay: 'Cheer Groove',
-  danceNameLangLa: 'Ninja Mirage',
+  danceNameSuper: 'Idol',
+  danceNameHayHay: 'Hey Hey Hey',
+  danceNameLangLa: 'Lang La',
   danceChatRowHint: 'Comment "{keyword}" to start {dance}',
   chatKeywordDanceSpeech: '💨 {name} summoned {dance}!',
   btnNinjaTempoPreview: 'Test Ninja {speed}x',
@@ -581,9 +608,9 @@ const EN_MESSAGES: DrinkBarMessages = {
   danceNameRuaTay: 'Hand Wash',
   danceNameChatThit: 'Chopping',
   danceNameTinhTang: 'Tinh Tang',
-  danceNameCuoiNgua: 'Cowboy Groove',
-  danceNameApt: 'Funky Stack',
-  danceNameAptSpoken: 'Funky Stack',
+  danceNameCuoiNgua: 'Gangnam Style',
+  danceNameApt: 'APT',
+  danceNameAptSpoken: 'A P T',
   spectacleGoldenHour: 'GOLDEN HOUR',
   spectacleShopParty: 'SHOP PARTY',
   spectacleHonoraryOwner: 'HONORARY OWNER',
@@ -592,6 +619,7 @@ const EN_MESSAGES: DrinkBarMessages = {
   honoraryBrandTitle: "{name}'S CAFÉ",
   ownerBrandTitle: 'OWNER: {name}',
   ownerRoleHonorary: 'Honorary Owner',
+  ownerTierDurationLabel: '{mins}m',
   ownerRoleFull: 'Shop Owner',
   treatFreeToppingTitle: 'Treat Free Topping',
   treatThemeSwitchTitle: 'Switch Shop Theme',
@@ -599,10 +627,9 @@ const EN_MESSAGES: DrinkBarMessages = {
   treatGiftRosa: 'Rosa',
   treatActiveFreeToppingLabel: 'Free Topping: {name}',
   treatActiveThemeSwitchLabel: 'Theme by {name}',
-  ownerTierDurationLabel: '{mins}m',
+  ownerGiftDoughnut: 'Doughnut',
+  ownerGiftLittleCrown: 'Little Crown',
   ownerGiftHandHearts: 'Hand Hearts',
-  ownerGiftCorgi: 'Corgi / Shades',
-  ownerGiftGalaxy: 'Galaxy / Gun',
   ownerPerksSummary: 'Shop Sign · +25% Speed · Star Dance',
   ownerActiveCrownLabel: 'Now: {name}',
   ownerOutbidHint: 'Send a bigger gift to take over!',
@@ -708,19 +735,14 @@ const VI_MESSAGES: DrinkBarMessages = {
   ctaOrderCustomizeHint: 'ít đá · ít đường · không đá',
   ctaDonateTitle: 'TIẾT MỤC',
   ctaDanceRowLabel: 'Nhảy {dance}',
-  ctaDanceSmall: 'VIP + Nhảy Bắn Tim',
+  ctaDanceSmall: 'VIP + Nhảy Cupid',
   ctaDanceMedium: 'VIP + Nhảy Sóng Tay',
   ctaDanceLarge: 'Top 1 + Quẩy Nhiệt',
   ctaToppingTitle: '+ TOPPING',
   ctaToppingUnlockHint: '🧋 Gõ: tên món + tên topping',
   ctaToppingUnlockSubHint: 'Type: drink + topping',
   ctaOwnerTitle: 'CHỦ QUÁN',
-  ctaOwnerLineGolden: '10+ xu: Giờ Vàng',
-  ctaOwnerLineParty: '20+ xu: Tiệc Quán',
-  ctaOwnerLineCrown: '30+ xu: Chủ Quán · Khao Quán!',
   ctaOwnerActivePerks: '🎁 Free Topping · +25% Tốc',
-  ctaOwnerDethroneHint: 'Tặng 30+ xu soán ngôi!',
-  giftCoinsUnit: 'xu',
   toppingFollowHintSpeech: '💡 Khách Quen được thêm full topping miễn phí nha!',
   toppingFollowAddHint: '💡 {name} ơi, Khách Quen được thêm {toppings} miễn phí nha!',
   toppingFollowWelcomeSpeech: '🎉 Chào mừng Khách Quen! Full Topping unlocked!',
@@ -850,6 +872,24 @@ const VI_MESSAGES: DrinkBarMessages = {
   btnTestFrogShake: '📳 Test Ếch Lắc',
   btnTestFrogFrantic: '🌀 Test Ếch Hoảng Loạn',
   btnTestFrogCheer: '🎉 Test Ếch Cổ Vũ Quà',
+  characterPanelTitle: 'Nhân vật & Trang phục',
+  characterPanelHint: 'Đổi barista trên sân khấu. Các công cụ này chỉ nằm ở Bảng Điều Khiển, không hiện trên khung live.',
+  characterModelLabel: 'Mẫu nhân vật',
+  characterSkinLabel: 'Skin trang phục',
+  characterDebugSkeleton: '🦴 Debug Skeleton',
+  characterDebugOn: 'Bật',
+  characterDebugOff: 'Tắt',
+  characterDisplayNames: {
+    classicBarista: 'Classic Barista',
+    chibiGirlBarista: 'Chibi Girl Barista',
+  },
+  skinDisplayNames: {
+    auto: 'Theo Concept',
+    defaultBarista: 'Mặc định',
+    noel: 'Noel',
+    tet: 'Tết',
+    ninja: 'Ninja',
+  },
   windowTimeLabel: '🌤️ Bầu trời cửa sổ',
   windowTimeModes: {
     auto: 'Tự động (theo giờ)',
@@ -879,6 +919,9 @@ const VI_MESSAGES: DrinkBarMessages = {
     shaker_overflow: 'Lắc trào bọt',
     dropped_ice: 'Rơi viên đá',
     bonus_topping: 'Múc nhầm thêm topping',
+    power_flicker: 'Cúp điện 3 giây',
+    foam_volcano: 'Núi bọt phun trào',
+    spoon_drop: 'Rớt muỗng leng keng',
   },
   mishapTags: {
     forgot_topping: 'Quên topping -> Bù x2',
@@ -887,6 +930,9 @@ const VI_MESSAGES: DrinkBarMessages = {
     shaker_overflow: 'Bọt tràn bờ đê',
     dropped_ice: 'Rớt 1 cục đá',
     bonus_topping: 'Quán lỡ tay tặng thêm',
+    power_flicker: 'Cúp điện -> Bật đèn pin pha tiếp',
+    foam_volcano: 'Núi bọt bông khổng lồ',
+    spoon_drop: 'Rớt muỗng -> Đổi muỗng mới',
   },
   btnPauseOrders: 'Ngưng nhận đơn (Nghỉ Live)',
   btnResumeOrders: 'Đang ngưng đơn · Mở lại',
@@ -911,12 +957,12 @@ const VI_MESSAGES: DrinkBarMessages = {
   voiceToggleOnLabel: 'Giọng',
   voiceToggleOffLabel: 'Tắt giọng',
   voiceToggleTitle: 'Bật / Tắt giọng đọc Chị Google',
-  danceNameHeart: 'Bắn Tim',
+  danceNameHeart: 'Cupid',
   danceNameWave: 'Sóng Tay',
   danceNameHype: 'Quẩy Nhiệt',
-  danceNameSuper: 'Ngôi Sao Sân Khấu',
-  danceNameHayHay: 'Cổ Động Vui',
-  danceNameLangLa: 'Ảo thuật Ninja',
+  danceNameSuper: 'Idol',
+  danceNameHayHay: 'Hey Hey Hey',
+  danceNameLangLa: 'Làng Lá',
   danceChatRowHint: 'Bình luận "{keyword}" để xem {dance}',
   chatKeywordDanceSpeech: '💨 {name} gọi {dance}!',
   btnNinjaTempoPreview: 'Thử Ninja {speed}x',
@@ -924,9 +970,9 @@ const VI_MESSAGES: DrinkBarMessages = {
   danceNameRuaTay: 'Rửa Tay',
   danceNameChatThit: 'Chặt Thịt',
   danceNameTinhTang: 'Tình Tang',
-  danceNameCuoiNgua: 'Vũ Điệu Cao Bồi',
-  danceNameApt: 'Tháp Tay Funky',
-  danceNameAptSpoken: 'Tháp Tay Funky',
+  danceNameCuoiNgua: 'Gangnam Style',
+  danceNameApt: 'APT',
+  danceNameAptSpoken: 'Ây Pi Ti',
   spectacleGoldenHour: 'GIỜ VÀNG',
   spectacleShopParty: 'TIỆC CẢ QUÁN',
   spectacleHonoraryOwner: 'CHỦ QUÁN DANH DỰ',
@@ -935,6 +981,7 @@ const VI_MESSAGES: DrinkBarMessages = {
   honoraryBrandTitle: 'QUÁN CỦA {name}',
   ownerBrandTitle: 'CHỦ QUÁN · {name}',
   ownerRoleHonorary: 'Chủ Quán Danh Dự',
+  ownerTierDurationLabel: '{mins}p',
   ownerRoleFull: 'Chủ Quán',
   treatFreeToppingTitle: 'Khao Topping Quán',
   treatThemeSwitchTitle: 'Đổi Theme Quán',
@@ -942,10 +989,9 @@ const VI_MESSAGES: DrinkBarMessages = {
   treatGiftRosa: 'Hoa Rosa',
   treatActiveFreeToppingLabel: 'Khao Topping: {name}',
   treatActiveThemeSwitchLabel: 'Đổi Theme: {name}',
-  ownerTierDurationLabel: '{mins}p',
+  ownerGiftDoughnut: 'Bánh Donut',
+  ownerGiftLittleCrown: 'Vương Miện Nhỏ',
   ownerGiftHandHearts: 'Tim Bằng Tay',
-  ownerGiftCorgi: 'Cún Corgi / Kính',
-  ownerGiftGalaxy: 'Ngân Hà / Súng',
   ownerPerksSummary: 'Đổi Biển Quán · Pha +25% · Ngôi Sao',
   ownerActiveCrownLabel: 'Đang giữ: {name}',
   ownerOutbidHint: 'Tặng quà lớn hơn để soán ngôi!',
@@ -3093,6 +3139,9 @@ const TTS_MISHAP_LINES: Readonly<Record<Language, Readonly<Record<MishapKind, (n
     shaker_overflow: (name) => `Hic lắc sung quá trào bọt luôn rồi, mời ${name} nhận ly siêu bọt nha!`,
     dropped_ice: (name) => `Rớt có một cục đá ra ngoài à, không sao đâu ${name} ha!`,
     bonus_topping: (name) => `Quán lỡ tay múc nhầm thêm topping cho ${name}, coi như quán mời nha!`,
+    power_flicker: (name) => `Á cúp điện nhẹ rồi ${name} ơi, bật đèn pin điện thoại pha tiếp luôn nha!`,
+    foam_volcano: (name) => `Úi chà bọt nổ bồng bềnh như núi luôn rồi, ${name} uống ly siêu bọt mây nha!`,
+    spoon_drop: (name) => `Leng keng rớt cái muỗng, đợi mình đổi muỗng sạch cho ${name} liền nha!`,
   },
   EN: {
     forgot_topping: (name) => `Oops, I forgot the topping for ${name}, let me add a double scoop right now!`,
@@ -3101,6 +3150,9 @@ const TTS_MISHAP_LINES: Readonly<Record<Language, Readonly<Record<MishapKind, (n
     shaker_overflow: (name) => `I shook it too hard and it foamed over, here is an extra foamy cup for ${name}!`,
     dropped_ice: (name) => `Just one ice cube fell out, no big deal right ${name}?`,
     bonus_topping: (name) => `I accidentally added an extra topping for ${name}, it is on the house!`,
+    power_flicker: (name) => `Whoops a tiny power flicker! Brewing ${name}'s cup by phone flashlight!`,
+    foam_volcano: (name) => `Whoa, a giant cloud of foam! Lucky fluffy cup coming up for ${name}!`,
+    spoon_drop: (name) => `Clink, dropped the spoon! Grabbing a fresh clean spoon for ${name} right now!`,
   },
 };
 

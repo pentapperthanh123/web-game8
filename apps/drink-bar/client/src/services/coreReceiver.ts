@@ -1,5 +1,7 @@
 import { normalizeTtsSettings, storeTtsSettings } from '@shared/tts/ttsSettings';
 import { isFrogMascotTestMode, storeFrogMascotEnabled } from '@shared/frogMascot';
+import { normalizeCharacterSettings, storeCharacterSettings } from '@shared/characterCatalog';
+import { setCharacterSettings } from '../engine/riggedBarista';
 import {
   DEFAULT_DRINK_BAR_THEME_ID,
   isDrinkBarThemeId,
@@ -581,6 +583,13 @@ export class DrinkBarCoreReceiver {
         if (typeof payload.frogMascotEnabled === 'boolean') {
           setFrogMascotEnabled(payload.frogMascotEnabled);
           storeFrogMascotEnabled(payload.frogMascotEnabled);
+        }
+        break;
+      case 'SET_CHARACTER_SETTINGS':
+        if (payload.characterSettings) {
+          const characterSettings = normalizeCharacterSettings(payload.characterSettings);
+          setCharacterSettings(characterSettings);
+          storeCharacterSettings(characterSettings);
         }
         break;
       case 'TEST_FROG_MASCOT':

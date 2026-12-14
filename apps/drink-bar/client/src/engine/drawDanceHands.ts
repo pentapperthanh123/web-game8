@@ -138,6 +138,7 @@ const CHIBI_HAND = {
   CREASE_WIDTH: 1.3,
   THUMB_OUTWARD_COS_THRESHOLD: 0.55,
   RAISED_ARM_SIN_THRESHOLD: -0.25,
+  WRIST_PULLBACK_PX: 2.5,
 } as const;
 
 function resolveChibiThumbSign(forearmRad: number, side: -1 | 1): -1 | 1 {
@@ -167,6 +168,7 @@ export function drawChibiHand(
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(forearmRad);
+  ctx.translate(-CHIBI_HAND.WRIST_PULLBACK_PX, 0);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
@@ -314,7 +316,8 @@ export function drawDanceHand(
       // Always render a cute two-finger V-sign (never a single raised vertical finger)
       drawVSignHand(ctx, side, pop);
       break;
-    case 'palm': {
+    case 'palm':
+    case 'blade': {
       ctx.rotate(side * 0.25);
       for (let i = 0; i < 4; i += 1) {
         const a = -Math.PI / 2 + (i - 1.5) * 0.32;

@@ -1,5 +1,9 @@
 import { getMessages } from '@shared/i18n';
 import type { RoyalOwnerSkinTier } from './themeDecorRegistry';
+import {
+  drawPowerFlickerStageOverlay,
+  resolveStageMascotGaze,
+} from './bartenderExtraAnimations';
 import { startBackgroundTicker, type BackgroundTickerHandle } from '@shared/backgroundTicker';
 import {
   FROG_MASCOT,
@@ -77,6 +81,7 @@ import { resolveCatCupidHitT, triggerCatCupidHit, triggerGuestCupidHit, updateCu
 import {
   BARISTA_CENTER_X,
   BARISTA_DOZE_NOSE_Y,
+  BARISTA_HEAD_Y,
   drawBartenderBody,
   drawBartenderForegroundArmsAndSpeech,
   isBobaScoopSubstep,
@@ -128,7 +133,13 @@ import {
   type FrogDanceInput,
 } from './frogMascotState';
 import { DanceSfxDirector } from './danceSfxDirector';
-import { DANCE_BEATS_PER_COUNT, DANCE_CATALOG_MAP, DANCE_CUES, getDanceRoutineMs } from '@shared/danceCatalog';
+import {
+  DANCE_BEATS_PER_COUNT,
+  DANCE_CATALOG_MAP,
+  DANCE_CUES,
+  getDanceRoutineMs,
+  isBeatInRanges,
+} from '@shared/danceCatalog';
 import { drinkParticles, type CupStationId } from './particlePool';
 import {
   drawGiftArrivalFlash,
@@ -420,6 +431,10 @@ export class DrinkBarCanvasLoop {
     activeMenuCategory: DRINK_CATEGORIES[0].id,
     activeBulletinPair: null,
     ownerTier: 'NONE',
+    gazeTargetX: null,
+    gazeTargetY: null,
+    isFrogHighFiving: false,
+    isPowerFlicker: false,
   };
 
   constructor(canvas: HTMLCanvasElement, backdropCanvas: HTMLCanvasElement | null = null) {
@@ -793,6 +808,16 @@ export class DrinkBarCanvasLoop {
     this.equipmentState.frogCupidHit = resolveFrogCupidHit(nowEpoch);
     this.equipmentState.catCupidHitT = resolveCatCupidHitT(nowEpoch);
     this.equipmentState.isMishapActive = this.baristaFx.mishapKind !== null;
+    this.equipmentState.isPowerFlicker = this.baristaFx.mishapKind === 'power_flicker';
+    this.equipmentState.isFrogHighFiving = currentIdlePhase === 'HIGHFIVE_FROG';
+    const stageGaze = resolveStageMascotGaze(
+      !isDancing && !isWaving && !primary ? this.idleDirector.frame : null,
+      this.elapsedSec,
+      this.baristaPosX,
+      BARISTA_HEAD_Y
+    );
+    this.equipmentState.gazeTargetX = stageGaze.isActive ? stageGaze.targetX : null;
+    this.equipmentState.gazeTargetY = stageGaze.isActive ? stageGaze.targetY : null;
     const effectiveThemeId = resolveEffectiveThemeId(state, nowEpoch);
     this.equipmentState.themeId = effectiveThemeId;
     this.equipmentState.activeMenuCategory = state.activeMenuCategory ?? DRINK_CATEGORIES[0].id;
@@ -979,7 +1004,7 @@ export class DrinkBarCanvasLoop {
       this.equipmentState.isUsingFrother = false;
       this.equipmentState.isScoopingBoba = false;
       this.equipmentState.isScoopingIce = false;
-      this.equipmentState.isOpeningFridge = false;
+      this.equipmentState.isOpeningFridge = currentIdlePhase === 'FRIDGE_PEEK';
       this.equipmentState.isFetchingFlan = false;
       this.equipmentState.isFlanTaken = false;
       this.equipmentState.activeTrayTopping = null;
@@ -1124,6 +1149,11 @@ export class DrinkBarCanvasLoop {
       state.rushAction ?? 'RECRUIT',
       this.baristaFx
     );
+
+    // Layer 5b: Atmospheric brownout spotlight overlay when `power_flicker` mishap runs
+    if (this.baristaFx.mishapKind === 'power_flicker') {
+      drawPowerFlickerStageOverlay(ctx, this.baristaFx.mishapT, this.elapsedSec);
+    }
 
     // Layer 6: Fixed-pool particles (<= 60)
     drinkParticles.draw(ctx);
@@ -1325,8 +1355,10 @@ export class DrinkBarCanvasLoop {
       return;
     }
     if (dance.style === 'hay_hay') {
-      // Confetti pops out of the raised fist(s) on every punch beat
+      // Confetti pops out of the raised fist(s) on every "YEAH!" beat
       if (!isNewBeat) return;
+      const routineBeat = dance.poseCount * DANCE_BEATS_PER_COUNT + (dance.beatIndex % DANCE_BEATS_PER_COUNT);
+      if (!isBeatInRanges(DANCE_CUES.HAY.SHOUT_BEATS, routineBeat)) return;
       const colors = dance.accentColors;
       const isLeftHigher = dance.leftHandY < dance.rightHandY;
       const fistX = isLeftHigher ? dance.leftHandX : dance.rightHandX;

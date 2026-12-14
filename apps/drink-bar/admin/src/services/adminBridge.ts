@@ -22,6 +22,7 @@ import {
   type DrinkBarThemeId,
 } from '@shared/themes';
 import type { FrogMascotTestMode } from '@shared/frogMascot';
+import type { CharacterSettings } from '@shared/characterCatalog';
 import type { WeatherMode, WindowNatureTriggerKind } from '@shared/types';
 import type { WindowTimeMode } from '@shared/windowTimePhase';
 import { sharedSoundEngine } from '@shared/soundEngine';
@@ -805,6 +806,11 @@ export function triggerFrogMascotEnabled(frogMascotEnabled: boolean): void {
 /** Play the frog's shake / frenzy animation for a few seconds on the overlay. */
 export function triggerFrogMascotTest(frogMascotTestMode: FrogMascotTestMode): void {
   drinkBarAdminBridge.emitAdminAction('TEST_FROG_MASCOT', { frogMascotTestMode });
+}
+
+/** Character model, outfit skin and debug skeleton of the stage barista (overlay keeps the first two). */
+export function triggerCharacterSettings(characterSettings: CharacterSettings): void {
+  drinkBarAdminBridge.emitAdminAction('SET_CHARACTER_SETTINGS', { characterSettings });
 }
 
 /** Window sky on the overlay: follow the real clock (`auto`) or force dawn / day / sunset / night to test it. */

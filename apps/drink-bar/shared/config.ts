@@ -40,6 +40,8 @@ export const DRINK_BAR_STORAGE_KEYS = {
   IDLE_AUTO_ORDER: 'drink_bar_idle_auto_order_v1',
   JOIN_GREETING: 'drink_bar_join_greeting_v1',
   FROG_MASCOT: 'drink_bar_frog_mascot_v1',
+  /** Barista character model + outfit skin chosen in the Admin (shared/characterCatalog.ts). */
+  CHARACTER_SETTINGS: 'drink_bar_character_settings_v1',
   THEME: DRINK_BAR_THEME_STORAGE_KEY,
   LIVE_STATE_SNAPSHOT: 'drink_bar_live_state_v1',
 } as const;
@@ -269,6 +271,12 @@ export const IDLE_ACTIONS: readonly IdleActionSpec[] = [
   { id: 'check_machine', weight: 0.95, cooldownActions: 1, steps: [{ phase: 'CHECK_MACHINE', durationSec: 4.8 }] },
   { id: 'look_outside', weight: 0.95, cooldownActions: 1, steps: [{ phase: 'LOOK_OUTSIDE', durationSec: 4.5 }] },
   { id: 'adjust_apron', weight: 1, cooldownActions: 1, steps: [{ phase: 'ADJUST_APRON', durationSec: 4.2 }] },
+  { id: 'crouch_search', weight: 1.05, cooldownActions: 2, steps: [{ phase: 'CROUCH_SEARCH', durationSec: 4.6 }] },
+  { id: 'juggle_shaker', weight: 1.0, cooldownActions: 2, steps: [{ phase: 'JUGGLE_SHAKER', durationSec: 4.8 }] },
+  { id: 'fridge_peek', weight: 0.95, cooldownActions: 2, steps: [{ phase: 'FRIDGE_PEEK', durationSec: 5.0 }] },
+  { id: 'highfive_frog', weight: 1.05, cooldownActions: 2, steps: [{ phase: 'HIGHFIVE_FROG', durationSec: 4.6 }] },
+  { id: 'taste_test', weight: 1.0, cooldownActions: 2, steps: [{ phase: 'TASTE_TEST', durationSec: 5.2 }] },
+  { id: 'chase_bubble', weight: 1.05, cooldownActions: 2, steps: [{ phase: 'CHASE_BUBBLE', durationSec: 5.2 }] },
   {
     id: 'sleep_sequence',
     weight: 0.7,
@@ -327,8 +335,11 @@ export const MISHAP_RULES = {
   /** Orders that must be served normally before another mishap can happen. */
   COOLDOWN_ORDERS: 5,
   /** Extra time each mishap adds to the brew (progress is held this long). */
-  MIN_DURATION_MS: 1200,
-  MAX_DURATION_MS: 1800,
+  MIN_DURATION_MS: 1400,
+  MAX_DURATION_MS: 2000,
+  /** Theatrical lighting mishaps hold a tiny bit longer so viewers catch the gag clearly. */
+  POWER_FLICKER_MIN_MS: 2200,
+  POWER_FLICKER_MAX_MS: 2600,
 } as const;
 
 export const MISHAP_KINDS: readonly MishapKind[] = [
@@ -338,14 +349,20 @@ export const MISHAP_KINDS: readonly MishapKind[] = [
   'shaker_overflow',
   'dropped_ice',
   'bonus_topping',
+  'power_flicker',
+  'foam_volcano',
+  'spoon_drop',
 ];
 
 /** Brew progress (%) where each mishap happens, matching the step it belongs to. */
 export const MISHAP_TRIGGER_PROGRESS: Readonly<Record<MishapKind, number>> = {
   too_much_sugar: 16, // sugar button (15–20%)
   shaker_overflow: 32, // shaker tool_prep (20–42%)
+  power_flicker: 44, // sudden café brownout mid-brew
   wrong_ice: 53, // ice scoop (after boba, before 56%)
   dropped_ice: 53,
+  spoon_drop: 64, // clinking spoon drop mid-pour
+  foam_volcano: 76, // bubbly foam volcano surge
   forgot_topping: 84, // cup about to be lidded
   bonus_topping: 84,
 };
@@ -358,6 +375,9 @@ export const MISHAP_SFX: Readonly<Record<MishapKind, SfxKind>> = {
   shaker_overflow: 'shaker',
   dropped_ice: 'ice_clink',
   bonus_topping: 'topping',
+  power_flicker: 'wake_pop',
+  foam_volcano: 'whip_froth',
+  spoon_drop: 'ice_clink',
 };
 
 /** Sample orders for the admin "Test Pha Lỗi" button; each one satisfies its mishap's conditions. */
@@ -370,6 +390,9 @@ export const MISHAP_TEST_ORDERS: Readonly<
   shaker_overflow: { recipeId: 'thai_tea', iceLevel: 'NORMAL', sugarLevel: 'NORMAL', toppings: [] },
   dropped_ice: { recipeId: 'strawberry_tea', iceLevel: 'NORMAL', sugarLevel: 'NORMAL', toppings: [] },
   bonus_topping: { recipeId: 'matcha', iceLevel: 'NORMAL', sugarLevel: 'NORMAL', toppings: [] },
+  power_flicker: { recipeId: 'peach_tea', iceLevel: 'NORMAL', sugarLevel: 'NORMAL', toppings: [] },
+  foam_volcano: { recipeId: 'cacao', iceLevel: 'NORMAL', sugarLevel: 'NORMAL', toppings: [] },
+  spoon_drop: { recipeId: 'coffee_milk', iceLevel: 'NORMAL', sugarLevel: 'NORMAL', toppings: [] },
 };
 
 export const BARISTA_EXPRESSIONS: readonly BaristaExpression[] = [
@@ -680,8 +703,10 @@ export interface GiftRewardRung {
   rank: number;
   /** Total coins of one gift combo needed for this rung (a TikTok gift price, so one anchor gift reaches it). */
   minCoins: number;
-  /** Real TikTok gifts priced at this rung, for the Admin and docs (matching uses coins, not names). */
+  /** Real TikTok gifts that reach this rung, for the Admin and docs (matching uses coins, not names). */
   anchorGifts: readonly string[];
+  /** Real price (coins) of `anchorGifts[0]`: the Admin rung test sends that gift at this price. */
+  anchorCoins: number;
   /** Frog cheer length in beats of the music playing (FROG_MASCOT.CHEER.REFERENCE_BPM when no dance plays). */
   cheerBeats: number;
   /** Extra sparkle / confetti multiplier of the gift burst (1 = the normal burst). */
@@ -698,18 +723,27 @@ export interface GiftRewardRung {
 }
 
 /**
- * Gift reward ladder tuned for 50-100 coin live sessions (coins of one gift or combo):
- * 1: Rose/TikTok/GG/Ice Cream, 5: Finger Heart, 10: Drip Brewing (Golden Hour),
- * 20: Doughnut (Shop Party), 30: Hand Hearts (Honorary Owner), 50: Sunglasses/Corgi (Star Night),
- * 100+: Money Gun/Galaxy/Lion (Legend + 2 dances).
+ * Gift reward ladder tuned for 50-100 coin live sessions (coins of one gift or combo), with the real gifts that
+ * reach each rung (bettertok.app prices): 1: Heart Me/TikTok/Rose/GG, 5: Finger Heart/Peach, 10: Whistle/Rosa
+ * (Golden Hour), 20: Perfume (Shop Party), 30: Doughnut (Honorary Owner 15m), 50+: Little Crown 99 (Star Night,
+ * Honorary 20m), 100+: Hand Hearts/Money Gun (Legend, Owner 30m + 2 dances).
  */
 export const GIFT_REWARD_LADDER: readonly GiftRewardRung[] = [
-  { rank: 1, minCoins: 1, anchorGifts: ['Rose', 'TikTok', 'GG', 'Ice Cream Cone'], cheerBeats: 8, particleScale: 1 },
-  { rank: 2, minCoins: 5, anchorGifts: ['Finger Heart'], cheerBeats: 10, particleScale: 1.35, stingerId: 'sparkle' },
+  { rank: 1, minCoins: 1, anchorGifts: ['Heart Me', 'TikTok', 'Rose', 'GG'], anchorCoins: 1, cheerBeats: 8, particleScale: 1 },
+  {
+    rank: 2,
+    minCoins: 5,
+    anchorGifts: ['Finger Heart', 'Peach'],
+    anchorCoins: 5,
+    cheerBeats: 10,
+    particleScale: 1.35,
+    stingerId: 'sparkle',
+  },
   {
     rank: 3,
     minCoins: 10,
-    anchorGifts: ['Drip Brewing'],
+    anchorGifts: ['Whistle', 'Rosa'],
+    anchorCoins: 10,
     cheerBeats: 12,
     particleScale: 1.6,
     stingerId: 'golden',
@@ -718,7 +752,8 @@ export const GIFT_REWARD_LADDER: readonly GiftRewardRung[] = [
   {
     rank: 4,
     minCoins: 20,
-    anchorGifts: ['Doughnut'],
+    anchorGifts: ['Perfume'],
+    anchorCoins: 20,
     cheerBeats: 16,
     particleScale: 1.85,
     stingerId: 'party',
@@ -727,7 +762,8 @@ export const GIFT_REWARD_LADDER: readonly GiftRewardRung[] = [
   {
     rank: 5,
     minCoins: 30,
-    anchorGifts: ['Hand Hearts'],
+    anchorGifts: ['Doughnut'],
+    anchorCoins: 30,
     cheerBeats: 16,
     particleScale: 2,
     stingerId: 'crown',
@@ -736,7 +772,8 @@ export const GIFT_REWARD_LADDER: readonly GiftRewardRung[] = [
   {
     rank: 6,
     minCoins: 50,
-    anchorGifts: ['Sunglasses', 'Corgi'],
+    anchorGifts: ['Little Crown', 'Paper Crane', 'Cap'],
+    anchorCoins: 99,
     cheerBeats: 20,
     particleScale: 2.2,
     stingerId: 'galaxy',
@@ -745,7 +782,8 @@ export const GIFT_REWARD_LADDER: readonly GiftRewardRung[] = [
   {
     rank: 7,
     minCoins: 100,
-    anchorGifts: ['Money Gun', 'Galaxy'],
+    anchorGifts: ['Hand Hearts', 'Money Gun'],
+    anchorCoins: 100,
     cheerBeats: 24,
     particleScale: 2.5,
     stingerId: 'legend',
@@ -755,7 +793,7 @@ export const GIFT_REWARD_LADDER: readonly GiftRewardRung[] = [
 ];
 
 /**
- * A combo of gifts cheaper than this each (Rose, TikTok, GG, Finger Heart...) counts as one gift's price for the
+ * A combo of gifts cheaper than this each (Heart Me, TikTok, GG, Finger Heart...) counts as one gift's price for the
  * reward ladder, tier and shows: spamming cheap gifts never climbs into Golden Hour / Honorary Owner.
  */
 export const GIFT_COMBO_REWARD_MIN_UNIT_COINS = 10;
@@ -1310,14 +1348,55 @@ export const APT_DANCE = {
   STEP_FOOT_PX: 14,
   STEP_KNEE_UP_PX: 12,
   STEP_BODY_PX: 3,
-  /** Fist stack: each new floor lands this much higher than the last (px), four floors per stack. */
+  /**
+   * Fist stack ("APT." hand stack, as in the reference video): fists on level forearms in front of the chest,
+   * elbows out wide. The first floor's top fist sits this far below the torso top (chest), each new floor lands
+   * STACK_FLOOR_PX higher (the fourth at the chin), the lower fist one fist height below the top one.
+   */
+  STACK_TOP_Y: 30,
+  STACK_FIST_GAP_PX: 14,
   STACK_FLOOR_PX: 9,
   STACK_FLOORS: 4,
+  /** The fist jumping from the bottom to the top of the stack swings this far out to its side mid-hop (px). */
+  STACK_HOP_ARC_PX: 20,
   /** Hand pop on a landing decays at this rate (1/beat). */
   POP_DECAY: 4,
-  /** Whole-body / hip side shift per unit of weight side (px). */
+  /** Whole-body / hip side shift per unit of weight side (px), hip tilt per unit (rad). */
   BODY_SHIFT_PX: 7,
   HIP_SHIFT_PX: 9,
+  HIP_TILT_RAD: 0.1,
+  /** No spins in this routine (danceBeatRoutine needs a length). */
+  SPIN_BEATS: 1,
+} as const;
+
+/** "Cổ Động Vui" (style `hay_hay`, client/src/engine/danceHeyHey.ts): one key per beat of the reference video. */
+export const HEY_HEY_DANCE = {
+  /** Poses run this far ahead of the music, so the motion smoothing still lands them on the beat. */
+  VISUAL_LEAD_SEC: 0.05,
+  /** Default share of the previous beat over which the arms glide into a pose. */
+  GLIDE_BEATS: 0.45,
+  /** "And" arms (between two beats) start this far into the beat and are reached at 0.5. */
+  OFF_BEAT_START: 0.1,
+  /** Hand shapes and face switch to the next beat's once the glide is this far along. */
+  SHAPE_SWITCH_GLIDE: 0.5,
+  /** Knee bounce on the beat (px): light, and deeper while pumping the fists and shaking the hips. */
+  BOUNCE_PX: 3,
+  PUMP_BOUNCE_PX: 6,
+  SHAKE_BOUNCE_PX: 5,
+  /** Not used (no steps in place), required by danceBeatRoutine. */
+  STEP_FOOT_PX: 0,
+  STEP_KNEE_UP_PX: 0,
+  /** Hand pop on a fist landing decays at this rate (1/beat). */
+  POP_DECAY: 5,
+  /**
+   * Weight / hip side per unit (px, rad). Measured on the video: during the fist pumps and the hip shake the
+   * skirt swings about twice as far as the shoulders, one side per beat.
+   */
+  BODY_SHIFT_PX: 6,
+  HIP_SHIFT_PX: 19,
+  HIP_TILT_RAD: 0.14,
+  /** Each spin lasts two beats. */
+  SPIN_BEATS: 2,
 } as const;
 
 /**
@@ -1497,3 +1576,40 @@ export const MENU_TAB_CYCLE_MS = 3800;
 export const MENU_TAB_MANUAL_HOLD_MS = 8000;
 /** Right wall board on the live overlay: flips between Dance and Owner/Honorary Owner slides. */
 export const DANCE_BOARD_CYCLE_MS = 6500;
+
+/**
+ * Rigged barista (client/src/core/character): skeleton + layered face + hair physics + skins. Renders the
+ * barista while idle / brewing and during `rigged` dances (Ảo thuật Ninja); the other dances keep the legacy
+ * drawing. `ENABLED: false` sends everything back to the legacy drawing (safety switch for a live show).
+ */
+export const CHARACTER_RIG = {
+  ENABLED: true,
+  /** Blend between the idle, brewing and dancing poses when the state changes. */
+  CROSS_FADE_MS: 180,
+  /** Natural blink: random gap between blinks (s) and how long one blink takes. */
+  BLINK_MIN_GAP_SEC: 2.5,
+  BLINK_MAX_GAP_SEC: 5,
+  BLINK_DURATION_SEC: 0.14,
+  /** A change of eye shape hides behind a quick blink this long. */
+  EXPRESSION_BLINK_SEC: 0.1,
+  /** Face numbers (brow height, look offset, blush, mouth) ease toward their target at this rate (1/s). */
+  FACE_EASE_RATE: 14,
+  /** Breathing while standing: one breath this long, torso stretch amplitude (scale). */
+  BREATH_PERIOD_SEC: 3.2,
+  BREATH_SCALE: 0.012,
+  /** Physics step cap and substeps for hair / cloth chains. */
+  PHYSICS_MAX_DT_SEC: 1 / 30,
+  PHYSICS_SUBSTEPS: 2,
+  /** Rigged dances: knee dip and hip squash on the bass (beat pulse). */
+  DANCE_BASS_DIP_PX: 3,
+  DANCE_BASS_SQUASH: 0.035,
+  /** Rigged dances: how far a hand overshoots its target on the beat snap ("snapBeat"). */
+  DANCE_SNAP_OVERSHOOT_PX: 5,
+  /**
+   * Rigged dancers are drawn behind the counter and its cups / machines: lift them so the shoe soles (floor
+   * line + shoe) rest on the counter top line and the legs show above it.
+   */
+  DANCE_STAGE_LIFT_PX: 20,
+  /** Ambient skin particles (snow / petals / leaves): pool size per character. */
+  AMBIENT_PARTICLE_POOL: 18,
+} as const;

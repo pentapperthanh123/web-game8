@@ -1455,7 +1455,7 @@ export const useDrinkBarStore = create<DrinkBarStore>((set, get) => {
       );
       commitLiveState(state, effects);
       runSideEffects(state, effects);
-      if (effects.ttsHint || effects.soundToPlay || effects.sfxToPlay) {
+      if (effects.ttsHint || effects.sfxToPlay) {
         return;
       }
       const greetingMatch = matchChatGreeting(text);

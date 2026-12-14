@@ -3,6 +3,8 @@ import { BARISTA_FACE_TIMING, DRINK_BAR_PALETTE, ORDER_STORM } from '@shared/con
 import { isMishapHolding, resolveMishapProgress } from '@shared/mishaps';
 import { getBrewStep, isJuiceJuicingSubstep, isJuiceShakenRecipe, RECIPE_MAP } from '@shared/recipes';
 import type { ActiveDrink, BaristaExpression, BartenderMood, MishapKind, RushBanterKind } from '@shared/types';
+import type { FaceState } from '../core/character/types';
+import type { DanceFace } from './danceChoreography';
 import { drawTalkingMouth } from './talkingMouth';
 
 export type OrderStormLevel = 0 | 1 | 2;
@@ -52,6 +54,9 @@ const MISHAP_EXPRESSION_STEPS: Readonly<Record<MishapKind, readonly (readonly [n
   shaker_overflow: [[0.4, 'panicked'], [1, 'focused']],
   dropped_ice: [[0.4, 'panicked'], [1, 'happy']],
   bonus_topping: [[1, 'happy']],
+  power_flicker: [[0.25, 'panicked'], [0.84, 'focused'], [1, 'happy']],
+  foam_volcano: [[0.5, 'panicked'], [1, 'happy']],
+  spoon_drop: [[0.38, 'panicked'], [0.78, 'shaking'], [1, 'happy']],
 };
 /** forgot_topping shows the "!" pop during its freeze. */
 const MISHAP_ALERT_UNTIL_T = 0.3;
@@ -206,7 +211,9 @@ export class BaristaExpressionDirector {
     }
     if (fx.mishapKind) {
       fx.expression = resolveMishapExpression(fx.mishapKind, fx.mishapT);
-      fx.alertMark = fx.mishapKind === 'forgot_topping' && fx.mishapT < MISHAP_ALERT_UNTIL_T;
+      fx.alertMark =
+        (fx.mishapKind === 'forgot_topping' || fx.mishapKind === 'power_flicker') &&
+        fx.mishapT < MISHAP_ALERT_UNTIL_T;
       return;
     }
     if (input.isWakingUp) {
@@ -662,4 +669,250 @@ export function drawExpressionHeadIcons(
       ctx.restore();
     }
   }
+}
+
+// -----------------------------------------------------------------------------
+// Rig adapter: the legacy face decisions written as a layered FaceState
+// -----------------------------------------------------------------------------
+
+/** Talking louder than this swaps the mouth for the lip-sync one (same rule as drawExpressionFace). */
+const RIG_TALK_THRESHOLD = 0.06;
+/** Resting blush of the normal face (the legacy 0.55 alpha cheeks). */
+const RIG_REST_BLUSH = 0.6;
+
+/** What the legacy face logic of drawBartender looks at, gathered once per frame (reused object). */
+export interface RigFaceContext {
+  fx: Readonly<BaristaFxFrame>;
+  mood: BartenderMood;
+  /** Rush-mode face variant while tired (pleading for a raise, self cheer, or plain tired). */
+  rushAction: RushBanterKind;
+  isCelebrating: boolean;
+  isYawning: boolean;
+  /** 0..1 open of the yawn while yawning. */
+  yawnOpen: number;
+  isDozingEyesClosed: boolean;
+  isSipping: boolean;
+  isIdleHappyEyes: boolean;
+  isWaveWink: boolean;
+  isStartledWake: boolean;
+  isBrewFocused: boolean;
+  danceFace: DanceFace | null;
+  /** Small look offset (px) toward where the body is heading. */
+  lookX: number;
+}
+
+export function createRigFaceContext(): RigFaceContext {
+  return {
+    fx: NEUTRAL_BARISTA_FX,
+    mood: 'IDLE',
+    rushAction: 'RECRUIT',
+    isCelebrating: false,
+    isYawning: false,
+    yawnOpen: 0,
+    isDozingEyesClosed: false,
+    isSipping: false,
+    isIdleHappyEyes: false,
+    isWaveWink: false,
+    isStartledWake: false,
+    isBrewFocused: false,
+    danceFace: null,
+    lookX: 0,
+  };
+}
+
+function resetRigFace(out: FaceState, mouthOpen: number, lookX: number): void {
+  out.browPreset = 'normal';
+  out.browY = 0;
+  out.browTilt = 0;
+  out.eyePreset = 'normal';
+  out.blinkProgress = 0;
+  out.lookOffset.x = lookX;
+  out.lookOffset.y = 0;
+  out.pupilScale = 1;
+  out.mouthPreset = 'smile';
+  out.mouthOpen = mouthOpen;
+  out.blushIntensity = RIG_REST_BLUSH;
+  out.faceSticker = 'none';
+}
+
+function applyExpressionFace(expression: BaristaExpression, out: FaceState): void {
+  switch (expression) {
+    case 'focused':
+      // Bright eyes on the cup + playful smile
+      out.eyePreset = 'sparkle';
+      out.lookOffset.x += 1;
+      out.lookOffset.y = 1;
+      out.mouthPreset = 'grin';
+      out.blushIntensity = 0.85;
+      return;
+    case 'shaking':
+      out.eyePreset = 'happyArc';
+      out.browPreset = 'happy';
+      out.mouthPreset = 'grin';
+      out.blushIntensity = 0.8;
+      return;
+    case 'happy':
+      out.eyePreset = 'happyArc';
+      out.mouthPreset = 'grin';
+      out.blushIntensity = 0.95;
+      out.faceSticker = 'sparkle';
+      return;
+    case 'panicked':
+      out.browPreset = 'sad';
+      out.pupilScale = 0.6;
+      out.mouthPreset = 'oShape';
+      out.mouthOpen = Math.max(out.mouthOpen, 0.5);
+      out.blushIntensity = 0.3;
+      out.faceSticker = 'sweat';
+      return;
+    case 'dizzy':
+      out.eyePreset = 'closed';
+      out.mouthPreset = 'oShape';
+      out.mouthOpen = Math.max(out.mouthOpen, 0.2);
+      out.faceSticker = 'sweat';
+      return;
+    case 'exhausted':
+      out.eyePreset = 'closed';
+      out.browPreset = 'sad';
+      out.mouthPreset = 'pout';
+      out.blushIntensity = 0.2;
+      out.faceSticker = 'sweat';
+      return;
+    default:
+  }
+}
+
+/** Rush-mode faces of drawBartender (drawRushModeFaceExpression) as layered face presets. */
+function applyRushFace(rushAction: RushBanterKind, isSpeaking: boolean, out: FaceState): void {
+  if (rushAction === 'RAISE_PAY') {
+    // Pleading brows, shiny puppy eyes, cute 'w' mouth
+    out.browPreset = 'sad';
+    out.eyePreset = 'sparkle';
+    out.mouthPreset = isSpeaking ? 'smile' : 'catMouth';
+    out.blushIntensity = 0.9;
+    return;
+  }
+  if (rushAction === 'SELF_CHEER') {
+    // Determined brows, starry eyes, cheerful grin
+    out.browPreset = 'focused';
+    out.eyePreset = 'sparkle';
+    out.mouthPreset = 'grin';
+    out.blushIntensity = 0.8;
+    return;
+  }
+  out.browPreset = 'sad';
+  out.blinkProgress = 0.35;
+  out.mouthPreset = isSpeaking ? 'smile' : 'pout';
+  out.blushIntensity = 0.3;
+  out.faceSticker = 'sweat';
+}
+
+/** Dance faces (star wink, focus gaze, giggle...) as a layered face for rigged dances. */
+export function applyDanceFaceToFaceState(face: DanceFace, out: FaceState): void {
+  switch (face) {
+    case 'happy':
+      out.eyePreset = 'happyArc';
+      out.mouthPreset = 'grin';
+      out.blushIntensity = 0.75;
+      return;
+    case 'idol':
+      out.eyePreset = 'sparkle';
+      out.mouthPreset = 'grin';
+      out.faceSticker = 'sparkle';
+      return;
+    case 'wink':
+      out.eyePreset = 'winkRight';
+      out.mouthPreset = 'grin';
+      out.blushIntensity = 0.8;
+      return;
+    case 'deadpan':
+    case 'shades':
+      out.pupilScale = 0.8;
+      out.mouthPreset = 'serious';
+      return;
+    case 'pout':
+      out.mouthPreset = 'pout';
+      out.blushIntensity = 0.9;
+      return;
+    case 'blush':
+      out.eyePreset = 'happyArc';
+      out.blushIntensity = 1;
+      return;
+    case 'focus':
+      // Ảo thuật Ninja: bright, confident dancer (open eyes, raised brows, smile), never a scowl
+      out.eyePreset = 'normal';
+      out.browPreset = 'happy';
+      out.mouthPreset = 'smile';
+      out.blushIntensity = 0.7;
+      return;
+    case 'kissy':
+      out.eyePreset = 'closed';
+      out.mouthPreset = 'pout';
+      out.blushIntensity = 1;
+      return;
+    case 'giggle':
+      out.eyePreset = 'happyArc';
+      out.mouthPreset = 'grin';
+      out.mouthOpen = Math.max(out.mouthOpen, 0.8);
+      out.blushIntensity = 0.9;
+      return;
+    case 'sparkle':
+      out.eyePreset = 'sparkle';
+      out.mouthPreset = 'catMouth';
+      out.blushIntensity = 0.85;
+      return;
+    default:
+  }
+}
+
+/**
+ * Same priorities as the legacy face (drawBartender drawCharacterFace): a stage expression first, then a dance
+ * face, then tired / startled / sleepy / happy idle states, and the lip-sync mouth while speaking.
+ */
+export function resolveRigFaceState(c: Readonly<RigFaceContext>, out: FaceState): FaceState {
+  const fx = c.fx;
+  const isSpeaking = fx.mouthOpen > RIG_TALK_THRESHOLD;
+  resetRigFace(out, fx.mouthOpen, c.lookX);
+  if (fx.expression !== 'normal' && !(c.danceFace && fx.expression === 'happy')) {
+    applyExpressionFace(fx.expression, out);
+    if (isSpeaking && out.mouthPreset !== 'grin') out.mouthPreset = 'smile';
+    return out;
+  }
+  if (c.danceFace && c.danceFace !== 'happy') {
+    applyDanceFaceToFaceState(c.danceFace, out);
+    return out;
+  }
+  const isExcited = c.mood === 'TIKTOK_DANCE' || c.isCelebrating;
+  if (c.mood === 'TIRED' && !isExcited && !c.isStartledWake) {
+    applyRushFace(c.rushAction, isSpeaking, out);
+    return out;
+  }
+  if (c.isStartledWake) {
+    out.browPreset = 'arched';
+    out.pupilScale = 0.55;
+    out.mouthPreset = 'oShape';
+    out.mouthOpen = Math.max(out.mouthOpen, 0.45);
+    return out;
+  }
+  if (isExcited || c.isIdleHappyEyes) out.eyePreset = 'happyArc';
+  else if (c.isWaveWink) out.eyePreset = 'winkRight';
+  else if (c.isYawning || c.isDozingEyesClosed) out.eyePreset = 'closed';
+
+  if (c.isYawning) {
+    out.mouthPreset = 'oShape';
+    out.mouthOpen = c.yawnOpen;
+  } else if (c.isDozingEyesClosed) {
+    out.mouthPreset = 'oShape';
+    out.mouthOpen = 0;
+  } else if (isSpeaking) {
+    out.mouthPreset = 'smile';
+  } else if (isExcited) {
+    out.mouthPreset = 'grin';
+  } else if (c.isSipping) {
+    out.mouthPreset = 'oShape';
+    out.mouthOpen = 0;
+  } else if (c.isBrewFocused) {
+    out.mouthPreset = 'serious';
+  }
+  return out;
 }

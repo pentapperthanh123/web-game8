@@ -1,4 +1,4 @@
-import { DANCE_LEG_RIG, LANG_LA_DANCE } from '@shared/config';
+import { CHARACTER_RIG, DANCE_LEG_RIG, LANG_LA_DANCE } from '@shared/config';
 import { resolveCachedAvatarImage } from './avatarImageCache';
 import { drinkParticles } from './particlePool';
 import { DANCE_CATALOG, DANCE_CUES, getDanceRoutineMs } from '@shared/danceCatalog';
@@ -46,6 +46,7 @@ import type {
   DanceStyle,
   FruitGarnishType,
   GiftTier,
+  RecipeId,
   RushBanterKind,
 } from '@shared/types';
 import {
@@ -129,6 +130,7 @@ import {
   NEUTRAL_BARISTA_FX,
   resolveNaturalBlink,
   type BaristaFxFrame,
+  type RigFaceContext,
 } from './baristaExpression';
 import {
   BAR_STATION_COORDS,
@@ -164,6 +166,7 @@ import {
 } from './danceProfiles';
 import { createAptFrame, evaluateAptChoreography } from './danceApt';
 import { createCowboyFrame, evaluateCowboyChoreography } from './danceCowboy';
+import { createHeyHeyFrame, evaluateHeyHeyChoreography } from './danceHeyHey';
 import {
   copyDanceLegFrame,
   createDanceLegFrame,
@@ -179,17 +182,26 @@ import {
   drawRisingFingerHearts,
   drawShoutBubble,
 } from './drawDanceHands';
-import {
-  drawAptEffects,
-  drawCupidEffects,
-  drawDanceFace,
-  drawDanceSweepBeams,
-  drawHorseRideEffects,
-  drawIdolEffects,
-  drawUniversalDanceStageFx,
-} from './drawDanceEffects';
+import { drawDanceFace, drawDanceSweepBeams, drawUniversalDanceStageFx } from './drawDanceEffects';
 import { drawTalkingMouth } from './talkingMouth';
-import { drawLangLaLeafStorm } from './drawLangLaLeaves';
+import { getDanceModule, type DanceModule, type DanceStageEnv } from '../features/dances';
+import {
+  BODY_OUTLINE_W,
+  drawArmElbowCrease,
+  drawOpenCurvedCuff,
+  drawShoulderBlendAndCrease,
+  LIMB_RENDER_STYLE,
+} from '../core/character/bodyRenderer';
+import {
+  createRiggedBodyInput,
+  createRiggedDanceInput,
+  drawRiggedBaristaBody,
+  drawRiggedDancer,
+  getRigOutfitOverlay,
+  resolveLegacyArmPaint,
+  setRigStageTheme,
+  type LegacyArmPaint,
+} from './riggedBarista';
 import {
   drawRoyalCrownGraphic,
   drawThemeCharacterHat,
@@ -198,6 +210,14 @@ import {
   type RoyalOwnerSkinTier,
 } from './themeDecorRegistry';
 import { DEFAULT_DRINK_BAR_THEME_ID, getDrinkBarTheme, type DrinkBarThemeId } from '@shared/themes';
+import {
+  applyExtraIdlePoseMotion,
+  drawExtraIdlePhasePropsAndArms,
+  drawExtraMishapArmsAndProps,
+  EXTRA_MISHAP_STAND_X,
+  resolveExtraIdleTargetX,
+  type ExtraArmRenderKit,
+} from './bartenderExtraAnimations';
 
 export type { DanceMotion } from './danceChoreography';
 import { computeShowcaseSlideFactor, SHOWCASE_HANDOFF_MS } from './drawDrinkCup';
@@ -241,7 +261,100 @@ export function setBaristaOwnerOutfit(ownerTier: RoyalOwnerSkinTier): void {
 
 export function setBaristaTheme(themeId: DrinkBarThemeId): void {
   baristaOutfit.themeId = themeId;
+  setRigStageTheme(themeId);
 }
+
+// -----------------------------------------------------------------------------
+// Character rig hooks (core/character): royal / party extras over any skin, legacy arm colors, dance routing
+// -----------------------------------------------------------------------------
+
+const rigApronOverride = { fill: '', trim: '', bow: '', hasFurTrim: false };
+let rigRoyalPalette: RoyalOwnerPaletteSpec | null = null;
+
+function drawRigRoyalHeadwear(ctx: CanvasRenderingContext2D, elapsedSec: number): void {
+  const tier = baristaOutfit.ownerTier;
+  if (rigRoyalPalette && tier !== 'NONE') drawRoyalPastelHeadwear(ctx, rigRoyalPalette, tier, elapsedSec, false);
+}
+
+function drawRigRoyalCape(ctx: CanvasRenderingContext2D): void {
+  if (rigRoyalPalette) drawRoyalFrontShoulderCape(ctx, 0, 0, rigRoyalPalette);
+}
+
+function drawRigRoyalApronAccents(ctx: CanvasRenderingContext2D): void {
+  if (!rigRoyalPalette) return;
+  drawApronScallopedHem(ctx, 0, 0, rigRoyalPalette.apronLace, rigRoyalPalette.apronTrim, 1.8);
+  drawRoyalApronChestAccents(ctx, 0, 0, rigRoyalPalette);
+}
+
+/** Mirrors the legacy outfit state (royal owner skin, party gold) into the rig overlay; once per frame, no allocation. */
+function syncRigOutfitOverlay(): void {
+  const overlay = getRigOutfitOverlay();
+  rigRoyalPalette = getRoyalOwnerPalette();
+  if (rigRoyalPalette) {
+    rigApronOverride.fill = rigRoyalPalette.apronFill;
+    rigApronOverride.trim = rigRoyalPalette.apronTrim;
+    rigApronOverride.bow = rigRoyalPalette.apronBow;
+    rigApronOverride.hasFurTrim = false;
+    overlay.apron = rigApronOverride;
+  } else if (baristaOutfit.isParty) {
+    rigApronOverride.fill = PARTY_OUTFIT.APRON;
+    rigApronOverride.trim = PARTY_OUTFIT.APRON_TRIM;
+    rigApronOverride.bow = PARTY_OUTFIT.APRON;
+    rigApronOverride.hasFurTrim = false;
+    overlay.apron = rigApronOverride;
+  } else {
+    overlay.apron = null;
+  }
+  overlay.drawHeadwear = rigRoyalPalette ? drawRigRoyalHeadwear : null;
+  overlay.drawHeadExtra = !rigRoyalPalette && baristaOutfit.isParty ? drawPartyCrown : null;
+  overlay.drawBackOfTorso = rigRoyalPalette ? drawRigRoyalCape : null;
+  overlay.drawOverTorso = rigRoyalPalette ? drawRigRoyalApronAccents : null;
+}
+
+/** Colors of the legacy arms: the white uniform sleeve, or the worn skin's sleeve over a rigged body. */
+const LEGACY_ARM_SLEEVE = '#FFFDF9';
+const LEGACY_ARM_WIDTH_PX = 10.4;
+const LEGACY_ARM_OUTLINE_PX = 15.0;
+const LEGACY_SOCK_FILL = '#FFF9FA';
+const LEGACY_KNEE_RADIUS_PX = 6;
+const legacyArmPaint: LegacyArmPaint = {
+  shirt: LEGACY_ARM_SLEEVE,
+  sleeve: LEGACY_ARM_SLEEVE,
+  skin: DRINK_BAR_PALETTE.SKIN,
+};
+
+function resetLegacyArmPaint(): void {
+  legacyArmPaint.shirt = LEGACY_ARM_SLEEVE;
+  legacyArmPaint.sleeve = LEGACY_ARM_SLEEVE;
+  legacyArmPaint.skin = DRINK_BAR_PALETTE.SKIN;
+}
+
+/** A dance drawn by the skeleton rig (unless the rig kill switch is off). */
+function isRiggedDance(danceModule: Readonly<DanceModule>): boolean {
+  return CHARACTER_RIG.ENABLED && danceModule.renderMode === 'rigged' && Boolean(danceModule.rig);
+}
+
+const danceStageEnv: DanceStageEnv = {
+  cx: 0,
+  restHeadY: 0,
+  tier: 'SMALL',
+  elapsedSec: 0,
+  hayShout: '',
+  aptShout: '',
+};
+
+function fillDanceStageEnv(cx: number, tier: GiftTier, elapsedSec: number): DanceStageEnv {
+  danceStageEnv.cx = cx;
+  danceStageEnv.restHeadY = BARISTA_HEAD_Y;
+  danceStageEnv.tier = tier;
+  danceStageEnv.elapsedSec = elapsedSec;
+  danceStageEnv.hayShout = danceOverlayText.hayShout;
+  danceStageEnv.aptShout = danceOverlayText.aptShout;
+  return danceStageEnv;
+}
+
+const riggedBodyInput = createRiggedBodyInput();
+const riggedDanceInput = createRiggedDanceInput();
 
 function getRoyalOwnerPalette(): RoyalOwnerPaletteSpec | null {
   if (baristaOutfit.ownerTier === 'NONE') return null;
@@ -972,6 +1085,8 @@ const reusableIdlePose = {
   dozeBlend: 0,
   yawnPeak: 0,
   yawnSettle: 0,
+  lookOffsetX: 0,
+  lookOffsetY: 0,
 };
 
 function computeIdlePoseSnapshot(
@@ -983,8 +1098,14 @@ function computeIdlePoseSnapshot(
   reusableIdlePose.dozeBlend = 0;
   reusableIdlePose.yawnPeak = 0;
   reusableIdlePose.yawnSettle = 0;
+  reusableIdlePose.lookOffsetX = 0;
+  reusableIdlePose.lookOffsetY = 0;
 
   if (!idle) return reusableIdlePose;
+
+  if (applyExtraIdlePoseMotion(idle, elapsedSec, reusableIdlePose)) {
+    return reusableIdlePose;
+  }
 
   if (idle.phase === 'WIPE') {
     const p = clamp01(idle.phaseElapsed / idle.phaseDuration);
@@ -1142,6 +1263,10 @@ export function resolveTargetBaristaX(
     if (!isWaving && !drink) {
       if (idleFrame?.phase === 'PET_NEKO') {
         return 516;
+      }
+      if (idleFrame) {
+        const extraX = resolveExtraIdleTargetX(idleFrame.phase, idleFrame.phaseElapsed, idleFrame);
+        if (extraX !== null) return extraX;
       }
     }
     return BARISTA_CENTER_X;
@@ -1352,7 +1477,7 @@ const WIDE_REACH_DANCE_STYLES: ReadonlySet<DanceStyle> = new Set<DanceStyle>([
 ]);
 
 /** Dances evaluated one key per beat, drawn with articulated legs (planted feet, knees, hops and kicks). */
-const BEAT_LEVEL_DANCE_STYLES: ReadonlySet<DanceStyle> = new Set<DanceStyle>(['lang_la', 'cuoi_ngua', 'apt']);
+const BEAT_LEVEL_DANCE_STYLES: ReadonlySet<DanceStyle> = new Set<DanceStyle>(['lang_la', 'cuoi_ngua', 'apt', 'hay_hay']);
 
 const PARTY_HYPE_CHOREO = {
   BEAT_HZ: 138 / 60,
@@ -1453,6 +1578,10 @@ const reusableDanceMotion: DanceMotion = {
   leftElbowBiasY: 14,
   rightElbowBiasX: 12,
   rightElbowBiasY: 14,
+  leftForearmX: 0,
+  leftForearmY: 0,
+  rightForearmX: 0,
+  rightForearmY: 0,
   showCenterHeart: false,
   heartPulseScale: 1,
   heartArchCubic: {
@@ -1510,6 +1639,10 @@ const reusableTargetMotion = {
   leftElbowBiasY: 14,
   rightElbowBiasX: 12,
   rightElbowBiasY: 14,
+  leftForearmX: 0,
+  leftForearmY: 0,
+  rightForearmX: 0,
+  rightForearmY: 0,
   turnScaleX: 1,
   hipShakeX: 0,
   hipTiltRad: 0,
@@ -1738,8 +1871,9 @@ const reusableMoveState: SignatureMoveMutableState = {
 
 const reusableCowboyOut: BeatDanceFrame = createCowboyFrame();
 const reusableAptOut: BeatDanceFrame = createAptFrame();
+const reusableHeyHeyOut: BeatDanceFrame = createHeyHeyFrame();
 
-/** Copies a beat-level dance frame (Ảo thuật Ninja, Vũ Điệu Cao Bồi, Tháp Tay Funky) into this frame's motion targets. */
+/** Copies a beat-level dance frame (Ảo thuật Ninja, Vũ Điệu Cao Bồi, Tháp Tay Funky, Cổ Động Vui) into this frame's motion targets. */
 function applyBeatDanceFrame(frame: BeatDanceFrame): void {
   reusableDanceMotion.showCenterHeart = false;
   copyDanceLegFrame(frame.legs, reusableDanceLegTarget);
@@ -1765,6 +1899,10 @@ function applyBeatDanceFrame(frame: BeatDanceFrame): void {
   reusableTargetMotion.leftElbowBiasY = frame.leftElbowBiasY;
   reusableTargetMotion.rightElbowBiasX = frame.rightElbowBiasX;
   reusableTargetMotion.rightElbowBiasY = frame.rightElbowBiasY;
+  reusableTargetMotion.leftForearmX = frame.leftForearmX ?? 0;
+  reusableTargetMotion.leftForearmY = frame.leftForearmY ?? 0;
+  reusableTargetMotion.rightForearmX = frame.rightForearmX ?? 0;
+  reusableTargetMotion.rightForearmY = frame.rightForearmY ?? 0;
 }
 
 /**
@@ -1793,6 +1931,12 @@ function populateAptTargets(clock: DanceBeatClock, amp: number): void {
   applyBeatDanceFrame(reusableAptOut);
 }
 
+/** "Cổ Động Vui" (style `hay_hay`): delegates to the beat-level choreography in danceHeyHey.ts. */
+function populateHeyHeyTargets(clock: DanceBeatClock, amp: number): void {
+  evaluateHeyHeyChoreography(clock, BARISTA_CENTER_X, BARISTA_TORSO_Y, amp, reusableHeyHeyOut);
+  applyBeatDanceFrame(reusableHeyHeyOut);
+}
+
 /** Rotates the canvas around the hips by the dance's forward lean (shared by the body and arm layers). */
 function applyDanceBodyLean(ctx: CanvasRenderingContext2D, dance: DanceMotion): void {
   if (Math.abs(dance.bodyLeanRad) < 0.001) return;
@@ -1808,7 +1952,7 @@ function lerpNum(a: number, b: number, t: number): number {
 }
 
 /**
- * Key-pose dances (Bắn Tim, Hây Hây, Vũ Đạo Idol + the parked ones): one pose per
+ * Key-pose dances (Bắn Tim, Vũ Đạo Idol + the parked ones): one pose per
  * count (2 beats) with a smooth glide between them, plus on-beat knee bounce, hip sway, leg kicks, the signature
  * micro-move of each pose (Pikki thumbs, fist stack, wotagei, bow draw...), hand shapes and faces.
  */
@@ -2002,10 +2146,10 @@ function populatePatternDanceTargets(
         if (countFrac >= DANCE_CUES.CUPID.RELEASE_AT) {
           if (isCupidMirrored) {
             lx -= M.RELEASE_SNAP_PX;
-            ly -= M.RELEASE_SNAP_PX * 0.4;
+            ly -= M.RELEASE_LIFT_PX;
           } else {
             rx += M.RELEASE_SNAP_PX;
-            ry -= M.RELEASE_SNAP_PX * 0.4;
+            ry -= M.RELEASE_LIFT_PX;
           }
         } else if (isCupidMirrored) {
           lx += Math.sin(beatPhase * 12) * M.DRAW_TREMBLE_PX;
@@ -2112,6 +2256,12 @@ function mirrorDanceTargets(motion: DanceMotion): void {
   t.leftElbowBiasY = t.rightElbowBiasY;
   t.rightElbowBiasX = -leftBiasX;
   t.rightElbowBiasY = leftBiasY;
+  const leftForeX = t.leftForearmX;
+  const leftForeY = t.leftForearmY;
+  t.leftForearmX = -t.rightForearmX;
+  t.leftForearmY = t.rightForearmY;
+  t.rightForearmX = -leftForeX;
+  t.rightForearmY = leftForeY;
   t.swayX = -t.swayX;
   t.headTiltRad = -t.headTiltRad;
   t.hipShakeX = -t.hipShakeX;
@@ -2153,6 +2303,11 @@ export function stepDanceKinematics(
   motion.ninjaPhase3Sec = 0;
   motion.ninjaSnap = 0;
   motion.ninjaSmokeCue = false;
+  // Forearm locks are set only by the beat dances that author them (applyBeatDanceFrame)
+  reusableTargetMotion.leftForearmX = 0;
+  reusableTargetMotion.leftForearmY = 0;
+  reusableTargetMotion.rightForearmX = 0;
+  reusableTargetMotion.rightForearmY = 0;
   const variant = resolveDanceVariant(danceStyle, isDancing ? danceStartedAt : 0);
   motion.isMirrored = variant.isMirrored;
   motion.accentColors = variant.accentColors;
@@ -2231,6 +2386,8 @@ export function stepDanceKinematics(
     populateCowboyTargets(clock, amp);
   } else if (danceStyle === 'apt') {
     populateAptTargets(clock, amp);
+  } else if (danceStyle === 'hay_hay') {
+    populateHeyHeyTargets(clock, amp);
   } else if (danceStyle === 'party_hype') {
     // 138 BPM EDM/Phonk: crisp beat-locked front pumps + spin turn + back hip/booty shake
     populatePartyHypeTargets(danceLocalSec, beatPhase, halfBeatSin, beatSin, beatCos, amp);
@@ -2289,6 +2446,10 @@ export function stepDanceKinematics(
   motion.leftElbowBiasY += (t.leftElbowBiasY - motion.leftElbowBiasY) * smoothAlpha;
   motion.rightElbowBiasX += (t.rightElbowBiasX - motion.rightElbowBiasX) * smoothAlpha;
   motion.rightElbowBiasY += (t.rightElbowBiasY - motion.rightElbowBiasY) * smoothAlpha;
+  motion.leftForearmX += (t.leftForearmX - motion.leftForearmX) * smoothAlpha;
+  motion.leftForearmY += (t.leftForearmY - motion.leftForearmY) * smoothAlpha;
+  motion.rightForearmX += (t.rightForearmX - motion.rightForearmX) * smoothAlpha;
+  motion.rightForearmY += (t.rightForearmY - motion.rightForearmY) * smoothAlpha;
   motion.turnScaleX += (t.turnScaleX - motion.turnScaleX) * smoothAlpha;
   motion.hipShakeX += (t.hipShakeX - motion.hipShakeX) * smoothAlpha;
   motion.hipTiltRad += (t.hipTiltRad - motion.hipTiltRad) * smoothAlpha;
@@ -2493,28 +2654,58 @@ export function drawBartenderBody(
 
   const cx = dance.isDancing ? BARISTA_CENTER_X + dance.swayX : baristaPosX + fxMotion.dx;
 
-  if (dance.isDancing) {
-    if (dance.style === 'super_spin') {
-      drawIdolStageSpotlights(ctx, dance.blend, elapsedSec, dance.beatPulse);
-      drawIdolHaloRing(ctx, cx, BARISTA_HEAD_Y + 20 + dance.bounceY * 0.4, elapsedSec, dance.blend);
-    } else if (dance.style === 'party_hype' || dance.style === 'cuoi_ngua' || dance.style === 'apt') {
-      drawPartyHypeSpotlights(ctx, dance.blend, elapsedSec, dance.beatPulse);
-    } else if (dance.style === 'lang_la') {
-      drawLangLaStageLight(ctx, cx, dance.blend);
-    } else {
-      drawDanceSweepBeams(ctx, dance, elapsedSec);
-    }
+  const danceModule = dance.isDancing ? getDanceModule(dance.style) : null;
+  if (danceModule) {
+    // Stage layers of the dance module: its light (default sweep beams), shared stage FX, aura, behind-body FX
+    const env = fillDanceStageEnv(cx, danceTier, elapsedSec);
+    if (danceModule.drawStageBackdrop) danceModule.drawStageBackdrop(ctx, dance, env);
+    else drawDanceSweepBeams(ctx, dance, elapsedSec);
     drawUniversalDanceStageFx(ctx, dance, cx);
     drawDanceBackAura(ctx, cx, BARISTA_HEAD_Y + 26, danceTier, dance.style, elapsedSec);
-    if (dance.style === 'lang_la') {
-      drawLangLaLeafStorm(ctx, dance, elapsedSec, cx, BARISTA_HEAD_Y + LANG_LA_FX_BODY_DY + dance.bounceY, 'back');
-    }
+    danceModule.drawBehindBody?.(ctx, dance, env);
   } else if (isFastBoost) {
     drawTurboEnergyAura(ctx, cx, BARISTA_HEAD_Y + 28, elapsedSec);
   }
 
   stepBaristaRigSpring(walkVelocity, bob, dance.isDancing);
   const walkStride = Math.sin(elapsedSec * 14) * walkSpeedNorm;
+
+  // Rigged dances draw the whole dancer here, behind the counter items: cups and machines stay in front of it
+  if (danceModule && isRiggedDance(danceModule)) {
+    resetLegacyArmPaint();
+    syncRigOutfitOverlay();
+    const input = riggedDanceInput;
+    input.env.restCenterX = BARISTA_CENTER_X;
+    input.env.restTorsoY = BARISTA_TORSO_Y;
+    input.env.elapsedSec = elapsedSec;
+    input.leanPivotX = BARISTA_CENTER_X + dance.swayX;
+    input.leanPivotY = STAGE_METRICS.COUNTER_TOP_Y - LANG_LA_DANCE.RUN_LEAN_PIVOT_ABOVE_COUNTER_PX;
+    input.fx = fx;
+    drawRiggedDancer(ctx, dance, danceModule, input);
+    ctx.restore();
+    return;
+  }
+  if (CHARACTER_RIG.ENABLED && !dance.isDancing) {
+    drawRiggedIdleBarista(
+      ctx,
+      effectiveMood,
+      isCelebrating,
+      cx,
+      bob,
+      headTilt,
+      walkStride,
+      walkSpeedNorm,
+      isWorking,
+      elapsedSec,
+      idle,
+      wakeUpProgress,
+      rushAction,
+      fx,
+      activeDrink
+    );
+    ctx.restore();
+    return;
+  }
 
   const drawBody = (target: CanvasRenderingContext2D): void => {
     drawCentralBaristaTorsoAndHead(
@@ -2546,6 +2737,122 @@ export function drawBartenderBody(
   ctx.restore();
 
   ctx.restore();
+}
+
+/** Idle / brewing barista through the character rig (body, head, face, hair, skin); arms stay legacy. */
+function drawRiggedIdleBarista(
+  ctx: CanvasRenderingContext2D,
+  mood: BartenderMood,
+  isCelebrating: boolean,
+  cx: number,
+  bob: number,
+  headTilt: number,
+  walkStride: number,
+  walkSpeedNorm: number,
+  isWorking: boolean,
+  elapsedSec: number,
+  idle: Readonly<IdleFrame> | null,
+  wakeUpProgress: number,
+  rushAction: RushBanterKind,
+  fx: Readonly<BaristaFxFrame>,
+  activeDrink: ActiveDrink | null
+): void {
+  syncRigOutfitOverlay();
+  const dozeBlend = computeDozeBlend(idle);
+  const input = riggedBodyInput;
+  input.cx = cx;
+  input.restTorsoY = BARISTA_TORSO_Y;
+  input.bob = bob;
+  input.headTilt = headTilt;
+  input.bodyLean = baristaRigSpring.bodyLeanRad;
+  input.dozeBlend = dozeBlend;
+  input.walkStride = walkStride;
+  input.walkSpeedNorm = walkSpeedNorm;
+  input.isWorking = isWorking;
+  input.elapsedSec = elapsedSec;
+  input.fx = fx;
+  fillRigFaceContext(input.face, mood, isCelebrating, idle, wakeUpProgress, rushAction, fx, activeDrink, dozeBlend);
+  drawRiggedBaristaBody(ctx, input);
+  drawBaristaHeadStatusOverlays(ctx, cx, BARISTA_HEAD_Y + bob + dozeBlend * 22, elapsedSec, idle, wakeUpProgress);
+}
+
+/** The legacy face decisions (drawCharacterFace) as flags for the rig's layered face. */
+function fillRigFaceContext(
+  face: RigFaceContext,
+  mood: BartenderMood,
+  isCelebrating: boolean,
+  idle: Readonly<IdleFrame> | null,
+  wakeUpProgress: number,
+  rushAction: RushBanterKind,
+  fx: Readonly<BaristaFxFrame>,
+  activeDrink: ActiveDrink | null,
+  dozeBlend: number
+): void {
+  const isExcited = mood === 'TIKTOK_DANCE' || isCelebrating;
+  const isYawning = Boolean(!isExcited && idle?.phase === 'STRETCH_YAWN' && idle.phaseElapsed >= 1.15);
+  const isBrewing = Boolean(!isExcited && mood === 'BREWING' && activeDrink);
+  face.fx = fx;
+  face.mood = mood;
+  face.rushAction = rushAction;
+  face.isCelebrating = isCelebrating;
+  face.isYawning = isYawning;
+  face.yawnOpen = isYawning && idle ? Math.sin((idle.phaseElapsed / idle.phaseDuration) * Math.PI) : 0;
+  face.isDozingEyesClosed = Boolean(!isExcited && idle?.phase === 'DOZE') && dozeBlend > 0.35 && wakeUpProgress <= 0;
+  face.isSipping = Boolean(
+    !isExcited && idle?.phase === 'SIP_DRINK' && Math.max(0, Math.sin(idle.phaseElapsed * 2.1)) > 0.45
+  );
+  face.isBrewFocused = Boolean(
+    isBrewing && activeDrink!.phase === 'BREWING' && activeDrink!.progress >= 20 && activeDrink!.progress < 42
+  );
+  const isBrewFinishing = Boolean(isBrewing && activeDrink!.progress >= 84);
+  face.isIdleHappyEyes =
+    (!isExcited &&
+      (idle?.phase === 'SIP_DRINK' ||
+        idle?.phase === 'PET_NEKO' ||
+        idle?.phase === 'IDLE_GROOVE' ||
+        idle?.phase === 'POLISH_CUP' ||
+        idle?.phase === 'LOOK_OUTSIDE')) ||
+    isBrewFinishing;
+  face.isWaveWink = Boolean(
+    (!isExcited && idle?.phase === 'WAVE_CALL' && Math.floor(idle.phaseElapsed * 1.4) % 2 === 1) ||
+      (isCelebrating && greetingVariant === 3)
+  );
+  face.isStartledWake =
+    wakeUpProgress > 0 || Boolean(!isExcited && idle?.phase === 'WAKE_LOOK' && idle.phaseElapsed < 0.75);
+  face.danceFace = null;
+  face.lookX = baristaRigSpring.faceShiftX;
+}
+
+/** Sleepy zzz + dream bubble while dozing / chin-resting, and the "!" of a startled wake-up. */
+function drawBaristaHeadStatusOverlays(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  headY: number,
+  elapsedSec: number,
+  idle: Readonly<IdleFrame> | null,
+  wakeUpProgress: number
+): void {
+  if (idle?.phase === 'DOZE' && wakeUpProgress <= 0) {
+    drawSleepyZzzGlyphs(ctx, cx + 40, headY - 32, idle.phaseElapsed);
+    if (idle.phaseElapsed >= DREAM_BUBBLE_TIMING.DOZE_DELAY_SEC) {
+      drawDreamBubble(
+        ctx,
+        cx,
+        headY,
+        idle.phaseElapsed - DREAM_BUBBLE_TIMING.DOZE_DELAY_SEC,
+        elapsedSec,
+        idle.dreamSeed
+      );
+    }
+  } else if (idle?.phase === 'CHIN_REST' && wakeUpProgress <= 0) {
+    drawDreamBubble(ctx, cx, headY, idle.phaseElapsed, elapsedSec, idle.dreamSeed);
+  }
+
+  if (wakeUpProgress > 0) {
+    drawWakeUpExclamationMark(ctx, cx, headY, wakeUpProgress);
+  } else if (idle?.phase === 'WAKE_LOOK' && idle.phaseElapsed < 0.75) {
+    drawWakeUpExclamationMark(ctx, cx, headY, 1 - idle.phaseElapsed / 0.75);
+  }
 }
 
 let shadowCloneLayer: HTMLCanvasElement | null = null;
@@ -2604,18 +2911,6 @@ function drawShadowClones(
   ctx.restore();
 }
 
-/** Soft warm-green stage wash behind the ninja dance. */
-function drawLangLaStageLight(ctx: CanvasRenderingContext2D, cx: number, blend: number): void {
-  const glow = ctx.createRadialGradient(cx, BARISTA_HEAD_Y + 20, 20, cx, BARISTA_HEAD_Y + 20, 230);
-  glow.addColorStop(0, `rgba(168, 224, 108, ${(LANG_LA_DANCE.STAGE_LIGHT_ALPHA * 1.6 * blend).toFixed(3)})`);
-  glow.addColorStop(0.6, `rgba(255, 226, 122, ${(LANG_LA_DANCE.STAGE_LIGHT_ALPHA * 0.7 * blend).toFixed(3)})`);
-  glow.addColorStop(1, 'rgba(255, 226, 122, 0)');
-  ctx.save();
-  ctx.fillStyle = glow;
-  ctx.fillRect(cx - 240, BARISTA_HEAD_Y - 220, 480, 440);
-  ctx.restore();
-}
-
 function drawTurboEnergyAura(
   ctx: CanvasRenderingContext2D,
   cx: number,
@@ -2632,126 +2927,6 @@ function drawTurboEnergyAura(
   ctx.fillStyle = grad;
   ctx.beginPath();
   ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-}
-
-const SPOTLIGHT_ORIGIN_Y = 86;
-
-function drawIdolStageSpotlights(
-  ctx: CanvasRenderingContext2D,
-  blend: number,
-  elapsedSec: number,
-  beatPulse = 0.5
-): void {
-  ctx.save();
-  ctx.globalAlpha = (0.3 + beatPulse * 0.2) * blend;
-  const swayA = Math.sin(elapsedSec * 4.8) * 34;
-  const swayB = Math.cos(elapsedSec * 3.9) * 30;
-
-  // Sakura pink left stage beam (starts cleanly from ceiling edge with soft top fade)
-  const leftGrad = ctx.createLinearGradient(220, SPOTLIGHT_ORIGIN_Y, 340 + swayA, 660);
-  leftGrad.addColorStop(0, 'rgba(255, 130, 186, 0)');
-  leftGrad.addColorStop(0.18, 'rgba(255, 130, 186, 0.85)');
-  leftGrad.addColorStop(1, 'rgba(255, 130, 186, 0)');
-  ctx.fillStyle = leftGrad;
-  ctx.beginPath();
-  ctx.moveTo(205, SPOTLIGHT_ORIGIN_Y);
-  ctx.lineTo(248, SPOTLIGHT_ORIGIN_Y);
-  ctx.lineTo(425 + swayA, 660);
-  ctx.lineTo(255 + swayA, 660);
-  ctx.closePath();
-  ctx.fill();
-
-  // Golden center Idol beam
-  const centerGrad = ctx.createLinearGradient(360, SPOTLIGHT_ORIGIN_Y, 360 + swayB * 0.4, 660);
-  centerGrad.addColorStop(0, 'rgba(255, 224, 120, 0)');
-  centerGrad.addColorStop(0.18, 'rgba(255, 224, 120, 0.75)');
-  centerGrad.addColorStop(1, 'rgba(255, 224, 120, 0)');
-  ctx.fillStyle = centerGrad;
-  ctx.beginPath();
-  ctx.moveTo(335, SPOTLIGHT_ORIGIN_Y);
-  ctx.lineTo(385, SPOTLIGHT_ORIGIN_Y);
-  ctx.lineTo(445 + swayB * 0.4, 660);
-  ctx.lineTo(275 + swayB * 0.4, 660);
-  ctx.closePath();
-  ctx.fill();
-
-  // Sky cyan right stage beam
-  const rightGrad = ctx.createLinearGradient(500, SPOTLIGHT_ORIGIN_Y, 380 - swayA, 660);
-  rightGrad.addColorStop(0, 'rgba(112, 214, 255, 0)');
-  rightGrad.addColorStop(0.18, 'rgba(112, 214, 255, 0.82)');
-  rightGrad.addColorStop(1, 'rgba(112, 214, 255, 0)');
-  ctx.fillStyle = rightGrad;
-  ctx.beginPath();
-  ctx.moveTo(472, SPOTLIGHT_ORIGIN_Y);
-  ctx.lineTo(515, SPOTLIGHT_ORIGIN_Y);
-  ctx.lineTo(465 - swayA, 660);
-  ctx.lineTo(295 - swayA, 660);
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
-}
-
-function drawIdolHaloRing(
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  elapsedSec: number,
-  blend: number
-): void {
-  const haloColors = ['#FFD166', '#FF7EB6', '#70D6FF', '#F7C95B', '#FF99C8', '#A0E7E5'];
-  const radiusX = 82;
-  const radiusY = 66;
-  ctx.save();
-  ctx.globalAlpha = 0.85 * blend;
-  for (let i = 0; i < 6; i += 1) {
-    const angle = elapsedSec * 1.9 + (Math.PI * 2 * i) / 6;
-    const ox = cx + Math.cos(angle) * radiusX;
-    const oy = cy + Math.sin(angle) * radiusY;
-    if (i % 2 === 0) {
-      drawDanceSparkleStar(ctx, ox, oy, 7.5 + Math.sin(elapsedSec * 6 + i) * 1.5, haloColors[i]);
-    } else {
-      drawFloatingHeart(ctx, ox, oy, 6.2);
-    }
-  }
-  ctx.restore();
-}
-
-function drawPartyHypeSpotlights(
-  ctx: CanvasRenderingContext2D,
-  blend: number,
-  elapsedSec: number,
-  beatPulse = 0.5
-): void {
-  ctx.save();
-  ctx.globalAlpha = (0.24 + beatPulse * 0.14) * blend;
-  const sway = Math.sin(elapsedSec * 4.2) * 28;
-
-  const leftGrad = ctx.createLinearGradient(240, SPOTLIGHT_ORIGIN_Y, 330 + sway, 660);
-  leftGrad.addColorStop(0, 'rgba(255, 214, 138, 0)');
-  leftGrad.addColorStop(0.18, 'rgba(255, 214, 138, 0.8)');
-  leftGrad.addColorStop(1, 'rgba(255, 214, 138, 0)');
-  ctx.fillStyle = leftGrad;
-  ctx.beginPath();
-  ctx.moveTo(222, SPOTLIGHT_ORIGIN_Y);
-  ctx.lineTo(262, SPOTLIGHT_ORIGIN_Y);
-  ctx.lineTo(410 + sway, 660);
-  ctx.lineTo(250 + sway, 660);
-  ctx.closePath();
-  ctx.fill();
-
-  const rightGrad = ctx.createLinearGradient(480, SPOTLIGHT_ORIGIN_Y, 390 - sway, 660);
-  rightGrad.addColorStop(0, 'rgba(174, 226, 244, 0)');
-  rightGrad.addColorStop(0.18, 'rgba(174, 226, 244, 0.8)');
-  rightGrad.addColorStop(1, 'rgba(174, 226, 244, 0)');
-  ctx.fillStyle = rightGrad;
-  ctx.beginPath();
-  ctx.moveTo(458, SPOTLIGHT_ORIGIN_Y);
-  ctx.lineTo(498, SPOTLIGHT_ORIGIN_Y);
-  ctx.lineTo(470 - sway, 660);
-  ctx.lineTo(310 - sway, 660);
-  ctx.closePath();
   ctx.fill();
   ctx.restore();
 }
@@ -3154,10 +3329,10 @@ function drawBaristaStandingLegs(
 }
 
 /**
- * Articulated dance legs (front view; Ảo thuật Ninja, Vũ Điệu Cao Bồi, Tháp Tay Funky): the hips ride with the body (sway, bounce,
+ * Articulated dance legs (front view; Ảo thuật Ninja, Vũ Điệu Cao Bồi, Tháp Tay Funky, Cổ Động Vui): the hips ride with the body (sway, bounce,
  * skirt swing) while the feet stand on the floor behind the counter unless lifted, so the knees bow out / knock in,
  * the legs lean as the weight shifts and a hop or kick lifts them (leg moves: danceProfiles NINJA_LEG_STYLES,
- * danceCowboy COWBOY_LEG_MOVES, danceApt APT_LEG_MOVES). Drawn before the skirt: the skirt always covers the thighs, even with a knee
+ * danceCowboy COWBOY_LEG_MOVES, danceApt / danceHeyHey leg moves). Drawn before the skirt: the skirt always covers the thighs, even with a knee
  * raised (crane, trot hop), and the shins show under the hem.
  */
 function drawArticulatedDanceLegs(
@@ -3210,30 +3385,62 @@ function drawArticulatedLeg(
     Math.min(R.MAX_CROUCH_BEND_PX, Math.max(0, bend - LEG_REST_BEND_PX)) * bendDir * R.CROUCH_KNEE_GAIN;
   const kneeX = (hipX + footX) * 0.5 + side * (kneeOut + crouchBend);
   const kneeY = (hipY + footY) * 0.5 - kneeUp;
-  const sockX = kneeX + (footX - kneeX) * R.SOCK_START;
-  const sockY = kneeY + (footY - kneeY) * R.SOCK_START;
+  const upperDx = kneeX - hipX;
+  const upperDy = kneeY - hipY;
+  const upperLen = Math.hypot(upperDx, upperDy);
+  const lowerDx = footX - kneeX;
+  const lowerDy = footY - kneeY;
+  const lowerLen = Math.hypot(lowerDx, lowerDy);
+  const kneePad = Math.min(LEGACY_KNEE_RADIUS_PX, upperLen * 0.4, lowerLen * 0.4);
+  const sockShare = lowerLen > 0.001 ? Math.max(R.SOCK_START, kneePad / lowerLen) : R.SOCK_START;
+  const sockX = kneeX + lowerDx * sockShare;
+  const sockY = kneeY + lowerDy * sockShare;
   const outlineW = R.WIDTH_PX + OUTLINE_W * 2;
+  const S = LIMB_RENDER_STYLE;
 
+  // Pass 1: unified continuous outer stroke with rounded knee bend
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
   ctx.beginPath();
   ctx.moveTo(hipX, hipY);
-  ctx.lineTo(kneeX, kneeY);
+  if (upperLen > 0.001 && lowerLen > 0.001 && kneePad > 0.5) {
+    ctx.lineTo(kneeX - (upperDx / upperLen) * kneePad, kneeY - (upperDy / upperLen) * kneePad);
+    ctx.quadraticCurveTo(kneeX, kneeY, kneeX + (lowerDx / lowerLen) * kneePad, kneeY + (lowerDy / lowerLen) * kneePad);
+  } else {
+    ctx.lineTo(kneeX, kneeY);
+  }
   ctx.lineTo(footX, footY);
   ctx.strokeStyle = DRINK_BAR_PALETTE.OUTLINE;
   ctx.lineWidth = outlineW;
   ctx.stroke();
+
+  // Pass 2: interior skin fill + seamless sock fill (open C-arc sock top, no dark cut line)
   ctx.strokeStyle = BARISTA_SKIN;
   ctx.lineWidth = R.WIDTH_PX;
   ctx.stroke();
 
+  ctx.lineCap = 'butt';
   ctx.beginPath();
   ctx.moveTo(sockX, sockY);
   ctx.lineTo(footX, footY);
-  ctx.strokeStyle = DRINK_BAR_PALETTE.OUTLINE;
-  ctx.lineWidth = outlineW;
-  ctx.stroke();
-  ctx.strokeStyle = '#FFF9FA';
+  ctx.strokeStyle = LEGACY_SOCK_FILL;
   ctx.lineWidth = R.WIDTH_PX;
   ctx.stroke();
+  drawOpenCurvedCuff(
+    ctx,
+    sockX,
+    sockY,
+    lowerDx,
+    lowerDy,
+    R.WIDTH_PX,
+    DRINK_BAR_PALETTE.OUTLINE,
+    LEGACY_SOCK_FILL,
+    S.SOCK_CUFF_SPAN_SCALE,
+    S.SOCK_CUFF_ARCH_PX,
+    BODY_OUTLINE_W * S.SOCK_CUFF_OUTLINE_SCALE,
+    0
+  );
+  ctx.lineCap = 'round';
 }
 
 function drawCentralBaristaTorsoAndHead(
@@ -3569,27 +3776,7 @@ function drawCentralBaristaTorsoAndHead(
     ctx.restore();
   }
 
-  if (idle?.phase === 'DOZE' && wakeUpProgress <= 0) {
-    drawSleepyZzzGlyphs(ctx, cx + 40, headY - 32, idle.phaseElapsed);
-    if (idle.phaseElapsed >= DREAM_BUBBLE_TIMING.DOZE_DELAY_SEC) {
-      drawDreamBubble(
-        ctx,
-        cx,
-        headY,
-        idle.phaseElapsed - DREAM_BUBBLE_TIMING.DOZE_DELAY_SEC,
-        elapsedSec,
-        idle.dreamSeed
-      );
-    }
-  } else if (idle?.phase === 'CHIN_REST' && wakeUpProgress <= 0) {
-    drawDreamBubble(ctx, cx, headY, idle.phaseElapsed, elapsedSec, idle.dreamSeed);
-  }
-
-  if (wakeUpProgress > 0) {
-    drawWakeUpExclamationMark(ctx, cx, headY, wakeUpProgress);
-  } else if (idle?.phase === 'WAKE_LOOK' && idle.phaseElapsed < 0.75) {
-    drawWakeUpExclamationMark(ctx, cx, headY, 1 - idle.phaseElapsed / 0.75);
-  }
+  drawBaristaHeadStatusOverlays(ctx, cx, headY, elapsedSec, idle, wakeUpProgress);
 
   if (isTurnScaleActive) {
     ctx.restore();
@@ -4160,8 +4347,11 @@ function drawCharacterFace(
   const isYawning = Boolean(!isExcited && idle?.phase === 'STRETCH_YAWN' && idle.phaseElapsed >= 1.15);
   const isDozing = Boolean(!isExcited && idle?.phase === 'DOZE');
   const isDozingEyesClosed = isDozing && computeDozeBlend(idle) > 0.35 && wakeUpProgress <= 0;
+  const isTastePhase = !isExcited && idle?.phase === 'TASTE_TEST';
+  const tasteP = isTastePhase && idle ? clamp01(idle.phaseElapsed / Math.max(0.2, idle.phaseDuration)) : 0;
   const isSippingNow = Boolean(
-    !isExcited && idle?.phase === 'SIP_DRINK' && Math.max(0, Math.sin(idle.phaseElapsed * 2.1)) > 0.45
+    (!isExcited && idle?.phase === 'SIP_DRINK' && Math.max(0, Math.sin(idle.phaseElapsed * 2.1)) > 0.45) ||
+      (isTastePhase && tasteP >= 0.16 && tasteP < 0.44)
   );
   const isBrewFocused = Boolean(
     !isExcited &&
@@ -4177,13 +4367,33 @@ function drawCharacterFace(
       activeDrink &&
       activeDrink.progress >= 84
   );
+  if (isTastePhase && tasteP >= 0.45 && idle && idle.dreamSeed < 0.5) {
+    drawExpressionFace(ctx, 'shaking', elapsedSec, fx.mouthOpen);
+    return;
+  }
+  const juggleP =
+    !isExcited && idle?.phase === 'JUGGLE_SHAKER'
+      ? clamp01(idle.phaseElapsed / Math.max(0.2, idle.phaseDuration))
+      : 0;
+  if (juggleP > 0.74 && juggleP < 0.9) {
+    drawExpressionFace(ctx, 'panicked', elapsedSec, fx.mouthOpen);
+    return;
+  }
+
+  const crouchP =
+    !isExcited && idle?.phase === 'CROUCH_SEARCH'
+      ? clamp01(idle.phaseElapsed / Math.max(0.2, idle.phaseDuration))
+      : 0;
   const isIdleHappyEyes = Boolean(
     (!isExcited &&
       (idle?.phase === 'SIP_DRINK' ||
         idle?.phase === 'PET_NEKO' ||
         idle?.phase === 'IDLE_GROOVE' ||
         idle?.phase === 'POLISH_CUP' ||
-        idle?.phase === 'LOOK_OUTSIDE')) ||
+        idle?.phase === 'LOOK_OUTSIDE' ||
+        idle?.phase === 'HIGHFIVE_FROG' ||
+        (isTastePhase && tasteP >= 0.48 && (idle?.dreamSeed ?? 0) >= 0.5) ||
+        crouchP >= 0.72)) ||
       isBrewFinishing
   );
   const isIdleWaveWink = Boolean(
@@ -4282,15 +4492,17 @@ function drawCharacterFace(
     ctx.lineTo(19, 5);
     ctx.stroke();
   } else {
+    const eyeDx = !isExcited && idle ? reusableIdlePose.lookOffsetX : 0;
+    const eyeDy = !isExcited && idle ? reusableIdlePose.lookOffsetY : 0;
     ctx.beginPath();
-    ctx.arc(-14, 5, 4.6, 0, Math.PI * 2);
-    ctx.arc(14, 5, 4.6, 0, Math.PI * 2);
+    ctx.arc(-14 + eyeDx, 5 + eyeDy, 4.6, 0, Math.PI * 2);
+    ctx.arc(14 + eyeDx, 5 + eyeDy, 4.6, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = '#FFFFFF';
     ctx.beginPath();
-    ctx.arc(-15.5, 3.4, 1.8, 0, Math.PI * 2);
-    ctx.arc(12.5, 3.4, 1.8, 0, Math.PI * 2);
+    ctx.arc(-15.5 + eyeDx * 1.15, 3.4 + eyeDy * 1.15, 1.8, 0, Math.PI * 2);
+    ctx.arc(12.5 + eyeDx * 1.15, 3.4 + eyeDy * 1.15, 1.8, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -4415,17 +4627,22 @@ export function drawBartenderForegroundArmsAndSpeech(
   const dance = computeDanceMotion(effectiveIsDancing, danceStyle, danceStartedAt, elapsedSec);
 
   if (dance.isDancing) {
-    ctx.save();
-    applyDanceBodyLean(ctx, dance);
-    drawSynchronizedTikTokDanceArms(
-      ctx,
-      BARISTA_CENTER_X + dance.swayX,
-      BARISTA_HEAD_Y + dance.bounceY,
-      BARISTA_TORSO_Y + dance.bounceY,
-      dance
-    );
-    ctx.restore();
-    drawTikTokDanceMusicNotesAndSparkles(ctx, dance, danceTier, elapsedSec);
+    const danceModule = getDanceModule(dance.style);
+    resetLegacyArmPaint();
+    // Rigged dancers are drawn in the body pass (behind the counter items); legacy dances add their arms here
+    if (!isRiggedDance(danceModule)) {
+      ctx.save();
+      applyDanceBodyLean(ctx, dance);
+      drawSynchronizedTikTokDanceArms(
+        ctx,
+        BARISTA_CENTER_X + dance.swayX,
+        BARISTA_HEAD_Y + dance.bounceY,
+        BARISTA_TORSO_Y + dance.bounceY,
+        dance
+      );
+      ctx.restore();
+    }
+    drawTikTokDanceMusicNotesAndSparkles(ctx, dance, danceModule, danceTier, elapsedSec);
 
     drawSpeechOrSubtitle(ctx, speech, danceTier, fx);
     ctx.restore();
@@ -4459,6 +4676,9 @@ export function drawBartenderForegroundArmsAndSpeech(
     fxMotion.bob;
   const dozeHeadExtraY = idlePose.dozeBlend * 22;
   const armsCx = baristaPosX + fxMotion.dx;
+  // Arms over a rigged body wear the skin's sleeve
+  resetLegacyArmPaint();
+  resolveLegacyArmPaint(legacyArmPaint);
 
   if (fx.slump > 0 && !isWorking) {
     drawExhaustedLimpArms(ctx, armsCx, BARISTA_TORSO_Y, bob, fx.slump, elapsedSec);
@@ -4584,6 +4804,12 @@ function drawTopToppingScoopAction(
   drawHandCircle(ctx, spoonHand.x, spoonHand.y);
 }
 
+const EXTRA_ARM_KIT: ExtraArmRenderKit = {
+  drawArm: drawCartoonArm,
+  drawHand: drawHandCircle,
+  roundedRectPath,
+};
+
 /** Where the barista stands while fixing each mishap (next to the station involved). */
 const MISHAP_STAND_X: Readonly<Record<MishapKind, number>> = {
   forgot_topping: 268,
@@ -4592,6 +4818,9 @@ const MISHAP_STAND_X: Readonly<Record<MishapKind, number>> = {
   dropped_ice: 304,
   too_much_sugar: 194,
   shaker_overflow: 148,
+  power_flicker: EXTRA_MISHAP_STAND_X.power_flicker ?? 344,
+  foam_volcano: EXTRA_MISHAP_STAND_X.foam_volcano ?? 382,
+  spoon_drop: EXTRA_MISHAP_STAND_X.spoon_drop ?? 306,
 };
 
 const MISHAP_ICE_FILL = '#E8F7FA';
@@ -4709,6 +4938,22 @@ function drawMishapArms(
   const counterY = STAGE_METRICS.COUNTER_TOP_Y;
 
   const cupSteadyRightX = CUP1_CX + CUP_TOP_HALF_W + 2;
+
+  if (
+    drawExtraMishapArmsAndProps(
+      ctx,
+      EXTRA_ARM_KIT,
+      kind,
+      t,
+      cx,
+      BARISTA_HEAD_Y + bob,
+      torsoY,
+      bob,
+      elapsedSec
+    )
+  ) {
+    return;
+  }
 
   if (kind === 'forgot_topping' || kind === 'bonus_topping') {
     const steady = drawCartoonArm(ctx, rightShoulderX, rightShoulderY, cupSteadyRightX, cupSteadyY, 1);
@@ -5513,6 +5758,26 @@ function drawIdlePhaseArms(
   idle: Readonly<IdleFrame> | null,
   idlePose: typeof reusableIdlePose
 ): void {
+  if (
+    drawExtraIdlePhasePropsAndArms(
+      ctx,
+      EXTRA_ARM_KIT,
+      phase,
+      cx,
+      headY,
+      torsoY,
+      hipY,
+      leftShoulderX,
+      leftShoulderY,
+      rightShoulderX,
+      rightShoulderY,
+      elapsedSec,
+      idle
+    )
+  ) {
+    return;
+  }
+
   if (phase === 'WAVE_CALL') {
     drawIdleWaveArms(ctx, cx, headY, hipY, leftShoulderX, leftShoulderY, rightShoulderX, rightShoulderY, idle?.phaseElapsed ?? elapsedSec, false);
     return;
@@ -8322,7 +8587,8 @@ function drawSynchronizedTikTokDanceArms(
     dance.leftHandX,
     dance.leftHandY,
     dance.leftElbowBiasX,
-    dance.leftElbowBiasY
+    dance.leftElbowBiasY,
+    -1
   );
   drawDanceHand(ctx, dance.leftHandShape, dance.leftHandX, dance.leftHandY, leftForearm, -1, dance.leftHandPop);
   if (dance.leftHandShape === 'finger_heart') {
@@ -8336,12 +8602,235 @@ function drawSynchronizedTikTokDanceArms(
     dance.rightHandX,
     dance.rightHandY,
     dance.rightElbowBiasX,
-    dance.rightElbowBiasY
+    dance.rightElbowBiasY,
+    1
   );
   drawDanceHand(ctx, dance.rightHandShape, dance.rightHandX, dance.rightHandY, rightForearm, 1, dance.rightHandPop);
   if (dance.rightHandShape === 'finger_heart') {
     drawRisingFingerHearts(ctx, dance.rightHandX, dance.rightHandY, 1, dance.beatPhase + Math.PI, 1);
   }
+}
+
+function drawTwoPassCubicArmBody(
+  ctx: CanvasRenderingContext2D,
+  sx: number,
+  sy: number,
+  cp1x: number,
+  cp1y: number,
+  cp2x: number,
+  cp2y: number,
+  hx: number,
+  hy: number,
+  sleeveT: number,
+  side: -1 | 1
+): void {
+  const S = LIMB_RENDER_STYLE;
+  const blendShoulder = legacyArmPaint.sleeve === legacyArmPaint.shirt;
+  const roundShoulder = !blendShoulder;
+  const chordLen = Math.hypot(hx - sx, hy - sy);
+  const cp1Dx = cp1x - sx;
+  const cp1Dy = cp1y - sy;
+  const isCrossedInward = blendShoulder && side * cp1Dx < -S.CROSSED_SHOULDER_INWARD_PX && cp1Dy > S.CROSSED_SHOULDER_DOWN_PX;
+  const startT = isCrossedInward && chordLen > 0.001 ? Math.min(S.SHOULDER_CURVE_INSET_MAX_T, S.CROSSED_SHOULDER_OUTLINE_INSET_PX / chordLen) : 0;
+  let startX = sx;
+  let startY = sy;
+  let startCp1x = cp1x;
+  let startCp1y = cp1y;
+  let startCp2x = cp2x;
+  let startCp2y = cp2y;
+  if (startT > 0) {
+    const q0x = sx + (cp1x - sx) * startT;
+    const q0y = sy + (cp1y - sy) * startT;
+    const q1x = cp1x + (cp2x - cp1x) * startT;
+    const q1y = cp1y + (cp2y - cp1y) * startT;
+    const q2x = cp2x + (hx - cp2x) * startT;
+    const q2y = cp2y + (hy - cp2y) * startT;
+    const r0x = q0x + (q1x - q0x) * startT;
+    const r0y = q0y + (q1y - q0y) * startT;
+    const r1x = q1x + (q2x - q1x) * startT;
+    const r1y = q1y + (q2y - q1y) * startT;
+    startX = r0x + (r1x - r0x) * startT;
+    startY = r0y + (r1y - r0y) * startT;
+    startCp1x = r1x;
+    startCp1y = r1y;
+    startCp2x = q2x;
+    startCp2y = q2y;
+  }
+
+  // Pass 1: continuous outer stroke (`butt` at wrist prevents dark outline ring poking around hands)
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'butt';
+  ctx.beginPath();
+  ctx.moveTo(startX, startY);
+  ctx.bezierCurveTo(startCp1x, startCp1y, startCp2x, startCp2y, hx, hy);
+  ctx.lineWidth = LEGACY_ARM_OUTLINE_PX;
+  ctx.strokeStyle = DRINK_BAR_PALETTE.OUTLINE;
+  ctx.stroke();
+  if (roundShoulder) {
+    ctx.beginPath();
+    ctx.arc(sx, sy, LEGACY_ARM_OUTLINE_PX * 0.5, 0, Math.PI * 2);
+    ctx.fillStyle = DRINK_BAR_PALETTE.OUTLINE;
+    ctx.fill();
+  }
+
+  // Pass 2: interior skin fill + butt-capped De Casteljau sleeve sub-curve
+  ctx.beginPath();
+  ctx.moveTo(startX, startY);
+  ctx.bezierCurveTo(startCp1x, startCp1y, startCp2x, startCp2y, hx, hy);
+  ctx.lineWidth = LEGACY_ARM_WIDTH_PX;
+  ctx.strokeStyle = legacyArmPaint.skin;
+  ctx.stroke();
+  if (roundShoulder) {
+    ctx.beginPath();
+    ctx.arc(sx, sy, LEGACY_ARM_WIDTH_PX * 0.5, 0, Math.PI * 2);
+    ctx.fillStyle = legacyArmPaint.skin;
+    ctx.fill();
+  }
+
+  const p01x = sx + (cp1x - sx) * sleeveT;
+  const p01y = sy + (cp1y - sy) * sleeveT;
+  const p12x = cp1x + (cp2x - cp1x) * sleeveT;
+  const p12y = cp1y + (cp2y - cp1y) * sleeveT;
+  const p23x = cp2x + (hx - cp2x) * sleeveT;
+  const p23y = cp2y + (hy - cp2y) * sleeveT;
+  const p012x = p01x + (p12x - p01x) * sleeveT;
+  const p012y = p01y + (p12y - p01y) * sleeveT;
+  const p123x = p12x + (p23x - p12x) * sleeveT;
+  const p123y = p12y + (p23y - p12y) * sleeveT;
+  const cuffX = p012x + (p123x - p012x) * sleeveT;
+  const cuffY = p012y + (p123y - p012y) * sleeveT;
+
+  ctx.lineCap = 'butt';
+  ctx.beginPath();
+  ctx.moveTo(sx, sy);
+  ctx.bezierCurveTo(p01x, p01y, p012x, p012y, cuffX, cuffY);
+  ctx.lineWidth = LEGACY_ARM_WIDTH_PX;
+  ctx.strokeStyle = legacyArmPaint.sleeve;
+  ctx.stroke();
+
+  if (blendShoulder) {
+    drawShoulderBlendAndCrease(ctx, sx, sy, cp1x - sx, cp1y - sy, LEGACY_ARM_WIDTH_PX, legacyArmPaint.sleeve, 1);
+  }
+  const midX = 0.125 * sx + 0.375 * cp1x + 0.375 * cp2x + 0.125 * hx;
+  const midY = 0.125 * sy + 0.375 * cp1y + 0.375 * cp2y + 0.125 * hy;
+  const bendSign = drawArmElbowCrease(ctx, midX, midY, sx, sy, midX, midY, hx, hy, LEGACY_ARM_WIDTH_PX, 1);
+  drawOpenCurvedCuff(
+    ctx,
+    cuffX,
+    cuffY,
+    p123x - p012x,
+    p123y - p012y,
+    LEGACY_ARM_WIDTH_PX,
+    DRINK_BAR_PALETTE.OUTLINE,
+    legacyArmPaint.sleeve,
+    S.CUFF_SPAN_SCALE,
+    S.CUFF_ARCH_PX,
+    BODY_OUTLINE_W * S.CUFF_OUTLINE_SCALE,
+    bendSign * S.CUFF_BEND_LEAN_PX
+  );
+  ctx.lineCap = 'round';
+}
+
+function drawTwoPassQuadraticArm(
+  ctx: CanvasRenderingContext2D,
+  sx: number,
+  sy: number,
+  elbowX: number,
+  elbowY: number,
+  hx: number,
+  hy: number,
+  sleeveT: number,
+  side: -1 | 1
+): void {
+  const S = LIMB_RENDER_STYLE;
+  const blendShoulder = legacyArmPaint.sleeve === legacyArmPaint.shirt;
+  const roundShoulder = !blendShoulder;
+  const upperDx = elbowX - sx;
+  const upperDy = elbowY - sy;
+  const upperLen = Math.hypot(upperDx, upperDy);
+  const isCrossedInward = blendShoulder && side * upperDx < -S.CROSSED_SHOULDER_INWARD_PX && upperDy > S.CROSSED_SHOULDER_DOWN_PX;
+  const startT = isCrossedInward && upperLen > 0.001 ? Math.min(0.28, S.CROSSED_SHOULDER_OUTLINE_INSET_PX / upperLen) : 0;
+  let startX = sx;
+  let startY = sy;
+  let startCtrlX = elbowX;
+  let startCtrlY = elbowY;
+  if (startT > 0) {
+    const aX = sx + (elbowX - sx) * startT;
+    const aY = sy + (elbowY - sy) * startT;
+    const bX = elbowX + (hx - elbowX) * startT;
+    const bY = elbowY + (hy - elbowY) * startT;
+    startX = aX + (bX - aX) * startT;
+    startY = aY + (bY - aY) * startT;
+    startCtrlX = bX;
+    startCtrlY = bY;
+  }
+
+  // Pass 1: unified outer contour across shoulder -> elbow -> wrist (`butt` at wrist prevents dark ring around hands)
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'butt';
+  ctx.beginPath();
+  ctx.moveTo(startX, startY);
+  ctx.quadraticCurveTo(startCtrlX, startCtrlY, hx, hy);
+  ctx.lineWidth = LEGACY_ARM_OUTLINE_PX;
+  ctx.strokeStyle = DRINK_BAR_PALETTE.OUTLINE;
+  ctx.stroke();
+  if (roundShoulder) {
+    ctx.beginPath();
+    ctx.arc(sx, sy, LEGACY_ARM_OUTLINE_PX * 0.5, 0, Math.PI * 2);
+    ctx.fillStyle = DRINK_BAR_PALETTE.OUTLINE;
+    ctx.fill();
+  }
+
+  // Pass 2: interior skin fill + butt-capped De Casteljau sleeve sub-curve
+  ctx.beginPath();
+  ctx.moveTo(startX, startY);
+  ctx.quadraticCurveTo(startCtrlX, startCtrlY, hx, hy);
+  ctx.lineWidth = LEGACY_ARM_WIDTH_PX;
+  ctx.strokeStyle = legacyArmPaint.skin;
+  ctx.stroke();
+  if (roundShoulder) {
+    ctx.beginPath();
+    ctx.arc(sx, sy, LEGACY_ARM_WIDTH_PX * 0.5, 0, Math.PI * 2);
+    ctx.fillStyle = legacyArmPaint.skin;
+    ctx.fill();
+  }
+
+  const q0x = sx + (elbowX - sx) * sleeveT;
+  const q0y = sy + (elbowY - sy) * sleeveT;
+  const q1x = elbowX + (hx - elbowX) * sleeveT;
+  const q1y = elbowY + (hy - elbowY) * sleeveT;
+  const sleeveEndX = q0x + (q1x - q0x) * sleeveT;
+  const sleeveEndY = q0y + (q1y - q0y) * sleeveT;
+
+  ctx.lineCap = 'butt';
+  ctx.beginPath();
+  ctx.moveTo(sx, sy);
+  ctx.quadraticCurveTo(q0x, q0y, sleeveEndX, sleeveEndY);
+  ctx.lineWidth = LEGACY_ARM_WIDTH_PX;
+  ctx.strokeStyle = legacyArmPaint.sleeve;
+  ctx.stroke();
+
+  if (blendShoulder) {
+    drawShoulderBlendAndCrease(ctx, sx, sy, elbowX - sx, elbowY - sy, LEGACY_ARM_WIDTH_PX, legacyArmPaint.sleeve, 1);
+  }
+  const midX = 0.25 * sx + 0.5 * elbowX + 0.25 * hx;
+  const midY = 0.25 * sy + 0.5 * elbowY + 0.25 * hy;
+  const bendSign = drawArmElbowCrease(ctx, midX, midY, sx, sy, elbowX, elbowY, hx, hy, LEGACY_ARM_WIDTH_PX, 1);
+  drawOpenCurvedCuff(
+    ctx,
+    sleeveEndX,
+    sleeveEndY,
+    q1x - q0x,
+    q1y - q0y,
+    LEGACY_ARM_WIDTH_PX,
+    DRINK_BAR_PALETTE.OUTLINE,
+    legacyArmPaint.sleeve,
+    S.CUFF_SPAN_SCALE,
+    S.CUFF_ARCH_PX,
+    BODY_OUTLINE_W * S.CUFF_OUTLINE_SCALE,
+    bendSign * S.CUFF_BEND_LEAN_PX
+  );
+  ctx.lineCap = 'round';
 }
 
 function drawCubicBezierArm(
@@ -8356,46 +8845,7 @@ function drawCubicBezierArm(
   hy: number,
   side: -1 | 1 = -1
 ): void {
-  // 1. Full arm outline & skin forearm fill
-  ctx.beginPath();
-  ctx.moveTo(sx, sy);
-  ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, hx, hy);
-  ctx.lineWidth = 15.0;
-  ctx.strokeStyle = DRINK_BAR_PALETTE.OUTLINE;
-  ctx.stroke();
-
-  ctx.lineWidth = 10.4;
-  ctx.strokeStyle = BARISTA_SKIN;
-  ctx.stroke();
-
-  // 2. White raglan sleeve using exact De Casteljau subdivision at sleeveT = 0.46
-  const sleeveT = 0.46;
-  const p01_x = sx + (cp1x - sx) * sleeveT;
-  const p01_y = sy + (cp1y - sy) * sleeveT;
-  const p12_x = cp1x + (cp2x - cp1x) * sleeveT;
-  const p12_y = cp1y + (cp2y - cp1y) * sleeveT;
-  const p23_x = cp2x + (hx - cp2x) * sleeveT;
-  const p23_y = cp2y + (hy - cp2y) * sleeveT;
-
-  const p012_x = p01_x + (p12_x - p01_x) * sleeveT;
-  const p012_y = p01_y + (p12_y - p01_y) * sleeveT;
-  const p123_x = p12_x + (p23_x - p12_x) * sleeveT;
-  const p123_y = p12_y + (p23_y - p12_y) * sleeveT;
-
-  const sleeveEndX = p012_x + (p123_x - p012_x) * sleeveT;
-  const sleeveEndY = p012_y + (p123_y - p012_y) * sleeveT;
-
-  ctx.beginPath();
-  ctx.moveTo(sx, sy);
-  ctx.bezierCurveTo(p01_x, p01_y, p012_x, p012_y, sleeveEndX, sleeveEndY);
-  ctx.lineWidth = 15.6;
-  ctx.strokeStyle = DRINK_BAR_PALETTE.OUTLINE;
-  ctx.stroke();
-
-  ctx.lineWidth = 11.0;
-  ctx.strokeStyle = '#FFFDF9';
-  ctx.stroke();
-
+  drawTwoPassCubicArmBody(ctx, sx, sy, cp1x, cp1y, cp2x, cp2y, hx, hy, 0.42, side);
   // 3. Cute chibi hand aligned to the forearm end tangent
   drawChibiHand(ctx, hx, hy, Math.atan2(hy - cp2y, hx - cp2x), side);
 }
@@ -8408,48 +8858,21 @@ function drawArticulatedDanceArm(
   hx: number,
   hy: number,
   elbowBiasX: number,
-  elbowBiasY: number
+  elbowBiasY: number,
+  side: -1 | 1
 ): number {
   const clampedBiasX = Math.max(-MAX_ELBOW_BEND_PX, Math.min(MAX_ELBOW_BEND_PX, elbowBiasX));
   const clampedBiasY = Math.max(-MAX_ELBOW_BEND_PX, Math.min(MAX_ELBOW_BEND_PX, elbowBiasY));
   const elbowX = (sx + hx) * 0.5 + clampedBiasX;
   const elbowY = Math.min(DANCE_COUNTER_CLEAR_Y, (sy + hy) * 0.5 + clampedBiasY);
-
-  ctx.beginPath();
-  ctx.moveTo(sx, sy);
-  ctx.quadraticCurveTo(elbowX, elbowY, hx, hy);
-  ctx.lineWidth = 15.0;
-  ctx.strokeStyle = DRINK_BAR_PALETTE.OUTLINE;
-  ctx.stroke();
-
-  ctx.lineWidth = 10.4;
-  ctx.strokeStyle = BARISTA_SKIN;
-  ctx.stroke();
-
-  const sleeveT = 0.52;
-  const q0x = sx + (elbowX - sx) * sleeveT;
-  const q0y = sy + (elbowY - sy) * sleeveT;
-  const q1x = elbowX + (hx - elbowX) * sleeveT;
-  const q1y = elbowY + (hy - elbowY) * sleeveT;
-  const sleeveEndX = q0x + (q1x - q0x) * sleeveT;
-  const sleeveEndY = q0y + (q1y - q0y) * sleeveT;
-
-  ctx.beginPath();
-  ctx.moveTo(sx, sy);
-  ctx.quadraticCurveTo(q0x, q0y, sleeveEndX, sleeveEndY);
-  ctx.lineWidth = 15.6;
-  ctx.strokeStyle = DRINK_BAR_PALETTE.OUTLINE;
-  ctx.stroke();
-
-  ctx.lineWidth = 11.0;
-  ctx.strokeStyle = '#FFFDF9';
-  ctx.stroke();
+  drawTwoPassQuadraticArm(ctx, sx, sy, elbowX, elbowY, hx, hy, 0.44, side);
   return Math.atan2(hy - elbowY, hx - elbowX);
 }
 
 function drawTikTokDanceMusicNotesAndSparkles(
   ctx: CanvasRenderingContext2D,
   dance: DanceMotion,
+  danceModule: Readonly<DanceModule>,
   tier: GiftTier,
   elapsedSec: number
 ): void {
@@ -8459,35 +8882,11 @@ function drawTikTokDanceMusicNotesAndSparkles(
   ctx.save();
   ctx.globalAlpha = dance.blend;
 
-  const fxCx = BARISTA_CENTER_X + dance.swayX;
-  const fxHeadY = BARISTA_HEAD_Y + dance.bounceY;
-  switch (dance.style) {
-    case 'hay_hay':
-      drawHayHayEffects(ctx, dance);
-      ctx.restore();
-      return;
-    case 'lang_la':
-      drawLangLaEffects(ctx, dance, elapsedSec);
-      ctx.restore();
-      return;
-    case 'heart_sway':
-      drawCupidEffects(ctx, dance, fxCx, fxHeadY);
-      ctx.restore();
-      return;
-    case 'super_spin':
-      drawIdolEffects(ctx, dance, fxCx, fxHeadY);
-      ctx.restore();
-      return;
-    case 'cuoi_ngua':
-      drawHorseRideEffects(ctx, dance, fxCx, fxHeadY, danceOverlayText.hayShout);
-      ctx.restore();
-      return;
-    case 'apt':
-      drawAptEffects(ctx, dance, fxCx, fxHeadY, danceOverlayText.aptShout);
-      ctx.restore();
-      return;
-    default:
-      break;
+  // The dance module's own front FX (shout bubbles, hearts, leaves...) replace the default music notes
+  if (danceModule.drawFrontEffects) {
+    danceModule.drawFrontEffects(ctx, dance, fillDanceStageEnv(BARISTA_CENTER_X + dance.swayX, tier, elapsedSec));
+    ctx.restore();
+    return;
   }
 
   ctx.font = '900 22px "Fredoka", "Nunito", sans-serif';
@@ -8531,179 +8930,6 @@ const danceOverlayText = { hayShout: 'YEAH!', aptShout: 'FUNK!' };
 export function setDanceShoutTexts(hayShout: string, aptShout: string): void {
   danceOverlayText.hayShout = hayShout;
   danceOverlayText.aptShout = aptShout;
-}
-
-const HAY_FX = {
-  RAINBOW: ['#FF5C8A', '#FFD166', '#5CE1E6'],
-} as const;
-
-const LANG_FX = {
-  SMOKE: '#F4F1EC',
-} as const;
-
-/** Làng Lá effects center on the body, this far below the head center. */
-const LANG_LA_FX_BODY_DY = 46;
-
-/**
- * Hây Hây: comic "HÂY!" burst from the punching fist on every beat, impact lines, sparkles on the Pikki Pikki
- * thumbs, rainbow wiper trail.
- */
-function drawHayHayEffects(ctx: CanvasRenderingContext2D, dance: DanceMotion): void {
-  const count = dance.poseCount;
-  const beatFrac = dance.beatFrac;
-  const pop = 1 - beatFrac;
-  const isLeftHigher = dance.leftHandY < dance.rightHandY;
-  const fistX = isLeftHigher ? dance.leftHandX : dance.rightHandX;
-  const fistY = Math.min(dance.leftHandY, dance.rightHandY);
-  const isBothUp = Math.abs(dance.leftHandY - dance.rightHandY) < 14;
-
-  if ((DANCE_CUES.HAY.SHOUT_COUNTS as readonly number[]).includes(count)) {
-    // Impact lines right at the punch
-    if (beatFrac < 0.4) {
-      ctx.save();
-      ctx.globalAlpha *= 1 - beatFrac / 0.4;
-      ctx.strokeStyle = '#FFD166';
-      ctx.lineWidth = 3;
-      for (let i = 0; i < 6; i += 1) {
-        const a = -Math.PI / 2 + (i - 2.5) * 0.42;
-        const r0 = 14;
-        const r1 = 26 + (1 - beatFrac) * 6;
-        ctx.beginPath();
-        ctx.moveTo(fistX + Math.cos(a) * r0, fistY + Math.sin(a) * r0);
-        ctx.lineTo(fistX + Math.cos(a) * r1, fistY + Math.sin(a) * r1);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
-    // Comic shout bubble rising off the fist (centered when both fists are up)
-    const bx = isBothUp ? BARISTA_CENTER_X + dance.swayX : fistX + (isLeftHigher ? -18 : 18);
-    ctx.save();
-    ctx.globalAlpha *= Math.min(1, pop * 1.6);
-    drawShoutBubble(ctx, bx, fistY - 34 - beatFrac * 12, 0.85 + pop * 0.3, danceOverlayText.hayShout, '#FFE066', '#E8335E');
-    ctx.restore();
-  }
-
-  if ((DANCE_CUES.HAY.PIKKI_COUNTS as readonly number[]).includes(count)) {
-    // Thumbs-up twinkle on the raised hand, one per beat
-    const isRightRaised = dance.rightHandY < dance.leftHandY;
-    const thumbX = isRightRaised ? dance.rightHandX : dance.leftHandX;
-    const thumbY = Math.min(dance.leftHandY, dance.rightHandY) - 18;
-    drawDanceSparkleStar(ctx, thumbX + (isRightRaised ? 12 : -12), thumbY - pop * 6, 3 + pop * 4, '#FFD166');
-  }
-
-  if (count === DANCE_CUES.HAY.WIPER_COUNT) {
-    // Rainbow arc trailing the two sweeping hands
-    const midX = (dance.leftHandX + dance.rightHandX) / 2;
-    const topY = Math.min(dance.leftHandY, dance.rightHandY) - 6;
-    ctx.save();
-    ctx.lineCap = 'round';
-    for (let i = 0; i < HAY_FX.RAINBOW.length; i += 1) {
-      ctx.strokeStyle = HAY_FX.RAINBOW[i];
-      ctx.globalAlpha = 0.55 * dance.blend;
-      ctx.lineWidth = 5;
-      ctx.beginPath();
-      ctx.ellipse(midX, topY + 22 + i * 6, 64 - i * 6, 34 - i * 4, 0, Math.PI * 1.08, Math.PI * 1.92);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  if (count === DANCE_CUES.HAY.BACK_CLAP_COUNT && beatFrac < 0.5) {
-    const clapX = (dance.leftHandX + dance.rightHandX) / 2;
-    const clapY = Math.min(dance.leftHandY, dance.rightHandY) - 10;
-    drawDanceSparkleStar(ctx, clapX - 14, clapY - 4, 5 + pop * 3, '#FFD166');
-    drawDanceSparkleStar(ctx, clapX + 14, clapY - 8, 5 + pop * 3, '#5CE1E6');
-  }
-}
-
-function traceShuriken(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, rot: number): void {
-  ctx.beginPath();
-  for (let i = 0; i < 8; i += 1) {
-    const rr = i % 2 === 0 ? r : r * 0.32;
-    const a = rot + (i * Math.PI) / 4;
-    const px = x + Math.cos(a) * rr;
-    const py = y + Math.sin(a) * rr;
-    if (i === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
-  }
-  ctx.closePath();
-}
-
-/**
- * Làng Lá effects by phase: the leaf storm (see drawLangLaLeaves), chakra rings on the clone seal, white speed
- * lines streaming behind the run, and a chibi smoke poof (then drifting smoke) at the phase-3 transformation.
- */
-function drawLangLaEffects(ctx: CanvasRenderingContext2D, dance: DanceMotion, elapsedSec: number): void {
-  const L = LANG_LA_DANCE;
-  const cx = BARISTA_CENTER_X + dance.swayX;
-  const cy = BARISTA_HEAD_Y + LANG_LA_FX_BODY_DY + dance.bounceY;
-
-  // Leaf storm in front of the body (the back half is drawn before the body)
-  const isRunning = dance.ninjaPhase === 2 && dance.ninjaCloneSeal === 0;
-  drawLangLaLeafStorm(ctx, dance, elapsedSec, cx, cy, 'front');
-
-  if (dance.ninjaCloneSeal > 0) {
-    // Chakra rings pulsing out from the seal, faster as the poof gets closer
-    ctx.save();
-    ctx.strokeStyle = L.CHAKRA_COLOR;
-    for (let i = 0; i < L.CHAKRA_RING_COUNT; i += 1) {
-      const t = (dance.ninjaCloneSeal * 2 + i / L.CHAKRA_RING_COUNT) % 1;
-      ctx.globalAlpha = (1 - t) * 0.8 * dance.blend;
-      ctx.lineWidth = 4 - t * 2;
-      ctx.beginPath();
-      ctx.ellipse(cx, cy, 30 + t * 90, 24 + t * 70, 0, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  if (isRunning) {
-    ctx.save();
-    ctx.lineCap = 'round';
-    ctx.strokeStyle = '#FFFFFF';
-    for (let i = 0; i < L.SPEED_LINE_COUNT; i += 1) {
-      const slide = (elapsedSec * 3.4 + i * 0.19) % 1;
-      const y = cy - 70 + i * 28;
-      const x0 = cx - 40 - slide * 120;
-      ctx.globalAlpha = 0.85 * (1 - slide) * dance.blend;
-      ctx.lineWidth = 3 + (i % 2);
-      ctx.beginPath();
-      ctx.moveTo(x0, y);
-      ctx.lineTo(x0 - 34 - (i % 3) * 14, y);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  if (dance.ninjaPhase === 3) {
-    const smokeEnd = L.POOF_SEC + L.POOF_LINGER_SEC;
-    if (dance.ninjaPhase3Sec < smokeEnd) {
-      const grow = clamp01(dance.ninjaPhase3Sec / L.POOF_SEC);
-      const fade = 1 - clamp01((dance.ninjaPhase3Sec - L.POOF_SEC) / L.POOF_LINGER_SEC);
-      ctx.save();
-      ctx.fillStyle = LANG_FX.SMOKE;
-      ctx.strokeStyle = 'rgba(59, 40, 32, 0.5)';
-      ctx.lineWidth = 2;
-      ctx.globalAlpha = fade * dance.blend;
-      for (let i = 0; i < L.SMOKE_PUFF_COUNT; i += 1) {
-        const a = (i * Math.PI * 2) / L.SMOKE_PUFF_COUNT;
-        const reach = L.SMOKE_RADIUS_PX * (0.35 + grow * 0.65) + (1 - fade) * 24;
-        const r = 18 + grow * 16 + (i % 3) * 5;
-        ctx.beginPath();
-        ctx.arc(cx + Math.cos(a) * reach, cy - 20 + Math.sin(a) * reach * 0.8, r, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      }
-      // Dense core that hides the swap while the poof grows
-      if (grow < 1) {
-        ctx.beginPath();
-        ctx.arc(cx, cy - 20, 40 + grow * 30, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
-  }
 }
 
 /**
@@ -8823,38 +9049,8 @@ function drawCartoonArm(
   }
   const elbowX = (sx + hx) * 0.5 + side * 10;
   const elbowY = (sy + hy) * 0.5 + 10;
-
-  // 1. Full arm outline + skin forearm fill
-  ctx.beginPath();
-  ctx.moveTo(sx, sy);
-  ctx.quadraticCurveTo(elbowX, elbowY, hx, hy);
-  ctx.lineWidth = 15.0;
-  ctx.strokeStyle = DRINK_BAR_PALETTE.OUTLINE;
-  ctx.stroke();
-
-  ctx.lineWidth = 10.4;
-  ctx.strokeStyle = BARISTA_SKIN;
-  ctx.stroke();
-
-  // 2. Exact De Casteljau sub-curve [0 .. sleeveT] for white raglan shirt sleeve (proportional across reaches, 0.00px deviation!)
-  const sleeveT = Math.min(0.56, Math.max(0.28, 36 / Math.max(1, dist)));
-  const q0x = sx + (elbowX - sx) * sleeveT;
-  const q0y = sy + (elbowY - sy) * sleeveT;
-  const q1x = elbowX + (hx - elbowX) * sleeveT;
-  const q1y = elbowY + (hy - elbowY) * sleeveT;
-  const sleeveEndX = q0x + (q1x - q0x) * sleeveT;
-  const sleeveEndY = q0y + (q1y - q0y) * sleeveT;
-
-  ctx.beginPath();
-  ctx.moveTo(sx, sy);
-  ctx.quadraticCurveTo(q0x, q0y, sleeveEndX, sleeveEndY);
-  ctx.lineWidth = 15.6;
-  ctx.strokeStyle = DRINK_BAR_PALETTE.OUTLINE;
-  ctx.stroke();
-
-  ctx.lineWidth = 11.0;
-  ctx.strokeStyle = '#FFFDF9';
-  ctx.stroke();
+  const sleeveT = Math.min(0.45, Math.max(0.28, 30 / Math.max(1, dist)));
+  drawTwoPassQuadraticArm(ctx, sx, sy, elbowX, elbowY, hx, hy, sleeveT, side);
 
   recordRecentArmEndpoint(hx, hy, Math.atan2(hy - elbowY, hx - elbowX), side);
   return { x: hx, y: hy };

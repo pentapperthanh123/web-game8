@@ -21,12 +21,12 @@ const TEST_VIEWERS: readonly TestViewer[] = [
 
 /** TikTok's own names of the board gifts (data sent by TikTok, not UI text). */
 const TEST_GIFT_NAMES: Readonly<Partial<Record<DanceStyle, string>>> = {
-  heart_sway: 'Rose',
+  heart_sway: 'Heart Me',
   hay_hay: 'TikTok',
   lang_la: 'GG',
-  apt: 'Ice Cream Cone',
-  cuoi_ngua: 'Finger Heart',
-  super_spin: 'Drip Brewing',
+  apt: 'Finger Heart',
+  cuoi_ngua: 'Whistle',
+  super_spin: 'Perfume',
 };
 
 /** The board's gifts, in board order (Shift+1 ... Shift+6). */

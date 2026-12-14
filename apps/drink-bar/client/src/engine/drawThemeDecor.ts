@@ -1857,6 +1857,14 @@ export function drawPastelCafeWindowSkyLife(
   drawWindowSkyLife(ctx, scene, elapsedSec, PASTEL_CAFE_WINDOW_STYLE, dtSec, isWeatherRaining);
 }
 
+export function drawNoelFramedWindowMullions(ctx: CanvasRenderingContext2D): void {
+  drawWindowMullions(ctx, NOEL_WINDOW_STYLE.frameColor, NOEL_WINDOW_STYLE.hasSnowFrost);
+}
+
+export function drawPastelFramedWindowMullions(ctx: CanvasRenderingContext2D): void {
+  drawWindowMullions(ctx, PASTEL_CAFE_WINDOW_STYLE.frameColor, PASTEL_CAFE_WINDOW_STYLE.hasSnowFrost);
+}
+
 function drawStarIcon(
   ctx: CanvasRenderingContext2D,
   cx: number,

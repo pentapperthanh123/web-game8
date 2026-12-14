@@ -15,9 +15,11 @@ export type DanceHandShape =
   | 'finger_heart'
   | 'lightstick'
   | 'bow'
-  | 'clone_seal';
+  | 'clone_seal'
+  /** Flat "knife" hand, fingers together along the forearm (Ảo thuật Ninja waves). */
+  | 'blade';
 
-/** Dance face drawn over the normal excited face ('focus' = cool, focused ninja gaze with a smirk). */
+/** Dance face drawn over the normal excited face ('focus' = Ảo thuật Ninja's bright, confident smile). */
 export type DanceFace =
   | 'happy'
   | 'idol'
@@ -124,7 +126,8 @@ const FISTS = { leftHand: 'fist', rightHand: 'fist' } as const;
 
 // --- Bắn Tim ("Cupid" challenge): big heart, break it, self hug, bow & arrow, finger hearts -----------------
 const CUPID_OVERHEAD_HEART = styled(pose(-5, -74, 5, -74, 5, 0.6, 0, 0.06, 0.3), { arch: true });
-const CUPID_BOW_DRAW = styled(pose(-100, 8, 30, 10, 3, 0.2, -0.3, -0.08, 0.2, 'draw'), {
+// Archer: bow arm straight out at shoulder height, string hand pulled to the jaw (the arm folds, elbow out and up)
+const CUPID_BOW_DRAW = styled(pose(-134, 10, 30, 8, 3, 0.2, -0.3, -0.08, 0.2, 'draw'), {
   leftHand: 'bow', rightHand: 'fist', face: 'wink',
 });
 
@@ -171,22 +174,6 @@ export const DANCE_KEY_POSES: Partial<Record<DanceStyle, readonly DanceKeyPose[]
       leftHand: 'finger_heart', rightHand: 'finger_heart',
     }),
     styled(pose(-42, 56, 26, 10, 7, 0.6, 0.5, 0.12, 0.4, 'flick'), { rightHand: 'finger_heart', face: 'wink' }),
-  ],
-  // Hây Hây = cheerful dance: punch right "hây", punch left, alternating cute V-sign & finger-heart
-  // (2 counts), windshield wipers overhead, back turn clapping + booty shake, V jump, finishing V-sign
-  hay_hay: [
-    styled(pose(-28, 30, 32, -80, 8, 0.5, 0.5, 0.1, 0.8, 'punch'), FISTS),
-    styled(pose(-32, -80, 28, 30, 8, 0.5, -0.5, -0.1, 0.8, 'punch'), FISTS),
-    styled(pose(-42, 54, 34, -40, 3, 0, 0, 0, 0.6, 'pikki'), {
-      leftHand: 'v_sign', rightHand: 'v_sign', face: 'blush',
-    }),
-    styled(pose(-42, 54, 34, -40, 3, 0, 0, 0, 0.6, 'pikki'), {
-      leftHand: 'finger_heart', rightHand: 'finger_heart', face: 'wink',
-    }),
-    pose(-38, -64, 38, -64, 6, 1, 0, 0, 0.5, 'wiper'),
-    pose(-24, -70, 24, -70, 5, 1, 0, 0, 0.3, 'clap', true),
-    styled(pose(-62, -72, 62, -72, 16, 0, 0, 0, 1, 'punch'), FISTS),
-    styled(pose(-46, 58, 60, -56, 7, 0.4, 0.5, 0.12, 0.5, 'point'), { rightHand: 'v_sign', face: 'wink' }),
   ],
   // Vũ Đạo Idol (YOASOBI "Idol"): 40 counts (80 beats = 30.00s); Act 1 concert, Act 2 aegyo, Act 3 finale
   super_spin: [
@@ -361,8 +348,12 @@ export const DANCE_MOVE_TUNING = {
   WOTA_CIRCLE_RX: 24,
   WOTA_CIRCLE_RY: 18,
   DRAW_TREMBLE_PX: 1.4,
-  /** Cupid release: how far the drawing hand snaps back when the arrow flies (DANCE_CUES.CUPID.RELEASE_AT). */
-  RELEASE_SNAP_PX: 16,
+  /**
+   * Cupid release: when the arrow flies (DANCE_CUES.CUPID.RELEASE_AT) the string hand lets go and flings out
+   * this far from the jaw, and up (the folded arm opens).
+   */
+  RELEASE_SNAP_PX: 44,
+  RELEASE_LIFT_PX: 18,
   FLICK_PX: 7,
   POINT_JAB_PX: 6,
   /** Smallest body width while spinning (the body never collapses into a thin line). */
@@ -433,6 +424,11 @@ export interface BeatDanceFrame {
   leftElbowBiasY: number;
   rightElbowBiasX: number;
   rightElbowBiasY: number;
+  /** Optional forearm lock per hand (see DanceMotion.leftForearmX); omitted = free elbows. */
+  leftForearmX?: number;
+  leftForearmY?: number;
+  rightForearmX?: number;
+  rightForearmY?: number;
 }
 
 export interface DanceMotion {
@@ -453,6 +449,14 @@ export interface DanceMotion {
   leftElbowBiasY: number;
   rightElbowBiasX: number;
   rightElbowBiasY: number;
+  /**
+   * Forearm lock: direction elbow -> wrist (stage px), its length 0..1 = how firmly the elbow is placed behind
+   * the hand along it (a flat forearm across the chest = (1, 0)); (0, 0) = the elbow follows the IK bias.
+   */
+  leftForearmX: number;
+  leftForearmY: number;
+  rightForearmX: number;
+  rightForearmY: number;
   showCenterHeart: boolean;
   heartPulseScale: number;
   heartArchCubic: HeartArchCubic;

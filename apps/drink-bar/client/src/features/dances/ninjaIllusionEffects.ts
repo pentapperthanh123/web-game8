@@ -1,11 +1,16 @@
-import { DRINK_BAR_PALETTE } from '@shared/config';
-import type { DanceMotion } from './danceChoreography';
+import { DRINK_BAR_PALETTE, LANG_LA_DANCE } from '@shared/config';
+import type { DanceMotion } from '../../engine/danceChoreography';
+
+/*
+ * Ảo thuật Ninja (style `lang_la`) stage effects: the leaf storm (merged from the old engine/drawLangLaLeaves),
+ * the green stage wash, chakra rings on the shadow-clone seal, speed lines of the ninja run and the smoke poof.
+ */
 
 /** Leaves behind the barista are drawn before the body, leaves in front after it. */
 export type LeafStormLayer = 'back' | 'front';
 
 /**
- * Làng Lá leaf storm, by dance phase:
+ * Ninja leaf storm, by dance phase:
  * - hand seals: a leaf whirlwind spiralling up around the barista (funnel widening as it rises) with wind wisps;
  * - shadow-clone seal: the whirlwind tightens and spins faster until the poof;
  * - ninja run: leaves blown back past the runner;
@@ -223,7 +228,7 @@ function drawWindWisps(
 
 function drawWhirlwind(
   ctx: CanvasRenderingContext2D,
-  dance: DanceMotion,
+  dance: Readonly<DanceMotion>,
   elapsedSec: number,
   cx: number,
   cy: number,
@@ -257,7 +262,7 @@ function drawWhirlwind(
   }
 }
 
-function drawRunGust(ctx: CanvasRenderingContext2D, dance: DanceMotion, elapsedSec: number, cx: number, cy: number): void {
+function drawRunGust(ctx: CanvasRenderingContext2D, dance: Readonly<DanceMotion>, elapsedSec: number, cx: number, cy: number): void {
   const S = LEAF_STORM;
   for (let i = 0; i < S.COUNT; i += 1) {
     const phase = seed(i, SEED_PHASE);
@@ -270,7 +275,7 @@ function drawRunGust(ctx: CanvasRenderingContext2D, dance: DanceMotion, elapsedS
   }
 }
 
-function drawPoofAndFall(ctx: CanvasRenderingContext2D, dance: DanceMotion, elapsedSec: number, cx: number, cy: number): void {
+function drawPoofAndFall(ctx: CanvasRenderingContext2D, dance: Readonly<DanceMotion>, elapsedSec: number, cx: number, cy: number): void {
   const S = LEAF_STORM;
   const p3 = dance.ninjaPhase3Sec;
   const burst = clamp01(p3 / S.BURST_SEC);
@@ -300,10 +305,10 @@ function drawPoofAndFall(ctx: CanvasRenderingContext2D, dance: DanceMotion, elap
   }
 }
 
-/** Draws one depth layer of the Làng Lá leaf storm around the body center (`cx`, `cy`). */
-export function drawLangLaLeafStorm(
+/** Draws one depth layer of the ninja leaf storm around the body center (`cx`, `cy`). */
+export function drawNinjaLeafStorm(
   ctx: CanvasRenderingContext2D,
-  dance: DanceMotion,
+  dance: Readonly<DanceMotion>,
   elapsedSec: number,
   cx: number,
   cy: number,
@@ -318,4 +323,123 @@ export function drawLangLaLeafStorm(
     else drawPoofAndFall(ctx, dance, elapsedSec, cx, cy);
   }
   ctx.restore();
+}
+
+/** Effects center on the body, this far below the head center. */
+export const NINJA_FX_BODY_DY = 46;
+
+const NINJA_FX = {
+  SMOKE: '#F4F1EC',
+  SMOKE_EDGE: 'rgba(59, 40, 32, 0.5)',
+  SPEED_LINE: '#FFFFFF',
+  /** Stage wash radius and its box around the head. */
+  STAGE_LIGHT_HEAD_DY: 20,
+  STAGE_LIGHT_INNER_R: 20,
+  STAGE_LIGHT_OUTER_R: 230,
+  STAGE_LIGHT_HALF_W: 240,
+  STAGE_LIGHT_TOP_DY: -220,
+  STAGE_LIGHT_H: 440,
+} as const;
+
+/** Soft warm-green stage wash behind the ninja dance (one gradient per frame, as before the split). */
+export function drawNinjaStageLight(ctx: CanvasRenderingContext2D, cx: number, restHeadY: number, blend: number): void {
+  const F = NINJA_FX;
+  const cy = restHeadY + F.STAGE_LIGHT_HEAD_DY;
+  const glow = ctx.createRadialGradient(cx, cy, F.STAGE_LIGHT_INNER_R, cx, cy, F.STAGE_LIGHT_OUTER_R);
+  glow.addColorStop(0, `rgba(168, 224, 108, ${(LANG_LA_DANCE.STAGE_LIGHT_ALPHA * 1.6 * blend).toFixed(3)})`);
+  glow.addColorStop(0.6, `rgba(255, 226, 122, ${(LANG_LA_DANCE.STAGE_LIGHT_ALPHA * 0.7 * blend).toFixed(3)})`);
+  glow.addColorStop(1, 'rgba(255, 226, 122, 0)');
+  ctx.save();
+  ctx.fillStyle = glow;
+  ctx.fillRect(cx - F.STAGE_LIGHT_HALF_W, restHeadY + F.STAGE_LIGHT_TOP_DY, F.STAGE_LIGHT_HALF_W * 2, F.STAGE_LIGHT_H);
+  ctx.restore();
+}
+
+function drawChakraRings(ctx: CanvasRenderingContext2D, dance: Readonly<DanceMotion>, cx: number, cy: number): void {
+  const L = LANG_LA_DANCE;
+  // Rings pulsing out from the seal, faster as the poof gets closer
+  ctx.save();
+  ctx.strokeStyle = L.CHAKRA_COLOR;
+  for (let i = 0; i < L.CHAKRA_RING_COUNT; i += 1) {
+    const t = (dance.ninjaCloneSeal * 2 + i / L.CHAKRA_RING_COUNT) % 1;
+    ctx.globalAlpha = (1 - t) * 0.8 * dance.blend;
+    ctx.lineWidth = 4 - t * 2;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, 30 + t * 90, 24 + t * 70, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawRunSpeedLines(
+  ctx: CanvasRenderingContext2D,
+  dance: Readonly<DanceMotion>,
+  elapsedSec: number,
+  cx: number,
+  cy: number
+): void {
+  const L = LANG_LA_DANCE;
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = NINJA_FX.SPEED_LINE;
+  for (let i = 0; i < L.SPEED_LINE_COUNT; i += 1) {
+    const slide = (elapsedSec * 3.4 + i * 0.19) % 1;
+    const y = cy - 70 + i * 28;
+    const x0 = cx - 40 - slide * 120;
+    ctx.globalAlpha = 0.85 * (1 - slide) * dance.blend;
+    ctx.lineWidth = 3 + (i % 2);
+    ctx.beginPath();
+    ctx.moveTo(x0, y);
+    ctx.lineTo(x0 - 34 - (i % 3) * 14, y);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** Chibi smoke poof of the phase-3 transformation, then the drifting puffs. */
+function drawSmokePoof(ctx: CanvasRenderingContext2D, dance: Readonly<DanceMotion>, cx: number, cy: number): void {
+  const L = LANG_LA_DANCE;
+  const smokeEnd = L.POOF_SEC + L.POOF_LINGER_SEC;
+  if (dance.ninjaPhase3Sec >= smokeEnd) return;
+  const grow = clamp01(dance.ninjaPhase3Sec / L.POOF_SEC);
+  const fade = 1 - clamp01((dance.ninjaPhase3Sec - L.POOF_SEC) / L.POOF_LINGER_SEC);
+  ctx.save();
+  ctx.fillStyle = NINJA_FX.SMOKE;
+  ctx.strokeStyle = NINJA_FX.SMOKE_EDGE;
+  ctx.lineWidth = 2;
+  ctx.globalAlpha = fade * dance.blend;
+  for (let i = 0; i < L.SMOKE_PUFF_COUNT; i += 1) {
+    const a = (i * TAU) / L.SMOKE_PUFF_COUNT;
+    const reach = L.SMOKE_RADIUS_PX * (0.35 + grow * 0.65) + (1 - fade) * 24;
+    const r = 18 + grow * 16 + (i % 3) * 5;
+    ctx.beginPath();
+    ctx.arc(cx + Math.cos(a) * reach, cy - 20 + Math.sin(a) * reach * 0.8, r, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+  }
+  // Dense core that hides the outfit swap while the poof grows
+  if (grow < 1) {
+    ctx.beginPath();
+    ctx.arc(cx, cy - 20, 40 + grow * 30, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/**
+ * Front layer by phase: the leaf storm, chakra rings on the clone seal, white speed lines streaming behind the
+ * run, and the smoke poof (then drifting smoke) at the phase-3 transformation.
+ */
+export function drawNinjaFrontEffects(
+  ctx: CanvasRenderingContext2D,
+  dance: Readonly<DanceMotion>,
+  elapsedSec: number,
+  cx: number,
+  cy: number
+): void {
+  drawNinjaLeafStorm(ctx, dance, elapsedSec, cx, cy, 'front');
+  if (dance.ninjaCloneSeal > 0) drawChakraRings(ctx, dance, cx, cy);
+  if (dance.ninjaPhase === 2 && dance.ninjaCloneSeal === 0) drawRunSpeedLines(ctx, dance, elapsedSec, cx, cy);
+  if (dance.ninjaPhase === 3) drawSmokePoof(ctx, dance, cx, cy);
 }

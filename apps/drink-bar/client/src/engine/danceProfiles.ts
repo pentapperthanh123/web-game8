@@ -163,6 +163,14 @@ interface NinjaKeyPose {
   leftElbowBiasY: number;
   rightElbowBiasX: number;
   rightElbowBiasY: number;
+  /**
+   * Forearm direction (elbow -> hand) the elbow is locked behind, per hand; (0, 0) = free elbow (IK bias).
+   * The flat Làng Lá forearms: (1, 0) = forearm level, hand pointing screen-right.
+   */
+  lfx: number;
+  lfy: number;
+  rfx: number;
+  rfy: number;
   /** Knee dip depth on the beat (px, see LANG_LA_DANCE.DIP_KEYS). */
   dip: number;
   /** Knees bent: the whole body sits this many px lower. */
@@ -197,6 +205,10 @@ function ninjaPose(
     leftElbowBiasY: 12,
     rightElbowBiasX: 14,
     rightElbowBiasY: 12,
+    lfx: 0,
+    lfy: 0,
+    rfx: 0,
+    rfy: 0,
     dip: 5,
     crouch: 4,
     weight: 0,
@@ -224,6 +236,10 @@ function mirrorNinjaPose(p: NinjaKeyPose): NinjaKeyPose {
     leftElbowBiasY: p.rightElbowBiasY,
     rightElbowBiasX: -p.leftElbowBiasX,
     rightElbowBiasY: p.leftElbowBiasY,
+    lfx: -p.rfx,
+    lfy: p.rfy,
+    rfx: -p.lfx,
+    rfy: p.lfy,
     leftHand: p.rightHand,
     rightHand: p.leftHand,
     weight: -p.weight,
@@ -246,79 +262,94 @@ function withLegs(p: NinjaKeyPose, legs: NinjaLegStyle): NinjaKeyPose {
   return { ...p, legs };
 }
 
-const STRAIGHT_ARMS = { leftElbowBiasX: 0, leftElbowBiasY: 4, rightElbowBiasX: 0, rightElbowBiasY: 4 } as const;
+/** (0, 0) elbow bias: the arm stays straight along the shoulder -> hand line (riggedDancePose). */
+const STRAIGHT_ARMS = { leftElbowBiasX: 0, leftElbowBiasY: 0, rightElbowBiasX: 0, rightElbowBiasY: 0 } as const;
+const STRAIGHT_LEFT_ARM = { leftElbowBiasX: 0, leftElbowBiasY: 0 } as const;
 const PALMS = { leftHand: 'palm', rightHand: 'palm' } as const;
+const BLADES = { leftHand: 'blade', rightHand: 'blade' } as const;
+const FISTS = { leftHand: 'fist', rightHand: 'fist' } as const;
+/** Forearm locks: level, hand pointing screen-right / screen-left (the signature flat Làng Lá forearms). */
+const LEFT_FLAT_IN = { lfx: 1, lfy: 0 } as const;
+const RIGHT_FLAT_IN = { rfx: -1, rfy: 0 } as const;
 
-// Key poses, named after what the reference video shows (time = video seconds)
-/** 8.09 s: low wide stance leaning left, left forearm folded across the chest, right arm swept low-right. */
-const WAVE_HIGH_L = ninjaPose(4, 30, 80, 62, {
-  leftElbowBiasX: -30, leftElbowBiasY: 10, rightElbowBiasX: 10, rightElbowBiasY: -6,
-  dip: 6, crouch: 8, weight: -1, tilt: -0.1, lean: -0.07, move: 'wave_flow',
+// Key poses, named after what the reference video shows (time = video seconds, on the kick of the beat)
+/** 8.21 s: crouched, left forearm flat low across the belly, right arm hanging out low. */
+const WAVE_DOWN = ninjaPose(8, 54, 72, 72, {
+  ...BLADES, lfx: 1, lfy: 0.12, rightElbowBiasX: 10, rightElbowBiasY: -4,
+  dip: 6, crouch: 10, tilt: -0.1, lean: -0.07, move: 'wave_flow',
 });
-const WAVE_HIGH_R = mirrorNinjaPose(WAVE_HIGH_L);
-/** 22.86 s: the same wave lower, the swept arm now on the leaning side and the other forearm across the waist. */
-const WAVE_LOW_L = ninjaPose(-80, 64, -6, 46, {
-  leftElbowBiasX: -10, leftElbowBiasY: -6, rightElbowBiasX: 30, rightElbowBiasY: 10,
-  dip: 6, crouch: 10, weight: -1, tilt: -0.1, lean: -0.08, move: 'wave_flow',
+/** 8.67 s: left forearm flat across the chest, right arm swept low-right. */
+const WAVE_HIGH_L = ninjaPose(6, 30, 80, 62, {
+  ...BLADES, ...LEFT_FLAT_IN, rightElbowBiasX: 10, rightElbowBiasY: -6,
+  dip: 6, crouch: 8, tilt: -0.1, lean: -0.07, move: 'wave_flow',
 });
-const WAVE_LOW_R = mirrorNinjaPose(WAVE_LOW_L);
-/** 9.94 s: forearms stacked flat in front of the belly. */
-const STACK_LOW = ninjaPose(16, 34, -16, 44, {
-  leftElbowBiasX: -30, leftElbowBiasY: 8, rightElbowBiasX: 30, rightElbowBiasY: 8,
-  crouch: 6, move: 'stack_roll',
+/** 9.13 s: the flat left forearm drops across the waist, right arm reaching low and out. */
+const WAVE_ACROSS_LOW = ninjaPose(10, 50, 86, 64, {
+  ...BLADES, lfx: 1, lfy: 0.08, rightElbowBiasX: 8, rightElbowBiasY: -6,
+  dip: 6, crouch: 9, tilt: -0.08, lean: -0.06, move: 'wave_flow',
 });
-/** 11.78 s: fist across the chest, right arm thrown up-right on a diagonal, body leaning left. */
-const DIAG_UP = ninjaPose(4, 26, 86, -44, {
-  leftElbowBiasX: -30, leftElbowBiasY: 6, rightElbowBiasX: 8, rightElbowBiasY: 4,
-  leftHand: 'fist', rightHand: 'palm', crouch: 8, tilt: -0.08, lean: -0.06, move: 'diag_pulse',
+/** 9.59 s / 10.05 s: fists stacked on two flat forearms, chest over belly, rolling. */
+const FIST_STACK = ninjaPose(6, 28, -4, 48, { ...FISTS, ...LEFT_FLAT_IN, ...RIGHT_FLAT_IN, crouch: 6, move: 'stack_roll' });
+/** 10.51 s: the right forearm rises flat to shoulder height (elbow out high), left fist low on the belly. */
+const FIST_STACK_HIGH = ninjaPose(6, 42, 12, 10, { ...FISTS, ...LEFT_FLAT_IN, ...RIGHT_FLAT_IN, crouch: 6 });
+/** 10.97 s: left fist flat at the chest, right arm flung low and out. */
+const LOW_OUT = ninjaPose(6, 30, 90, 56, {
+  ...LEFT_FLAT_IN, leftHand: 'fist', rightHand: 'blade', rightElbowBiasX: 8, rightElbowBiasY: -6, crouch: 8,
+  tilt: -0.06, lean: -0.05,
+});
+/** 11.43-12.82 s: fist flat across the chest, right arm thrown straight up-right on a diagonal, body leaning left. */
+const DIAG_UP = ninjaPose(6, 28, 104, -48, {
+  ...LEFT_FLAT_IN, leftHand: 'fist', rightHand: 'blade', rightElbowBiasX: 0, rightElbowBiasY: 0,
+  crouch: 8, tilt: -0.08, lean: -0.06, move: 'diag_pulse',
+});
+/** 13.28 s: left hand up by the face, finger pointing up; right arm dropped. */
+const FACE_POINT = ninjaPose(-40, -10, 54, 70, {
+  leftElbowBiasX: -6, leftElbowBiasY: 22, rightElbowBiasX: 10, rightElbowBiasY: 4,
+  leftHand: 'point', rightHand: 'palm', crouch: 5, face: 'wink',
 });
 /** 13.63 s: both arms opened low and wide. */
 const SPREAD_LOW = ninjaPose(-84, 60, 84, 60, {
-  leftElbowBiasX: -8, leftElbowBiasY: -6, rightElbowBiasX: 8, rightElbowBiasY: -6, dip: 6, crouch: 9,
+  leftElbowBiasX: -8, leftElbowBiasY: -6, rightElbowBiasX: 8, rightElbowBiasY: -6, ...BLADES, dip: 6, crouch: 9,
 });
-/** 14.09 s: forearms crossed into an "X" in front of the chest, palms out. */
-const X_GUARD = ninjaPose(22, 8, -22, 8, {
-  leftElbowBiasX: -17, leftElbowBiasY: 25, rightElbowBiasX: 17, rightElbowBiasY: 25,
-  ...PALMS, crouch: 6, move: 'x_pop',
+/** 14.09 s: forearms crossed into an "X" in front of the chest, wrists at shoulder height, palms out. */
+const X_GUARD = ninjaPose(26, 6, -26, 6, {
+  ...PALMS, lfx: 0.76, lfy: -0.65, rfx: -0.76, rfy: -0.65, crouch: 6, move: 'x_pop',
 });
 /** 15.48 s: the "X" raised to the chin. */
-const X_GUARD_HIGH = ninjaPose(16, 2, -16, 2, {
-  leftElbowBiasX: -16, leftElbowBiasY: 26, rightElbowBiasX: 16, rightElbowBiasY: 26,
-  ...PALMS, crouch: 6, move: 'x_pop',
+const X_GUARD_HIGH = ninjaPose(22, -2, -22, -2, {
+  ...PALMS, lfx: 0.66, lfy: -0.75, rfx: -0.66, rfy: -0.75, crouch: 6, move: 'x_pop',
 });
 /** 17.32 s: both hands point straight at the camera. */
 const POINT_FWD = ninjaPose(-8, 22, 8, 22, {
   leftElbowBiasX: -26, leftElbowBiasY: 12, rightElbowBiasX: 26, rightElbowBiasY: 12,
   leftHand: 'point', rightHand: 'point', face: 'wink', move: 'point_jab',
 });
-/** 17.79 s / 18.25 s: arms thrown open into a T. */
-const T_OPEN = ninjaPose(-112, 12, 112, 12, { ...STRAIGHT_ARMS, ...PALMS, dip: 6 });
-/** 18.71 s: upper arms level, forearms hanging limp like a puppet. */
-const PUPPET = ninjaPose(-80, 48, 80, 48, {
-  leftElbowBiasX: -30, leftElbowBiasY: -26, rightElbowBiasX: 30, rightElbowBiasY: -26, face: 'happy',
+/** 17.79 s / 18.25 s: arms thrown open into a straight T. */
+const T_OPEN = ninjaPose(-120, 14, 120, 14, { ...STRAIGHT_ARMS, ...PALMS, dip: 6 });
+/** 18.83 s: hands up by the shoulders, forearms upright, palms to the camera. */
+const HANDS_UP_SMALL = ninjaPose(-48, 0, 48, 0, {
+  ...PALMS, lfx: -0.1, lfy: -1, rfx: 0.1, rfy: -1, face: 'happy',
 });
 /** 19.17 s: one forearm flat under the chin, the other hand resting on it. */
 const CHIN_REST = ninjaPose(14, 6, -4, -2, {
-  leftElbowBiasX: -28, leftElbowBiasY: 16, rightElbowBiasX: -7, rightElbowBiasY: 26, ...PALMS, face: 'blush',
+  ...LEFT_FLAT_IN, rightElbowBiasX: -7, rightElbowBiasY: 26, ...PALMS, face: 'blush',
 });
-/** 19.63 s: flower hands opened by the cheeks, elbows together. */
+/** 19.63 s: flower hands opened by the cheeks, elbows together under the chin. */
 const FLOWER = ninjaPose(-30, -14, 30, -14, {
-  leftElbowBiasX: 16, leftElbowBiasY: 26, rightElbowBiasX: -16, rightElbowBiasY: 26,
-  ...PALMS, face: 'blush', move: 'cheeks',
+  ...PALMS, lfx: -0.45, lfy: -0.9, rfx: 0.45, rfy: -0.9, face: 'blush', move: 'cheeks',
 });
-/** 20.33 s: palms up at shoulder height. */
-const PALMS_UP = ninjaPose(-54, 2, 54, 2, {
-  leftElbowBiasX: 14, leftElbowBiasY: 24, rightElbowBiasX: -14, rightElbowBiasY: 24,
-  ...PALMS, face: 'blush', move: 'cheeks',
+/** 20.09 s: wrists crossed under the chin (the flower closing). */
+const CROSS_CHIN = { ...X_GUARD_HIGH, face: 'blush', move: 'cheeks' } satisfies NinjaKeyPose;
+/** 21.02 s: palms up at shoulder height, elbows tucked in. */
+const PALMS_UP = ninjaPose(-56, 2, 56, 2, {
+  ...PALMS, lfx: -0.35, lfy: -0.94, rfx: 0.35, rfy: -0.94, face: 'blush', move: 'cheeks',
 });
-/** 21.25 s: forearms stacked at shoulder height, rolling hand over hand. */
-const STACK_HIGH = ninjaPose(16, 14, -16, 26, {
-  leftElbowBiasX: -30, leftElbowBiasY: 8, rightElbowBiasX: 30, rightElbowBiasY: 8, move: 'stack_roll',
+/** 22.86 s: the low wave, both hands to the left: left hand low and out, right forearm flat across the belly. */
+const WAVE_LOW_L = ninjaPose(-80, 64, -6, 46, {
+  ...BLADES, lfx: -0.9, lfy: 0.44, ...RIGHT_FLAT_IN,
+  dip: 6, crouch: 10, weight: -1, tilt: -0.1, lean: -0.08, move: 'wave_flow',
 });
-/** 22.40 s: hands dropped in front of the thighs. */
-const HANDS_DOWN = ninjaPose(-20, 70, 20, 70, {
-  leftElbowBiasX: -10, leftElbowBiasY: 4, rightElbowBiasX: 10, rightElbowBiasY: 4, face: 'happy',
-});
+const WAVE_LOW_R = mirrorNinjaPose(WAVE_LOW_L);
 /** 27.02 s: hands meet in the seal in front of the face. */
 const SEAL = ninjaPose(-5, -2, 5, -2, {
   leftElbowBiasX: -14, leftElbowBiasY: 24, rightElbowBiasX: 14, rightElbowBiasY: 24,
@@ -330,38 +361,38 @@ const THRUST = ninjaPose(-4, 18, 4, 18, {
   leftHand: 'clone_seal', rightHand: 'clone_seal', dip: 7, move: 'point_jab',
 });
 /** 28.87 s: arms opening forward. */
-const OPEN_FWD = ninjaPose(-66, 14, 66, 14, {
-  leftElbowBiasX: -10, leftElbowBiasY: 12, rightElbowBiasX: 10, rightElbowBiasY: 12, ...PALMS,
+const OPEN_FWD = ninjaPose(-80, 14, 80, 14, {
+  leftElbowBiasX: -6, leftElbowBiasY: 8, rightElbowBiasX: 6, rightElbowBiasY: 8, ...PALMS,
 });
-/** 29.33 s: wide T release (the poof). */
-const T_POOF = ninjaPose(-118, 8, 118, 8, { ...STRAIGHT_ARMS, ...PALMS, dip: 7, tilt: 0.06, face: 'wink' });
-/** 30.02 s: palm low and forward, other fist pulled up to the shoulder. */
-const PALM_READY = ninjaPose(-34, 56, 52, -2, {
-  leftElbowBiasX: -8, leftElbowBiasY: 6, rightElbowBiasX: 24, rightElbowBiasY: 22,
+/** 29.33 s: wide straight T release (the poof). */
+const T_POOF = ninjaPose(-124, 8, 124, 8, { ...STRAIGHT_ARMS, ...PALMS, dip: 7, tilt: 0.06, face: 'wink' });
+/** 30.02 s: palm low and forward, other fist pulled up to the shoulder (forearm upright, elbow out). */
+const PALM_READY = ninjaPose(-34, 56, 44, -2, {
+  leftElbowBiasX: -8, leftElbowBiasY: 6, rfx: -0.4, rfy: -0.92,
   leftHand: 'palm', rightHand: 'fist',
 });
 /** 30.48 s: palm strike at the chest, fist kept back at the shoulder. */
-const PALM_STRIKE = ninjaPose(-6, 38, 50, -4, {
-  leftElbowBiasX: -30, leftElbowBiasY: 8, rightElbowBiasX: 24, rightElbowBiasY: 22,
+const PALM_STRIKE = ninjaPose(-6, 38, 44, -4, {
+  lfx: 1, lfy: -0.15, rfx: -0.4, rfy: -0.92,
   leftHand: 'palm', rightHand: 'fist', move: 'palm_strike',
 });
-/** 31.64 s: palm held at the chest, other arm pushed out to the side. */
-const PALM_SIDE = ninjaPose(-4, 26, 100, 18, {
-  leftElbowBiasX: -30, leftElbowBiasY: 10, rightElbowBiasX: 4, rightElbowBiasY: 2, ...PALMS, move: 'palm_strike',
+/** 31.64 s: palm held flat at the chest, other arm pushed straight out to the side. */
+const PALM_SIDE = ninjaPose(-4, 26, 112, 16, {
+  ...LEFT_FLAT_IN, rightElbowBiasX: 0, rightElbowBiasY: 0, ...PALMS, move: 'palm_strike',
 });
-/** 32.33 s: right arm arched over the head, left arm out. */
-const HEAD_ARCH = ninjaPose(-108, 16, 8, -70, {
-  leftElbowBiasX: 0, leftElbowBiasY: 4, rightElbowBiasX: 32, rightElbowBiasY: -12,
+/** 32.33 s: right arm arched over the head, left arm straight out. */
+const HEAD_ARCH = ninjaPose(-118, 16, 8, -70, {
+  ...STRAIGHT_LEFT_ARM, rightElbowBiasX: 32, rightElbowBiasY: -12,
   leftHand: 'palm', tilt: 0.12, face: 'wink',
 });
 /** 32.79 s: right hand behind the ear. */
-const HAND_EAR = ninjaPose(-106, 20, 44, -44, {
-  leftElbowBiasX: 0, leftElbowBiasY: 4, rightElbowBiasX: 30, rightElbowBiasY: -16,
+const HAND_EAR = ninjaPose(-116, 20, 44, -44, {
+  ...STRAIGHT_LEFT_ARM, rightElbowBiasX: 30, rightElbowBiasY: -16,
   leftHand: 'palm', tilt: 0.08, face: 'wink',
 });
 /** 33.25 s: hand raised by the head with a pout. */
-const SALUTE_POUT = ninjaPose(-102, 24, 60, -42, {
-  leftElbowBiasX: 0, leftElbowBiasY: 4, rightElbowBiasX: 18, rightElbowBiasY: 8,
+const SALUTE_POUT = ninjaPose(-112, 24, 60, -42, {
+  ...STRAIGHT_LEFT_ARM, rightElbowBiasX: 18, rightElbowBiasY: 8,
   ...PALMS, tilt: -0.06, face: 'pout',
 });
 /** 33.71 s: hands on the hips. */
@@ -370,48 +401,50 @@ const HANDS_HIPS = ninjaPose(-52, 56, 52, 56, {
 });
 /** 34.18 s: arms low and out, wrists flapping. */
 const WING_FLAP = ninjaPose(-76, 48, 76, 48, {
-  leftElbowBiasX: -10, leftElbowBiasY: -10, rightElbowBiasX: 10, rightElbowBiasY: -10, face: 'happy', move: 'wing_flap',
+  leftElbowBiasX: -10, leftElbowBiasY: -10, rightElbowBiasX: 10, rightElbowBiasY: -10, ...PALMS, face: 'happy',
+  move: 'wing_flap',
 });
-/** 35.10 s: airplane arms at shoulder height, still flapping. */
-const AIRPLANE = ninjaPose(-106, 4, 106, 4, { ...STRAIGHT_ARMS, ...PALMS, face: 'happy', move: 'wing_flap' });
+/** 35.10 s: straight airplane arms at shoulder height, still flapping. */
+const AIRPLANE = ninjaPose(-118, 6, 118, 6, { ...STRAIGHT_ARMS, ...PALMS, face: 'happy', move: 'wing_flap' });
 /** 35.79 s: deep crouch, one hand down by the knee. */
 const CROUCH = ninjaPose(-8, 74, 56, 58, {
   leftElbowBiasX: -20, leftElbowBiasY: 4, rightElbowBiasX: 24, rightElbowBiasY: 6, dip: 3, crouch: 18, lean: 0.05,
 });
-/** 36.48 s / 36.71 s: one-leg crane, arms wide. */
-const CRANE = ninjaPose(-108, 10, 108, 10, { ...STRAIGHT_ARMS, ...PALMS, crouch: -4, face: 'wink', move: 'crane' });
+/** 36.48 s / 36.71 s: one-leg crane, arms straight and wide. */
+const CRANE = ninjaPose(-120, 10, 120, 10, { ...STRAIGHT_ARMS, ...PALMS, crouch: -4, face: 'wink', move: 'crane' });
 
 /**
  * "Ảo thuật Ninja": 32 counts x 2 beats from the drop of the reference video
  * `shared/videos/vu-dieu-lang-la-langla-trending-854-ytshorts.savetube.me.mp4` (count 0 = 8.09 s there, 13.871 s
- * in dance-lang_la.mp3). Each count lists its two beats; the weight sides follow the torso shift measured on
- * every beat, the leg moves what the legs do on that beat. Signature counts must match DANCE_CUES.LANGLA.
+ * in dance-lang_la.mp3). Each count lists its two beats (the pose held on the kick); the weight sides follow the
+ * torso shift measured on every beat, the leg moves what the legs do on that beat. Signature counts must match
+ * DANCE_CUES.LANGLA.
  */
 const NINJA_ROUTINE_COUNTS: readonly (readonly [NinjaKeyPose, NinjaKeyPose])[] = [
-  // Phrase 1 (8.09-13.40 s): wave, stacked forearms, diagonal; bow-legged twist steps, legs together between beats
-  [withSmoke(WAVE_HIGH_L), WAVE_HIGH_R],
-  [WAVE_HIGH_L, WAVE_HIGH_R],
-  [withLegs(onWeight(STACK_LOW, -0.8), 'stand'), onWeight(STACK_LOW, 0.6)],
-  [withSmoke(onWeight(DIAG_UP, -1)), onWeight(DIAG_UP, 0.8)],
+  // Phrase 1 (8.09-13.40 s): flat-forearm wave, stacked fists, diagonal; bow-legged twist steps
+  [withSmoke(onWeight(WAVE_DOWN, -1)), onWeight(WAVE_HIGH_L, 1)],
+  [onWeight(WAVE_ACROSS_LOW, -1), onWeight(FIST_STACK, 1)],
+  [withLegs(onWeight(FIST_STACK, -0.8), 'stand'), onWeight(FIST_STACK_HIGH, 0.6)],
+  [withSmoke(onWeight(LOW_OUT, -1)), onWeight(DIAG_UP, 0.8)],
   [onWeight(DIAG_UP, -1), withLegs(onWeight(DIAG_UP, 0.6), 'stand')],
-  [withLegs(onWeight(DIAG_UP, -0.8), 'stand'), onWeight(DIAG_UP, 0.5)],
-  // Phrase 2 (13.63-18.94 s): spread -> "X" guard (knock-kneed "X" legs on beat 1), point, T, puppet
+  [withLegs(onWeight(DIAG_UP, -0.8), 'stand'), onWeight(FACE_POINT, 0.5)],
+  // Phrase 2 (13.63-18.94 s): spread -> "X" guard (knock-kneed "X" legs on beat 1), point, T, hands up
   [withSmoke(onWeight(SPREAD_LOW, -0.6)), onWeight(X_GUARD, 0.3)],
   [withLegs(onWeight(X_GUARD, -0.6), 'knock'), onWeight(X_GUARD, 0.2)],
   [withLegs(onWeight(X_GUARD_HIGH, -0.2), 'knock'), onWeight(X_GUARD_HIGH, 0.6)],
   [withLegs(onWeight(X_GUARD, -0.2), 'knock'), withLegs(onWeight(X_GUARD, 0.5), 'knock')],
   [withLegs(onWeight(POINT_FWD, 0), 'stand'), withSmoke(onWeight(T_OPEN, 1))],
-  [onWeight(T_OPEN, -1), onWeight(PUPPET, 0.6)],
-  // Phrase 3 (19.17-22.40 s): flower hands, rolling stack, hands down
+  [onWeight(T_OPEN, -1), onWeight(HANDS_UP_SMALL, 0.6)],
+  // Phrase 3 (19.17-22.40 s): flower hands, wrists crossed, palms up, into the low wave
   [withLegs(onWeight(CHIN_REST, -0.6), 'knock'), onWeight(FLOWER, 0.3)],
-  [withLegs(onWeight(PALMS_UP, -1), 'stand'), onWeight(PALMS_UP, 0.2)],
-  [onWeight(STACK_HIGH, -1), onWeight(STACK_HIGH, 0.6)],
-  [onWeight(STACK_HIGH, -0.6), onWeight(HANDS_DOWN, 0.9)],
-  // Phrase 4 (22.86-26.10 s): low wave (double step to the left on count 17, then a wide step out to the left)
-  [withSmoke(WAVE_LOW_L), WAVE_LOW_R],
+  [withLegs(onWeight(CROSS_CHIN, -1), 'stand'), onWeight(FLOWER, 0.2)],
+  [onWeight(PALMS_UP, -1), onWeight(PALMS_UP, 0.6)],
+  [onWeight(PALMS_UP, -0.6), onWeight(WAVE_LOW_R, 0.9)],
+  // Phrase 4 (22.86-26.10 s): low wave right, left (double step to the left on count 17), right
+  [withSmoke(onWeight(WAVE_LOW_R, -1)), onWeight(WAVE_LOW_R, 1)],
   [onWeight(WAVE_LOW_L, -0.6), { ...WAVE_LOW_L, weight: -1.3, lean: -0.11, crouch: 12, legs: 'knock' }],
-  [withLegs(WAVE_LOW_R, 'extend'), WAVE_LOW_L],
-  [WAVE_LOW_R, WAVE_LOW_L],
+  [withLegs(onWeight(WAVE_LOW_R, 1), 'extend'), onWeight(WAVE_LOW_R, -1)],
+  [onWeight(WAVE_LOW_R, 1), onWeight(HANDS_UP_SMALL, -1)],
   // Phrase 5 (26.56-29.79 s): spread -> seal -> thrust -> T poof (knees in under the seal)
   [withLegs(onWeight(SPREAD_LOW, 0.6), 'horse'), withSmoke(withLegs(onWeight(SEAL, -0.4), 'knock'))],
   [withLegs(onWeight(SEAL, 0.3), 'knock'), withLegs(onWeight(SEAL, -0.2), 'knock')],
@@ -423,9 +456,9 @@ const NINJA_ROUTINE_COUNTS: readonly (readonly [NinjaKeyPose, NinjaKeyPose])[] =
   [withSmoke(withLegs(onWeight(HEAD_ARCH, 0.7), 'wide')), withLegs(onWeight(HAND_EAR, -0.6), 'extend')],
   [withLegs(onWeight(SALUTE_POUT, -0.3), 'wide'), withLegs(onWeight(HANDS_HIPS, 0.3), 'wide')],
   [withLegs(onWeight(WING_FLAP, 0.2), 'tap'), withLegs(onWeight(WING_FLAP, -0.2), 'wide')],
-  [withLegs(onWeight(AIRPLANE, 0.1), 'tap'), withLegs(onWeight(AIRPLANE, 0.6), 'stand')],
-  // 35.78 s: right leg kicked out into a low lunge; 36.24 s: right foot tucked up; 36.47 s: left knee up (crane)
-  [withSmoke(withLegs(onWeight(CROUCH, -0.5), 'lunge')), withLegs(onWeight(CRANE, -0.5), 'flamingo')],
+  [withLegs(onWeight(HANDS_UP_SMALL, 0.1), 'tap'), withLegs(onWeight(AIRPLANE, 0.6), 'stand')],
+  // 35.78 s: right leg kicked out into a low lunge; 36.24 s: right foot tucked up, hands low; 36.47 s: crane
+  [withSmoke(withLegs(onWeight(CROUCH, -0.5), 'lunge')), withLegs(onWeight(WING_FLAP, -0.5), 'flamingo')],
   [withLegs(onWeight(CRANE, 1), 'crane'), withLegs(onWeight(CRANE, 1), 'crane')],
 ];
 
@@ -699,6 +732,10 @@ export function evaluateLangLaChoreography(
   out.leftElbowBiasY = lerpNinja(cur.leftElbowBiasY, next.leftElbowBiasY, e);
   out.rightElbowBiasX = lerpNinja(cur.rightElbowBiasX, next.rightElbowBiasX, e);
   out.rightElbowBiasY = lerpNinja(cur.rightElbowBiasY, next.rightElbowBiasY, e);
+  out.leftForearmX = lerpNinja(cur.lfx, next.lfx, e);
+  out.leftForearmY = lerpNinja(cur.lfy, next.lfy, e);
+  out.rightForearmX = lerpNinja(cur.rfx, next.rfx, e);
+  out.rightForearmY = lerpNinja(cur.rfy, next.rfy, e);
 
   const kick = Math.exp(-poseFrac * L.KICK_DECAY);
   applyNinjaMicroMove(cur.move, clock, poseFrac, kick, bodyX, amp, isNextSnap ? Math.max(0, 1 - e) : 1, out);

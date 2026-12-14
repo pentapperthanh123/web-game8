@@ -10,10 +10,12 @@ export const COUNTER_BULLETIN_TIMING = {
   ROTATE_MS: 7000,
   /** High-priority alerts (topping unlock) stay visible for 4.5s before returning to the loop. */
   HIGH_PRIORITY_TTL_MS: 4500,
-  /** Smooth opacity + vertical slide duration between bulletin messages. */
-  TRANSITION_MS: 220,
-  /** Subtle vertical travel distance (px) during slide transition inside the clipped plaque text box. */
-  SLIDE_OFFSET_PX: 6,
+  /** Smooth diagonal slide + gloss sweep duration between bulletin messages. */
+  TRANSITION_MS: 420,
+  /** Vertical travel distance (px) during slide transition inside the clipped plaque text box. */
+  SLIDE_OFFSET_PX: 12,
+  /** Horizontal slide travel distance (px) creating a crisp card-slice transition. */
+  SLIDE_OFFSET_X_PX: 24,
   /** Cap queued high-priority items so a burst of unlocks never stalls the bulletin minutes behind live chat. */
   MAX_PRIORITY_QUEUE: 5,
 } as const;

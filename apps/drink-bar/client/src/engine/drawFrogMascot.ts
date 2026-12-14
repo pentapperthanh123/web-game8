@@ -530,14 +530,20 @@ function drawMotionArcs(ctx: CanvasRenderingContext2D, cx: number, cy: number, p
   ctx.restore();
 }
 
-function drawSleepyEye(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+function drawSleepyEye(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  lookDx = 0,
+  lookDy = 0
+): void {
   const L = FROG_LAYOUT;
   ctx.beginPath();
   ctx.ellipse(x, y, L.EYE_RX, L.EYE_RY, 0, 0, TAU);
   fillAndOutline(ctx, FROG_COLORS.EYE_WHITE);
-  // Pupil sits low, the heavy lid covers the top half ("chill" look)
+  // Pupil sits low, the heavy lid covers the top half ("chill" look), tracking optional stage target
   ctx.beginPath();
-  ctx.arc(x + 0.5, y + 1.4, 2, 0, TAU);
+  ctx.arc(x + 0.5 + lookDx, y + 1.4 + lookDy, 2, 0, TAU);
   ctx.fillStyle = FROG_COLORS.PUPIL;
   ctx.fill();
   ctx.beginPath();
@@ -549,6 +555,17 @@ function drawSleepyEye(ctx: CanvasRenderingContext2D, x: number, y: number): voi
   ctx.moveTo(x - L.EYE_RX, y);
   ctx.lineTo(x + L.EYE_RX, y);
   ctx.stroke();
+}
+
+function drawSurprisedFrogEye(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+  const L = FROG_LAYOUT;
+  ctx.beginPath();
+  ctx.ellipse(x, y, L.EYE_RX + 0.6, L.EYE_RY + 1.1, 0, 0, TAU);
+  fillAndOutline(ctx, FROG_COLORS.EYE_WHITE);
+  ctx.beginPath();
+  ctx.arc(x, y, 1.8, 0, TAU);
+  ctx.fillStyle = FROG_COLORS.PUPIL;
+  ctx.fill();
 }
 
 /** Dizzy swirl eye (@_@). */
@@ -698,7 +715,10 @@ function drawHead(
   spin: number,
   isStarEyes: boolean,
   eyePulse: number,
-  hasShades = false
+  hasShades = false,
+  lookDx = 0,
+  lookDy = 0,
+  isPowerFlicker = false
 ): void {
   const L = FROG_LAYOUT;
   ctx.beginPath();
@@ -710,6 +730,9 @@ function drawHead(
     ctx.translate(hx, hy + FROG_SHADES.OFFSET_Y);
     drawSunglasses(ctx, FROG_SHADES.SCALE);
     ctx.restore();
+  } else if (isPowerFlicker) {
+    drawSurprisedFrogEye(ctx, hx - L.EYE_X, hy + L.EYE_Y);
+    drawSurprisedFrogEye(ctx, hx + L.EYE_X, hy + L.EYE_Y);
   } else if (mode === 'CHEER') {
     drawCheerEye(ctx, hx - L.EYE_X, hy + L.EYE_Y, isStarEyes, eyePulse);
     drawCheerEye(ctx, hx + L.EYE_X, hy + L.EYE_Y, isStarEyes, eyePulse);
@@ -717,8 +740,8 @@ function drawHead(
     drawDizzyEye(ctx, hx - L.EYE_X, hy + L.EYE_Y, spin);
     drawDizzyEye(ctx, hx + L.EYE_X, hy + L.EYE_Y, -spin);
   } else {
-    drawSleepyEye(ctx, hx - L.EYE_X, hy + L.EYE_Y);
-    drawSleepyEye(ctx, hx + L.EYE_X, hy + L.EYE_Y);
+    drawSleepyEye(ctx, hx - L.EYE_X, hy + L.EYE_Y, lookDx, lookDy);
+    drawSleepyEye(ctx, hx + L.EYE_X, hy + L.EYE_Y, lookDx, lookDy);
   }
 
   ctx.fillStyle = mode === 'CHEER' ? FROG_COLORS.CHEEK_BRIGHT : FROG_COLORS.CHEEK;
@@ -883,7 +906,11 @@ export function drawFrogMascot(
   hatVariant: ThemeCharacterHatVariant = 'none',
   neckVariant: ThemeCharacterNeckVariant = 'none',
   hasShades = false,
-  ownerTier: RoyalOwnerSkinTier = 'NONE'
+  ownerTier: RoyalOwnerSkinTier = 'NONE',
+  lookDx = 0,
+  lookDy = 0,
+  isHighFive = false,
+  isPowerFlicker = false
 ): void {
   const L = FROG_LAYOUT;
   const { SHAKING, FRANTIC, CHEER } = FROG_MASCOT;
@@ -1039,7 +1066,7 @@ export function drawFrogMascot(
   ctx.rotate(frogHeadTiltRad);
   drawSunflowerHood(ctx, 0, 0, petalSpin);
   const eyePulse = danceBeatPhase !== null ? Math.abs(Math.cos(danceBeatPhase)) : Math.abs(Math.sin(cheerSec * TAU * 1.6));
-  drawHead(ctx, 0, 0, activeMode, elapsedSec * 6, isBigCheer, eyePulse, hasShades);
+  drawHead(ctx, 0, 0, activeMode, elapsedSec * 6, isBigCheer, eyePulse, hasShades, lookDx, lookDy, isPowerFlicker);
   const hatSwayPhase = danceBeatPhase !== null ? danceBeatPhase * 0.5 : elapsedSec * 3.8;
   const hatExtraTilt = danceBeatPhase !== null ? Math.sin(danceBeatPhase * 0.5) * 0.04 * cheerBlend : 0;
   drawFrogHeadgear(ctx, hatVariant, ownerTier, 'frog_standing', 0, 0, hatSwayPhase, hatExtraTilt);
@@ -1062,6 +1089,11 @@ export function drawFrogMascot(
       const raisedY = CHEER.HAND_RAISE_Y + Math.cos(wave) * 2.5 + bodyDy;
       handX = gripX + (raisedX - gripX) * cheerBlend;
       handY = gripY + (raisedY - gripY) * cheerBlend;
+    } else if (isHighFive && side > 0 && !isShaking) {
+      // Frog raises its right paw cleanly to high-five the barista at world (102, 508)
+      const highFiveWave = Math.sin(elapsedSec * 4.6) * 4;
+      handX = 46 + bodyDx;
+      handY = -68 + bodyDy - Math.max(0, highFiveWave);
     }
     drawArm(ctx, side, bodyDx, bodyDy, handX, handY);
     drawHand(ctx, handX, handY);

@@ -1,15 +1,21 @@
 import { GIFT_SHOW_EFFECT_RULES, STAGE_METRICS } from '@shared/config';
 import type { GiftFlashEvent } from '@shared/types';
+import GIFT_DOUGHNUT from '@shared/assets/gifts/doughnut.webp';
 import GIFT_DRIP_BREWING from '@shared/assets/gifts/drip-brewing.webp';
 import GIFT_FINGER_HEART from '@shared/assets/gifts/finger-heart.webp';
 import GIFT_GG from '@shared/assets/gifts/gg.webp';
+import GIFT_HAND_HEARTS from '@shared/assets/gifts/hand-hearts.webp';
+import GIFT_HEART_ME from '@shared/assets/gifts/heart-me.webp';
 import GIFT_ICE_CREAM_CONE from '@shared/assets/gifts/ice-cream-cone.webp';
+import GIFT_LITTLE_CROWN from '@shared/assets/gifts/little-crown.webp';
 import GIFT_OKAY from '@shared/assets/gifts/okay.webp';
 import GIFT_PEACH from '@shared/assets/gifts/peach.webp';
+import GIFT_PERFUME from '@shared/assets/gifts/perfume.webp';
 import GIFT_ROSA from '@shared/assets/gifts/rosa.webp';
 import GIFT_ROSE from '@shared/assets/gifts/rose.webp';
 import GIFT_THUMBS_UP from '@shared/assets/gifts/thumbs-up.webp';
 import GIFT_TIKTOK from '@shared/assets/gifts/tiktok.webp';
+import GIFT_WHISTLE from '@shared/assets/gifts/whistle.webp';
 
 const GIFT_RAIN_STYLE = {
   BASE_SIZE_PX: 26,
@@ -25,6 +31,9 @@ const GIFT_ASSET_BY_KEY: Readonly<Record<string, string>> = {
   rose: GIFT_ROSE,
   'hoa hong': GIFT_ROSE,
   tiktok: GIFT_TIKTOK,
+  'heart me': GIFT_HEART_ME,
+  whistle: GIFT_WHISTLE,
+  coi: GIFT_WHISTLE,
   gg: GIFT_GG,
   'ice cream cone': GIFT_ICE_CREAM_CONE,
   'kem oc que': GIFT_ICE_CREAM_CONE,
@@ -33,6 +42,12 @@ const GIFT_ASSET_BY_KEY: Readonly<Record<string, string>> = {
   'drip brewing': GIFT_DRIP_BREWING,
   'ca phe phin': GIFT_DRIP_BREWING,
   rosa: GIFT_ROSA,
+  doughnut: GIFT_DOUGHNUT,
+  'little crown': GIFT_LITTLE_CROWN,
+  'hand hearts': GIFT_HAND_HEARTS,
+  'hoa rosa': GIFT_ROSA,
+  perfume: GIFT_PERFUME,
+  'nuoc hoa': GIFT_PERFUME,
   peach: GIFT_PEACH,
   'qua dao': GIFT_PEACH,
   okay: GIFT_OKAY,
@@ -68,10 +83,13 @@ export function resolveGiftAssetUrl(giftName: string, rewardRank: number): strin
   const key = normalizeGiftKey(giftName);
   const direct = GIFT_ASSET_BY_KEY[key];
   if (direct) return direct;
-  if (rewardRank >= 4) return GIFT_ROSA;
-  if (rewardRank >= 3) return GIFT_DRIP_BREWING;
+  if (rewardRank >= 7) return GIFT_HAND_HEARTS;
+  if (rewardRank >= 6) return GIFT_LITTLE_CROWN;
+  if (rewardRank >= 5) return GIFT_DOUGHNUT;
+  if (rewardRank >= 4) return GIFT_PERFUME;
+  if (rewardRank >= 3) return GIFT_WHISTLE;
   if (rewardRank >= 2) return GIFT_FINGER_HEART;
-  return GIFT_ROSE;
+  return GIFT_HEART_ME;
 }
 
 function getOrLoadGiftImage(url: string): HTMLImageElement | null {
