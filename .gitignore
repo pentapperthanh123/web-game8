@@ -76,6 +76,7 @@ apps/*/client/public/models/aatrox_textures/
 # AI caster TTS (local voice runtime and generated clips)
 server/.tts-venv/
 server/data/tts-cache/
+server/data/drinkbar-chatbot-config.json
 
 # Heavy Background Music (> 100MB exceeds GitHub file limit)
 client/public/sfx/ARENA_AMBIENCE.mp3

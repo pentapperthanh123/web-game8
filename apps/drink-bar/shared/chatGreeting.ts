@@ -6,10 +6,10 @@ export interface ChatGreetingMatch {
 }
 
 const SISTER_GREETING_PATTERN =
-  /^(?:e|em)?\s*chao\s+(?:c|chi)(?:\s+(?:chu|yeu|oi|a|nha|nhe|ne))*\s*$/i;
+  /^(?:(?:e|em)\s*chao|hi+|he+l+o+|hey+|chao)\s+(?:c|chi|chi\s+bap|co\s+chu)(?:\s+(?:bap|chu|yeu|oi|a|nha|nhe|ne))*\s*$/i;
 
 const GENERAL_GREETING_PATTERN =
-  /^(?:hi+|he+l+o+|hey+|alo+|2{1,4}|gm|ge|good\s+(?:morning|afternoon|evening)|(?:xin\s+)?chao(?:\s+(?:ban|shop|quan|chu\s+quan|ad|ca\s+nha|moi\s+nguoi|buoi\s+(?:sang|trua|chieu|toi)|ngay\s+moi|a|nha|nhe|ne|oi|cu))*)\s*$/i;
+  /^(?:(?:hi+|hii+|he+l+o+|hey+|alo+|2{1,4}|gm|ge|good\s+(?:morning|afternoon|evening)|(?:xin\s+)?chao)(?:\s+(?:bap|ban|shop|quan|chu\s+quan|ad|anh|em|ca\s+nha|moi\s+nguoi|buoi\s+(?:sang|trua|chieu|toi)|ngay\s+moi|a|nha|nhe|ne|oi|cu))*)\s*$/i;
 
 /** Strip Vietnamese accents, punctuation, and extra spaces for greeting matching. */
 function normalizeGreetingInput(raw: string): string {

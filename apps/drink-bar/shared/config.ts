@@ -46,6 +46,7 @@ export const DRINK_BAR_STORAGE_KEYS = {
   CHARACTER_SETTINGS: 'drink_bar_character_settings_v1',
   THEME: DRINK_BAR_THEME_STORAGE_KEY,
   LIVE_STATE_SNAPSHOT: 'drink_bar_live_state_v1',
+  CHATBOT_CONFIG: 'drink_bar_chatbot_config_v1',
 } as const;
 
 export const DEFAULT_TIKTOK_USERNAME = 'bap.daily.lifestyle99' as const;
@@ -69,6 +70,121 @@ export const TIKTOK_API_ENDPOINTS = {
 export const DRINK_BAR_LOCAL_SYNC_ENDPOINTS = {
   EVENTS: '/api/drinkbar-sync/events',
   EMIT: '/api/drinkbar-sync/emit',
+} as const;
+
+export const DRINK_BAR_CHATBOT_ENDPOINTS = {
+  REPLY: '/api/drinkbar-chatbot/reply',
+  STATUS: '/api/drinkbar-chatbot/status',
+  CONFIG: '/api/drinkbar-chatbot/config',
+  TEST_PROVIDER: '/api/drinkbar-chatbot/test-provider',
+} as const;
+
+export const CHATBOT_PROVIDER_ORDER = [
+  'gemini',
+  'ollama',
+  'openrouter',
+  'zenmux',
+  'qwen',
+  'openai',
+  'custom',
+] as const;
+
+export interface ChatbotProviderPreset {
+  id: (typeof CHATBOT_PROVIDER_ORDER)[number];
+  label: string;
+  protocol: 'gemini' | 'openai_compat';
+  defaultBaseUrl: string;
+  defaultModel: string;
+  requiresApiKey: boolean;
+}
+
+export const CHATBOT_PROVIDER_PRESETS: Record<
+  (typeof CHATBOT_PROVIDER_ORDER)[number],
+  ChatbotProviderPreset
+> = {
+  gemini: {
+    id: 'gemini',
+    label: 'Google Gemini',
+    protocol: 'gemini',
+    defaultBaseUrl: 'https://generativelanguage.googleapis.com/v1beta/models',
+    defaultModel: 'gemini-flash-latest',
+    requiresApiKey: true,
+  },
+  ollama: {
+    id: 'ollama',
+    label: 'Ollama (Local)',
+    protocol: 'openai_compat',
+    defaultBaseUrl: 'http://127.0.0.1:11434/v1',
+    defaultModel: 'qwen2.5:7b',
+    requiresApiKey: false,
+  },
+  openrouter: {
+    id: 'openrouter',
+    label: 'OpenRouter',
+    protocol: 'openai_compat',
+    defaultBaseUrl: 'https://openrouter.ai/api/v1',
+    defaultModel: 'openrouter/free',
+    requiresApiKey: true,
+  },
+  zenmux: {
+    id: 'zenmux',
+    label: 'ZenMux',
+    protocol: 'openai_compat',
+    defaultBaseUrl: 'https://zenmux.ai/api/v1',
+    defaultModel: 'openai/gpt-4o-mini',
+    requiresApiKey: true,
+  },
+  qwen: {
+    id: 'qwen',
+    label: 'Qwen (DashScope)',
+    protocol: 'openai_compat',
+    defaultBaseUrl: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1',
+    defaultModel: 'qwen-plus',
+    requiresApiKey: true,
+  },
+  openai: {
+    id: 'openai',
+    label: 'OpenAI',
+    protocol: 'openai_compat',
+    defaultBaseUrl: 'https://api.openai.com/v1',
+    defaultModel: 'gpt-4o-mini',
+    requiresApiKey: true,
+  },
+  custom: {
+    id: 'custom',
+    label: 'Custom (OpenAI-Compatible)',
+    protocol: 'openai_compat',
+    defaultBaseUrl: 'http://127.0.0.1:1234/v1',
+    defaultModel: 'local-model',
+    requiresApiKey: false,
+  },
+};
+
+export const CHATBOT_RULES = {
+  DEFAULT_ENABLED: false,
+  DEFAULT_PROVIDER: 'gemini' as const,
+  DEFAULT_GEMINI_MODEL: CHATBOT_PROVIDER_PRESETS.gemini.defaultModel,
+  DEFAULT_OPENAI_MODEL: CHATBOT_PROVIDER_PRESETS.openai.defaultModel,
+  MAX_PROVIDER_SLOTS: 8,
+  DEFAULT_GLOBAL_COOLDOWN_SEC: 10,
+  DEFAULT_PER_USER_COOLDOWN_SEC: 45,
+  MIN_COOLDOWN_SEC: 2,
+  MAX_COOLDOWN_SEC: 300,
+  DEFAULT_MAX_REPLY_CHARS: 130,
+  MIN_REPLY_CHARS: 40,
+  MAX_REPLY_CHARS: 220,
+  MAX_COMMENT_CHARS: 200,
+  MAX_TRACKED_USERS: 300,
+  MAX_RECENT_LOGS: 25,
+  MAX_WAITING_ORDERS_FOR_CHAT: 8,
+  REQUEST_TIMEOUT_MS: 12000,
+  DEFAULT_TRIGGER_MODE: 'all_non_order' as const,
+  DEFAULT_MENTION_KEYWORDS: '!bot, @bot, bắp, chị ơi, quán ơi',
+  DEFAULT_IGNORE_EMOJI_ONLY: true,
+  DEFAULT_PERSONA_VI:
+    'Bạn là Bắp, cô chủ quán nước dễ thương đang livestream TikTok Drink Bar. Trả lời comment thân thiện, hài hước nhẹ nhàng, tự nhiên như đang nói chuyện trên live, tối đa 1-2 câu ngắn (dưới 130 ký tự), không dùng markdown hay emoji quá nhiều. Nếu khách hỏi cách gọi món, hướng dẫn nhắn tên món (matcha, trà đào, trà sữa thái, cà phê sữa, trà chanh, cacao, soda dâu, soda chanh xanh).',
+  DEFAULT_PERSONA_EN:
+    'You are Bap, a friendly cafe barista hosting a TikTok Live Drink Bar. Reply to viewer comments warmly and concisely in 1-2 short sentences (under 130 chars), natural spoken tone without markdown. If asked how to order, tell them to type a drink name (matcha, peach tea, thai tea, coffee milk, lime tea, cacao, berry soda, blue citrus).',
 } as const;
 
 export const COPY_FEEDBACK_DURATION_MS = 1600 as const;
@@ -1009,6 +1125,32 @@ export const DEFAULT_DRINK_BAR_CONFIG: DrinkBarConfig = {
   themeId: DEFAULT_DRINK_BAR_THEME_ID,
   themeUpdatedAt: 0,
   mishapRatePercent: DEFAULT_MISHAP_RATE,
+  chatbot: {
+    enabled: CHATBOT_RULES.DEFAULT_ENABLED,
+    provider: CHATBOT_RULES.DEFAULT_PROVIDER,
+    model: CHATBOT_PROVIDER_PRESETS.gemini.defaultModel,
+    baseUrl: CHATBOT_PROVIDER_PRESETS.gemini.defaultBaseUrl,
+    apiKey: '',
+    providers: [
+      {
+        id: 'slot_gemini_default',
+        provider: 'gemini',
+        enabled: true,
+        model: CHATBOT_PROVIDER_PRESETS.gemini.defaultModel,
+        baseUrl: CHATBOT_PROVIDER_PRESETS.gemini.defaultBaseUrl,
+        apiKey: '',
+      },
+    ],
+    personaPrompt: CHATBOT_RULES.DEFAULT_PERSONA_VI,
+    globalCooldownSec: CHATBOT_RULES.DEFAULT_GLOBAL_COOLDOWN_SEC,
+    perUserCooldownSec: CHATBOT_RULES.DEFAULT_PER_USER_COOLDOWN_SEC,
+    maxReplyChars: CHATBOT_RULES.DEFAULT_MAX_REPLY_CHARS,
+    replyToGreetings: false,
+    triggerMode: CHATBOT_RULES.DEFAULT_TRIGGER_MODE,
+    mentionKeywords: CHATBOT_RULES.DEFAULT_MENTION_KEYWORDS,
+    ignoreEmojiOnly: CHATBOT_RULES.DEFAULT_IGNORE_EMOJI_ONLY,
+    updatedAt: 0,
+  },
 };
 
 export interface AutoBotPaceConfig {

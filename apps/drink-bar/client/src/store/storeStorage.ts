@@ -179,6 +179,7 @@ export function toLiveStateSnapshot(s: DrinkBarLiveState): DrinkBarLiveState {
     followedUserIds: s.followedUserIds ?? [],
     customerHistory: s.customerHistory ?? {},
     lastLiveTicker: s.lastLiveTicker ?? null,
+    recentChatbotReplies: s.recentChatbotReplies ?? [],
     lastEventAt: s.lastEventAt,
   };
 }
@@ -307,6 +308,7 @@ export function loadPersistedLiveState(fallback: DrinkBarLiveState): DrinkBarLiv
       giftBursts: Array.isArray(saved.giftBursts) ? saved.giftBursts : [],
       socialThanksLog: Array.isArray(saved.socialThanksLog) ? saved.socialThanksLog : [],
       guestBubbles: Array.isArray(saved.guestBubbles) ? saved.guestBubbles : [],
+      recentChatbotReplies: Array.isArray(saved.recentChatbotReplies) ? saved.recentChatbotReplies : [],
       unlockedToppingUserIds: mergedUnlocked,
       vipUsers: saved.vipUsers ?? {},
       followedUserIds: Array.isArray(saved.followedUserIds) ? saved.followedUserIds : [],

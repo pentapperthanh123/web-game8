@@ -20,6 +20,7 @@ import { registerPlayerLeaderboardRoutes } from './routes/playerLeaderboardRoute
 import { registerTikTokRoutes } from './routes/tiktokRoutes.js';
 import { registerCasterRoutes, registerCasterSocketHandlers } from './routes/casterRoutes.js';
 import { registerTtsProxyRoute } from './routes/ttsProxyRoute.js';
+import { registerDrinkBarChatbotRoutes } from './routes/drinkBarChatbotRoute.js';
 import { TTS_ENV, TTS_MODULE } from './tts/ttsConfig.js';
 import { loadStaticPhrases, TtsOrchestrator } from './tts/ttsOrchestrator.js';
 import { createDefaultTtsRegistry } from './tts/ttsRegistry.js';
@@ -153,6 +154,7 @@ registerCasterRoutes(app, casterTts, SERVER_ROOT, ctx);
 registerCasterSocketHandlers(io, casterTts);
 console.log(`[CasterTTS] voice: ${casterTts.providerName}${casterTts.fallbackName ? ` (fallback ${casterTts.fallbackName})` : ''}`);
 registerTtsProxyRoute(app, casterTts);
+registerDrinkBarChatbotRoutes(app);
 
 // Modular TTS (Drink Bar barista voice): provider registry + two-tier cache + per-provider breaker
 const ttsRegistry = createDefaultTtsRegistry();

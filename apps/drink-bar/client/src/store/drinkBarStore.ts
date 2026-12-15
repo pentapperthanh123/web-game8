@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import {
+  CHATBOT_RULES,
   GAMEPLAY_LIMITS,
   MENU_TAB_MANUAL_HOLD_MS,
   ORDER_STORM,
@@ -57,6 +58,8 @@ import { sharedSoundEngine } from '@shared/soundEngine';
 import type {
   ActiveDrink,
   BaristaExpression,
+  ChatbotConfig,
+  ChatbotReplyLogEntry,
   MishapKind,
   DanceStyle,
   DrinkBarLiveState,
@@ -73,6 +76,8 @@ import type {
 import { drinkParticles } from '../engine/particlePool';
 import { drinkBarAudio } from '../services/audioManager';
 import { drinkBarTts } from '../services/ttsEngine';
+import { requestChatbotReply, resolveChatbotConfig } from '../services/commentChatbot';
+import { getRecipeLabel } from '@shared/recipes';
 import {
   areCelebratingEqual,
   areDepartingEqual,
@@ -205,6 +210,8 @@ export interface DrinkBarStore extends DrinkBarLiveState {
   setJoinGreetingEnabled: (enabled: boolean, updatedAt?: number) => void;
   setThemeId: (themeId: DrinkBarThemeId, updatedAt?: number) => void;
   speakCustomText: (text: string, showBubble?: boolean) => void;
+  setChatbotConfig: (chatbotConfig: ChatbotConfig) => void;
+  testChatbotReply: (nickname: string, text: string) => void;
   setLastLiveTicker: (item: LiveTickerItem) => void;
   unlockUserToppings: (
     userId: string,
@@ -242,6 +249,66 @@ const initialLanes = reconcileGuestLanes(
 
 export const useDrinkBarStore = create<DrinkBarStore>((set, get) => {
   let activeBatchPeakByUserKey: Record<string, number> = {};
+
+  const dispatchChatbotReply = async (
+    userKey: string,
+    nickname: string,
+    comment: string,
+    isTest: boolean
+  ): Promise<void> => {
+    const curr = get();
+    if (curr.isMirrorPreview) return;
+
+    const chatbotCfg = resolveChatbotConfig(curr.config.chatbot);
+    const activeDrinkLabel = curr.activeDrink
+      ? getRecipeLabel(curr.activeDrink.recipeId, curr.config.language)
+      : null;
+
+    const result = await requestChatbotReply({
+      userKey,
+      nickname,
+      comment,
+      language: curr.config.language,
+      chatbotConfig: chatbotCfg,
+      barContext: {
+        activeDrinkLabel,
+        waitingOrdersCount: curr.vipQueue.length + curr.normalQueue.length,
+        todayDoneCount: curr.todayDoneCount,
+      },
+      isTest,
+    });
+
+    if (!result.ok || !result.reply) {
+      console.warn('[DrinkBar Chatbot] Reply skipped/failed:', result.error);
+      return;
+    }
+
+    const latest = get();
+    if (!isTest && (latest.config.ordersPaused || Date.now() < latest.danceUntil)) {
+      return;
+    }
+
+    latest.speakCustomText(result.reply, true);
+
+    const logEntry: ChatbotReplyLogEntry = {
+      id: `cb_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      timestamp: Date.now(),
+      username: nickname,
+      comment: comment.trim().slice(0, CHATBOT_RULES.MAX_COMMENT_CHARS),
+      reply: result.reply,
+      provider: result.provider,
+      model: result.model,
+      isTest,
+    };
+
+    set((prev) => ({
+      recentChatbotReplies: [logEntry, ...(prev.recentChatbotReplies ?? [])].slice(
+        0,
+        CHATBOT_RULES.MAX_RECENT_LOGS
+      ),
+      lastEventAt: Date.now(),
+    }));
+  };
 
   const commitLiveState = (
     nextState: DrinkBarLiveState,
@@ -645,27 +712,38 @@ export const useDrinkBarStore = create<DrinkBarStore>((set, get) => {
       if (effects.ttsHint || effects.sfxToPlay) {
         return;
       }
-      const greetingMatch = matchChatGreeting(text);
-      if (!greetingMatch) {
-        return;
-      }
       const curr = get();
-      const isEnabled = curr.config.joinGreetingEnabled ?? ROOM_JOIN_GREETING_RULES.DEFAULT_ENABLED;
-      if (!isEnabled || curr.config.ordersPaused) {
-        return;
-      }
-      if (now < curr.danceUntil || (curr.pendingDances?.length ?? 0) > 0) {
-        return;
-      }
+      const chatbotCfg = resolveChatbotConfig(curr.config.chatbot);
+      const greetingMatch = matchChatGreeting(text);
+      const waitingOrdersCount = curr.vipQueue.length + curr.normalQueue.length;
+      const isBarBusyDancing = now < curr.danceUntil || (curr.pendingDances?.length ?? 0) > 0;
+      const cleanNickname = user.nickname.trim();
       const userKey = normalizeUserId(user);
+
+      // Simple greetings always use the fast built-in greeting reply (no LLM call needed)
+      if (!greetingMatch) {
+        const shouldUseAiChatbot =
+          !curr.isMirrorPreview &&
+          chatbotCfg.enabled &&
+          !curr.config.ordersPaused &&
+          !isBarBusyDancing &&
+          waitingOrdersCount <= CHATBOT_RULES.MAX_WAITING_ORDERS_FOR_CHAT;
+        if (shouldUseAiChatbot) {
+          void dispatchChatbotReply(userKey, cleanNickname || 'Khách', text, false);
+        }
+        return;
+      }
+
+      const isEnabled = curr.config.joinGreetingEnabled ?? ROOM_JOIN_GREETING_RULES.DEFAULT_ENABLED;
+      if (!isEnabled || curr.config.ordersPaused || isBarBusyDancing) {
+        return;
+      }
       const isReturningFollower =
         Boolean(isFollower) || (curr.unlockedToppingUserIds ?? []).includes(userKey);
       const thresholds = resolveJoinGreetingThresholds(isReturningFollower);
-      const waitingOrdersCount = curr.vipQueue.length + curr.normalQueue.length;
       if (waitingOrdersCount > thresholds.maxWaitingOrders) {
         return;
       }
-      const cleanNickname = user.nickname.trim();
       if (ROOM_JOIN_GREETING_RULES.IGNORED_NICKNAMES.includes(cleanNickname.toLowerCase())) {
         return;
       }
@@ -1270,6 +1348,33 @@ export const useDrinkBarStore = create<DrinkBarStore>((set, get) => {
         waveUntil: now + GAMEPLAY_LIMITS.WAVE_DURATION_MS,
         bartenderMood: nextMood,
       });
+    },
+
+    setChatbotConfig: (chatbotConfig) => {
+      const normalized = resolveChatbotConfig(chatbotConfig);
+      set((prev) => {
+        const prevTs = prev.config.chatbot?.updatedAt ?? 0;
+        const nextTs = normalized.updatedAt ?? 0;
+        if (nextTs > 0 && prevTs > nextTs) {
+          return prev;
+        }
+        return {
+          config: {
+            ...prev.config,
+            chatbot: normalized,
+          },
+          lastEventAt: Date.now(),
+        };
+      });
+      schedulePersistedLiveStateSave(true, () => get().getSnapshot(), Date.now());
+    },
+
+    testChatbotReply: (nickname, text) => {
+      if (get().isMirrorPreview) return;
+      const cleanUser = nickname.trim() || 'Khách test';
+      const cleanText = text.trim();
+      if (!cleanText) return;
+      void dispatchChatbotReply(`test_${cleanUser.toLowerCase()}`, cleanUser, cleanText, true);
     },
 
     unlockUserToppings: (userId, unlocked = true, options) => {

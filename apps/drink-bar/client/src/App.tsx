@@ -13,6 +13,7 @@ import { WaitingGuestsStrip } from './components/WaitingGuestsStrip';
 import { drawFinishedDrinkProduct } from './engine/drawDrinkCup';
 import { DrinkBarCanvasLoop } from './engine/drinkBarLoop';
 import { drinkBarAudio } from './services/audioManager';
+import { fetchServerChatbotConfig } from './services/commentChatbot';
 import { DrinkBarCoreReceiver } from './services/coreReceiver';
 import { useDrinkBarStore } from './store/drinkBarStore';
 
@@ -116,6 +117,11 @@ const DrinkBarStage: React.FC = () => {
     drinkBarAudio.enableAutoCafeBgm(!isMirrorPreview);
     if (!isMirrorPreview) {
       void drinkBarAudio.unlock(false);
+      void fetchServerChatbotConfig().then((serverCfg) => {
+        if (serverCfg) {
+          useDrinkBarStore.getState().setChatbotConfig(serverCfg);
+        }
+      });
     }
     const offAudio = drinkBarAudio.subscribeUnlocked(setIsAudioUnlocked);
     const receiver = new DrinkBarCoreReceiver();

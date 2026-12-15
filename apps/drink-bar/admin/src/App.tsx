@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Bot,
   CheckCircle2,
   Coffee,
   Crown,
@@ -43,6 +44,7 @@ import type {
 } from '@shared/types';
 import { AutoBotBarPanel } from './components/AutoBotBarPanel';
 import { CharacterSkinControls } from './components/CharacterSkinControls';
+import { ChatbotPanel } from './components/ChatbotPanel';
 import { LiveControlsPanel } from './components/LiveControlsPanel';
 import { LivePreviewPanel } from './components/LivePreviewPanel';
 import { ManualPoseTuner } from './components/ManualPoseTuner';
@@ -51,16 +53,20 @@ import { ThemeSwitcherCard } from './components/ThemeSwitcherCard';
 import { TtsVoicePanel } from './components/TtsVoicePanel';
 import {
   drinkBarAdminBridge,
+  emitChatbotConfig,
+  loadServerChatbotConfig,
+  loadStoredChatbotConfig,
   loadStoredIdleAutoOrder,
   loadStoredJoinGreeting,
   loadStoredTheme,
+  saveServerChatbotConfig,
   saveStoredIdleAutoOrder,
   saveStoredJoinGreeting,
   saveStoredTheme,
 } from './services/adminBridge';
 import { autoBotBar } from './services/autoBotBar';
 
-type ControlPanelTab = 'main' | 'poseTuner';
+type ControlPanelTab = 'main' | 'chatbot' | 'poseTuner';
 
 const CONTROL_PANEL_TAB_ACTIVE_CLASS = 'bg-[#FFE7B3] text-[#3B2820] ring-2 ring-[#3B2820]/25';
 const CONTROL_PANEL_TAB_IDLE_CLASS = 'bg-[#FFFDF9] hover:bg-[#F9EFE2] text-[#6B5044]';
@@ -76,6 +82,7 @@ export const App: React.FC = () => {
     joinGreetingUpdatedAt: 0,
     themeId: loadStoredTheme(),
     themeUpdatedAt: 0,
+    chatbot: loadStoredChatbotConfig(),
   }));
   const [liveSnapshot, setLiveSnapshot] = useState<DrinkBarLiveState | null>(null);
   const [tiktokStatus, setTiktokStatus] = useState<TikTokStatusPayload>({
@@ -134,6 +141,16 @@ export const App: React.FC = () => {
         themeUpdatedAt: 1,
       });
     }
+    const storedChatbot = loadStoredChatbotConfig();
+    if (storedChatbot.enabled || storedChatbot.updatedAt) {
+      emitChatbotConfig(storedChatbot);
+    }
+    void loadServerChatbotConfig().then(({ config: serverCfg }) => {
+      if (serverCfg) {
+        setConfig((prev) => ({ ...prev, chatbot: serverCfg }));
+        emitChatbotConfig(serverCfg);
+      }
+    });
     const offSnapshot = drinkBarAdminBridge.subscribeSnapshot(setLiveSnapshot);
     const offStatus = drinkBarAdminBridge.subscribeTikTokStatus(setTiktokStatus);
 
@@ -379,6 +396,18 @@ export const App: React.FC = () => {
     });
   };
 
+  const handleToggleChatbot = () => {
+    const current = config.chatbot ?? DEFAULT_DRINK_BAR_CONFIG.chatbot!;
+    const nextCfg = {
+      ...current,
+      enabled: !current.enabled,
+    };
+    setConfig((prev) => ({ ...prev, chatbot: nextCfg }));
+    void saveServerChatbotConfig(nextCfg).then((masked) => {
+      setConfig((prev) => ({ ...prev, chatbot: masked }));
+    });
+  };
+
   const handleChangeTheme = (themeId: DrinkBarThemeId) => {
     const themeUpdatedAt = Date.now();
     saveStoredTheme(themeId);
@@ -396,6 +425,8 @@ export const App: React.FC = () => {
   const msg = getMessages(config.language);
   const isJoinGreetingEnabled =
     config.joinGreetingEnabled ?? ROOM_JOIN_GREETING_RULES.DEFAULT_ENABLED;
+  const activeChatbotConfig = config.chatbot ?? DEFAULT_DRINK_BAR_CONFIG.chatbot!;
+  const isChatbotEnabled = Boolean(activeChatbotConfig.enabled);
   const vipCount = liveSnapshot?.vipQueue.length ?? 0;
   const totalQueue = vipCount + (liveSnapshot?.normalQueue.length ?? 0);
   const activeDrink = liveSnapshot?.activeSlots?.[0] ?? liveSnapshot?.activeDrink ?? null;
@@ -477,6 +508,21 @@ export const App: React.FC = () => {
             </div>
 
             <div className="flex flex-wrap items-center justify-end gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={handleToggleChatbot}
+                aria-pressed={isChatbotEnabled}
+                title={msg.chatbotHeaderTitle}
+                className={`bar-btn px-2 py-0.5 text-[10px] font-black inline-flex items-center gap-1 shrink-0 cursor-pointer transition-colors ${
+                  isChatbotEnabled
+                    ? 'bg-[#D9F0F6] hover:bg-[#C3E7F0] text-[#235463]'
+                    : 'bg-[#FFFDF9] hover:bg-[#F5E8D8] text-[#7A5F52]'
+                }`}
+              >
+                <Bot className="w-3 h-3 shrink-0" />
+                <span>{isChatbotEnabled ? msg.chatbotHeaderOn : msg.chatbotHeaderOff}</span>
+              </button>
+
               <button
                 type="button"
                 onClick={handleToggleJoinGreeting}
@@ -651,6 +697,23 @@ export const App: React.FC = () => {
           <button
             type="button"
             role="tab"
+            aria-selected={activeControlTab === 'chatbot'}
+            onClick={() => setActiveControlTab('chatbot')}
+            className={`bar-btn px-3 py-1.5 text-[11px] font-black inline-flex items-center gap-1.5 cursor-pointer ${
+              activeControlTab === 'chatbot' ? CONTROL_PANEL_TAB_ACTIVE_CLASS : CONTROL_PANEL_TAB_IDLE_CLASS
+            }`}
+          >
+            <Bot className="w-3.5 h-3.5 shrink-0" />
+            <span>{msg.chatbotTabLabel}</span>
+            <span
+              className={`w-2 h-2 rounded-full ${
+                isChatbotEnabled ? 'bg-[#3FA34D]' : 'bg-[#B8A398]'
+              }`}
+            />
+          </button>
+          <button
+            type="button"
+            role="tab"
             aria-selected={activeControlTab === 'poseTuner'}
             onClick={() => setActiveControlTab('poseTuner')}
             className={`bar-btn px-3 py-1.5 text-[11px] font-black inline-flex items-center gap-1.5 cursor-pointer ${
@@ -664,9 +727,22 @@ export const App: React.FC = () => {
 
         {/* Scrollable Controls Stack */}
         <div className="flex-1 min-h-0 overflow-y-auto bar-scroll px-2 space-y-2.5 pb-2">
-          {activeControlTab === 'poseTuner' ? (
+          {activeControlTab === 'poseTuner' && (
             <ManualPoseTuner language={config.language} />
-          ) : (
+          )}
+
+          {activeControlTab === 'chatbot' && (
+            <ChatbotPanel
+              language={config.language}
+              chatbotConfig={activeChatbotConfig}
+              recentReplies={liveSnapshot?.recentChatbotReplies ?? []}
+              onChangeChatbotConfig={(nextChatbot) =>
+                setConfig((prev) => ({ ...prev, chatbot: nextChatbot }))
+              }
+            />
+          )}
+
+          {activeControlTab === 'main' && (
             <>
               <ThemeSwitcherCard
                 activeThemeId={config.themeId ?? DEFAULT_DRINK_BAR_THEME_ID}

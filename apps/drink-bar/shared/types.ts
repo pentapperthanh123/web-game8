@@ -473,6 +473,61 @@ export interface InventorySlot {
 
 export type DrinkInventoryMap = Record<RecipeId, InventorySlot>;
 
+export type ChatbotProvider =
+  | 'gemini'
+  | 'ollama'
+  | 'openrouter'
+  | 'zenmux'
+  | 'qwen'
+  | 'openai'
+  | 'custom';
+
+export type ChatbotTriggerMode = 'all_non_order' | 'questions_only' | 'mention_only';
+
+export interface ChatbotProviderSlot {
+  id: string;
+  provider: ChatbotProvider;
+  enabled: boolean;
+  model: string;
+  baseUrl?: string;
+  apiKey?: string;
+  /** Server-reported flag indicating a key is safely stored on disk. */
+  hasStoredKey?: boolean;
+  /** Admin action flag to wipe a previously persisted key on save. */
+  clearApiKey?: boolean;
+}
+
+export interface ChatbotConfig {
+  enabled: boolean;
+  provider: ChatbotProvider;
+  model: string;
+  baseUrl?: string;
+  /** Optional API key override from Admin; stripped from client snapshots. */
+  apiKey?: string;
+  /** Ordered pluggable provider chain (primary -> fallbacks). */
+  providers?: ChatbotProviderSlot[];
+  personaPrompt: string;
+  globalCooldownSec: number;
+  perUserCooldownSec: number;
+  maxReplyChars: number;
+  replyToGreetings: boolean;
+  triggerMode?: ChatbotTriggerMode;
+  mentionKeywords?: string;
+  ignoreEmojiOnly?: boolean;
+  updatedAt?: number;
+}
+
+export interface ChatbotReplyLogEntry {
+  id: string;
+  timestamp: number;
+  username: string;
+  comment: string;
+  reply: string;
+  provider: ChatbotProvider;
+  model?: string;
+  isTest?: boolean;
+}
+
 export interface DrinkBarConfig {
   language: Language;
   brewDurationSec: number;
@@ -505,6 +560,8 @@ export interface DrinkBarConfig {
   themeUpdatedAt?: number;
   /** Mishap chance per order in percent (0 = off); doubled during an order storm. */
   mishapRatePercent?: number;
+  /** AI comment chatbot configuration. */
+  chatbot?: ChatbotConfig;
 }
 
 export interface PendingDanceItem {
@@ -730,6 +787,7 @@ export interface DrinkBarLiveState {
   followedUserIds?: string[];
   customerHistory?: Record<string, CustomerHistoryEntry>;
   lastLiveTicker?: LiveTickerItem | null;
+  recentChatbotReplies?: ChatbotReplyLogEntry[];
   lastEventAt: number;
 }
 
@@ -780,7 +838,9 @@ export type DrinkBarAdminActionName =
   | 'SET_WEATHER_MODE'
   | 'TRIGGER_WINDOW_NATURE'
   | 'SET_CHARACTER_SETTINGS'
-  | 'SET_POSE_TUNER';
+  | 'SET_POSE_TUNER'
+  | 'SET_CHATBOT_CONFIG'
+  | 'TEST_CHATBOT_REPLY';
 
 export interface DrinkBarAdminActionPayload {
   language?: Language;
@@ -840,6 +900,11 @@ export interface DrinkBarAdminActionPayload {
   userId?: string;
   nickname?: string;
   unlocked?: boolean;
+  chatbotConfig?: ChatbotConfig;
+  chatbotTestComment?: {
+    nickname: string;
+    text: string;
+  };
 }
 
 export type DrinkBarSyncMessage =

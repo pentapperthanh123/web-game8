@@ -1,9 +1,14 @@
 import { io, type Socket } from 'socket.io-client';
 import {
+  CHATBOT_PROVIDER_ORDER,
+  CHATBOT_PROVIDER_PRESETS,
   CONNECTOR_API_ENDPOINTS,
+  DEFAULT_DRINK_BAR_CONFIG,
+  DRINK_BAR_CHATBOT_ENDPOINTS,
   DRINK_BAR_LOCAL_SYNC_ENDPOINTS,
   DRINK_BAR_PORTS,
   DRINK_BAR_SOCKET_EVENTS,
+  DRINK_BAR_STORAGE_KEYS,
   GAMEPLAY_LIMITS,
   ROOM_JOIN_GREETING_RULES,
 } from '@shared/config';
@@ -16,12 +21,17 @@ import {
 } from '@shared/themes';
 import { sharedSoundEngine } from '@shared/soundEngine';
 import { sharedTtsPlayer } from '@shared/ttsPlayer';
+import { validateTtsText } from '@tts-safety/ttsSafetyFilter';
 import type {
+  ChatbotConfig,
+  ChatbotProvider,
+  ChatbotProviderSlot,
   ConnectorStatusItem,
   DrinkBarAdminActionName,
   DrinkBarAdminActionPayload,
   DrinkBarLiveState,
   DrinkBarSyncMessage,
+  Language,
   LivePlatformId,
   NormalizedLiveEvent,
   TikTokCheckResult,
@@ -678,6 +688,257 @@ export function getClientStageUrl(isMirror = false): string {
       ? `http://localhost:${DRINK_BAR_PORTS.CLIENT}`
       : `${window.location.protocol}//${window.location.hostname || 'localhost'}:${DRINK_BAR_PORTS.CLIENT}`;
   return isMirror ? `${base}?mirror=1` : base;
+}
+
+export function stripChatbotKeysForSync(chatbotConfig: ChatbotConfig): ChatbotConfig {
+  return {
+    ...chatbotConfig,
+    apiKey: '',
+    providers: chatbotConfig.providers?.map((slot) => ({
+      ...slot,
+      apiKey: '',
+      clearApiKey: undefined,
+    })),
+  };
+}
+
+export function normalizeLoadedChatbotConfig(
+  parsed?: Partial<ChatbotConfig> | null
+): ChatbotConfig {
+  const fallback = DEFAULT_DRINK_BAR_CONFIG.chatbot!;
+  if (!parsed) return fallback;
+  const validProvider =
+    typeof parsed.provider === 'string' &&
+    (CHATBOT_PROVIDER_ORDER as readonly string[]).includes(parsed.provider)
+      ? parsed.provider
+      : fallback.provider;
+  const preset = CHATBOT_PROVIDER_PRESETS[validProvider];
+  const providers =
+    Array.isArray(parsed.providers) && parsed.providers.length > 0
+      ? parsed.providers.map((s) => ({
+          ...s,
+          apiKey: '',
+          hasStoredKey: Boolean(s.hasStoredKey),
+        }))
+      : [
+          {
+            id: `slot_${validProvider}_0`,
+            provider: validProvider,
+            enabled: true,
+            model: parsed.model?.trim() || preset.defaultModel,
+            baseUrl: parsed.baseUrl?.trim() || preset.defaultBaseUrl,
+            apiKey: '',
+          },
+        ];
+  return {
+    ...fallback,
+    ...parsed,
+    provider: validProvider,
+    baseUrl: parsed.baseUrl?.trim() || preset.defaultBaseUrl,
+    apiKey: '',
+    providers,
+  };
+}
+
+export function loadStoredChatbotConfig(): ChatbotConfig {
+  const fallback = DEFAULT_DRINK_BAR_CONFIG.chatbot!;
+  if (typeof window === 'undefined') return fallback;
+  try {
+    const raw = window.localStorage.getItem(DRINK_BAR_STORAGE_KEYS.CHATBOT_CONFIG);
+    if (!raw) return fallback;
+    return normalizeLoadedChatbotConfig(JSON.parse(raw) as Partial<ChatbotConfig>);
+  } catch {
+    return fallback;
+  }
+}
+
+export function saveStoredChatbotConfig(chatbotConfig: ChatbotConfig): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      DRINK_BAR_STORAGE_KEYS.CHATBOT_CONFIG,
+      JSON.stringify(stripChatbotKeysForSync(chatbotConfig))
+    );
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function emitChatbotConfig(chatbotConfig: ChatbotConfig): void {
+  const sanitized = stripChatbotKeysForSync({
+    ...chatbotConfig,
+    updatedAt: Date.now(),
+  });
+  saveStoredChatbotConfig(sanitized);
+  drinkBarAdminBridge.emitAdminAction('SET_CHATBOT_CONFIG', {
+    chatbotConfig: sanitized,
+  });
+}
+
+export async function loadServerChatbotConfig(): Promise<{
+  config: ChatbotConfig | null;
+  envStatus: Partial<Record<ChatbotProvider, boolean>>;
+}> {
+  try {
+    const res = await fetch(DRINK_BAR_CHATBOT_ENDPOINTS.CONFIG);
+    if (!res.ok) return { config: null, envStatus: {} };
+    const data = (await res.json()) as {
+      ok?: boolean;
+      config?: Partial<ChatbotConfig> | null;
+      envStatus?: Partial<Record<ChatbotProvider, boolean>>;
+    };
+    return {
+      config: data.ok && data.config ? normalizeLoadedChatbotConfig(data.config) : null,
+      envStatus: data.envStatus ?? {},
+    };
+  } catch {
+    return { config: null, envStatus: {} };
+  }
+}
+
+export async function saveServerChatbotConfig(
+  chatbotConfig: ChatbotConfig
+): Promise<ChatbotConfig> {
+  const withTimestamp: ChatbotConfig = {
+    ...chatbotConfig,
+    updatedAt: Date.now(),
+  };
+  try {
+    const res = await fetch(DRINK_BAR_CHATBOT_ENDPOINTS.CONFIG, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(withTimestamp),
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { ok?: boolean; config?: Partial<ChatbotConfig> };
+      if (data.ok && data.config) {
+        const masked = normalizeLoadedChatbotConfig(data.config);
+        emitChatbotConfig(masked);
+        return masked;
+      }
+    }
+  } catch {
+    // Fallback to sync without persisting key on server
+  }
+  const stripped = stripChatbotKeysForSync(withTimestamp);
+  emitChatbotConfig(stripped);
+  return stripped;
+}
+
+export interface ChatbotProviderPingResult {
+  ok: boolean;
+  provider: ChatbotProvider;
+  model: string;
+  latencyMs: number;
+  reply?: string;
+  error?: string;
+}
+
+export async function pingChatbotProvider(
+  slot: ChatbotProviderSlot
+): Promise<ChatbotProviderPingResult> {
+  try {
+    const res = await fetch(DRINK_BAR_CHATBOT_ENDPOINTS.TEST_PROVIDER, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(slot),
+    });
+    const data = (await res.json()) as ChatbotProviderPingResult;
+    return data;
+  } catch (err) {
+    return {
+      ok: false,
+      provider: slot.provider,
+      model: slot.model,
+      latencyMs: 0,
+      error: err instanceof Error ? err.message : 'NETWORK_ERROR',
+    };
+  }
+}
+
+export interface ChatbotTestReplyResult {
+  ok: boolean;
+  reply?: string;
+  provider?: ChatbotProvider;
+  model?: string;
+  error?: string;
+}
+
+export async function triggerTestChatbotReply(
+  nickname: string,
+  text: string,
+  chatbotConfig: ChatbotConfig,
+  language: Language
+): Promise<ChatbotTestReplyResult> {
+  const cleanUser = nickname.trim() || 'Minh Anh';
+  const cleanText = text.trim();
+  if (!cleanText) {
+    return { ok: false, error: 'EMPTY_COMMENT' };
+  }
+
+  try {
+    const res = await fetch(DRINK_BAR_CHATBOT_ENDPOINTS.REPLY, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: cleanUser,
+        comment: cleanText,
+        language,
+        provider: chatbotConfig.provider,
+        model: chatbotConfig.model,
+        baseUrl: chatbotConfig.baseUrl,
+        providers: chatbotConfig.providers,
+        personaPrompt: chatbotConfig.personaPrompt,
+        maxReplyChars: chatbotConfig.maxReplyChars,
+        isTest: true,
+      }),
+    });
+
+    const data = (await res.json()) as {
+      ok?: boolean;
+      reply?: string;
+      provider?: ChatbotProvider;
+      model?: string;
+      error?: string;
+    };
+
+    if (!res.ok || !data.ok || !data.reply) {
+      return {
+        ok: false,
+        provider: data.provider ?? chatbotConfig.provider,
+        model: data.model,
+        error: data.error || `HTTP_${res.status}`,
+      };
+    }
+
+    const safety = validateTtsText(data.reply, { maxChars: chatbotConfig.maxReplyChars });
+    if (!safety.allowed || !safety.cleanedText) {
+      return {
+        ok: false,
+        provider: data.provider ?? chatbotConfig.provider,
+        model: data.model,
+        error: 'BLOCKED_BY_SAFETY_FILTER',
+      };
+    }
+
+    drinkBarAdminBridge.emitAdminAction('SPEAK_CUSTOM_TEXT', {
+      speechText: safety.cleanedText,
+      showSpeechBubble: true,
+    });
+
+    return {
+      ok: true,
+      reply: safety.cleanedText,
+      provider: data.provider ?? chatbotConfig.provider,
+      model: data.model,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      provider: chatbotConfig.provider,
+      error: err instanceof Error ? err.message : 'NETWORK_ERROR',
+    };
+  }
 }
 
 export * from './liveSimulator';

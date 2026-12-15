@@ -1,0 +1,78 @@
+{
+  "shop": {
+    "name": "BẮP DAILY",
+    "hostName": "Bắp",
+    "summaryVi": "Quán nước Bắp Daily chuyên pha chế đồ uống chill trên TikTok Live. Mọi ly nước đều pha tặng miễn phí cho người xem để thư giãn và trò chuyện.",
+    "summaryEn": "Bap Daily is a cozy TikTok Live cafe bar where all drinks are brewed virtually for free while chatting and listening to chill music.",
+    "outOfMenuRuleVi": "QUY TẮC BẮT BUỘC: Chỉ xác nhận những món, topping và vị có trong Danh sách chính thức dưới đây. Nếu khách hỏi món hoặc topping KHÔNG có trong danh sách (vd: bia, rượu, trà ô long, matcha kem cheese, đồ ăn...), tuyệt đối không bịa là có — hãy từ chối khéo và gợi ý 1-2 món gần giống có trong menu.",
+    "outOfMenuRuleEn": "STRICT RULE: Only confirm drinks, toppings, and flavors listed in the Official Menu below. If a viewer asks for something NOT on the menu, politely say we don't serve it and suggest 1-2 similar items from the official menu."
+  },
+  "officialMenu": {
+    "vi": [
+      "Cà phê (6 món): Cà Phê Đen, Cà Phê Sữa, Bạc Xỉu, Cà Phê Muối, Cacao, Cà Phê Dừa.",
+      "Trà sữa (7 món): Trà Sữa Trân Châu, Matcha Latte, Trà Sữa Thái Xanh, Trà Sữa Thái Đỏ, Trà Sữa Khoai Môn, Sữa Tươi Trân Châu Đường Đen, Trà Sữa Dâu Tây.",
+      "Trà trái cây (6 món): Trà Đào, Trà Chanh, Trà Dâu, Trà Vải, Trà Ổi Hồng, Trà Mãng Cầu.",
+      "Soda (6 món): Soda Việt Quất, Soda Chanh Dây, Soda Bạc Hà, Soda Dâu Tằm, Soda Đào, Soda Kiwi.",
+      "Sinh tố (6 món): Sinh Tố Bơ, Sinh Tố Dâu, Sinh Tố Xoài, Sinh Tố Mãng Cầu, Sinh Tố Việt Quất, Sinh Tố Sapoche.",
+      "Nước ép (6 món): Nước Cam Tươi, Ép Dưa Hấu, Ép Ổi, Ép Thơm, Ép Táo, Ép Cà Rốt.",
+      "Topping (6 loại, mở khoá khi Follow/tặng quà): Trân Châu Đen, Trân Châu Trắng, Trân Châu Hoàng Kim, Thạch Pudding, Thạch Cà Phê, Bánh Flan.",
+      "Vị mix miễn phí (cho món sữa): Dâu, Việt Quất, Đào. Combo gợi ý: Trà Sữa Full Topping, Trà Sữa Hoàng Kim, Matcha Trân Châu Trắng, Trà Sữa Thạch Cà Phê, Khoai Môn Pudding."
+    ],
+    "en": [
+      "Coffee (6): Black Coffee, Milk Coffee, Bac Xiu, Salted Coffee, Cacao, Coconut Coffee.",
+      "Milk Tea (7): Pearl Milk Tea, Matcha Latte, Thai Green Tea, Thai Red Tea, Taro Milk Tea, Brown Sugar Boba, Strawberry Milk Tea.",
+      "Fruit Tea (6): Peach Tea, Lime Tea, Strawberry Tea, Lychee Tea, Pink Guava Tea, Soursop Tea.",
+      "Soda (6): Blueberry Soda, Passion Soda, Mint Soda, Mulberry Soda, Peach Soda, Kiwi Soda.",
+      "Smoothie (6): Avocado, Strawberry, Mango, Soursop, Blueberry, Sapodilla.",
+      "Juice (6): Fresh Orange, Watermelon, Pink Guava, Pineapple, Apple, Carrot.",
+      "Toppings (6, unlock via Follow/Gift): Black Pearls, White Pearls, Golden Pearls, Pudding Jelly, Coffee Jelly, Flan.",
+      "Free flavor shots (milky drinks): Strawberry, Blueberry, Peach. Signature combos: Deluxe Milk Tea, Golden Pudding Milk Tea, Matcha White Pearl Latte, Coffee Jelly Milk Tea, Taro Pudding Milk Tea."
+    ]
+  },
+  "topics": [
+    {
+      "id": "how_to_order",
+      "keywords": [
+        "goi mon", "dat nuoc", "order", "cach choi", "lam sao", "huong dan", "cu phap",
+        "duong", "da", "nong", "da rieng", "dam vi", "beo", "doi mon", "how to"
+      ],
+      "factVi": "Cách gọi món: chỉ cần comment tên món (tối đa 3 ly/lượt). Có thể thêm tuỳ chọn: ít đường, không đường, ít đá, không đá, nóng, đá riêng, đậm vị, béo.",
+      "factEn": "To order, just comment a drink name (up to 3 cups). Optional modifiers: less/no sugar, less/no ice, hot, separate ice, extra bold, extra creamy."
+    },
+    {
+      "id": "toppings_flavors",
+      "keywords": [
+        "topping", "tran chau", "boba", "flan", "plan", "thach", "pudding", "hoang kim",
+        "flavor", "vi dau", "viet quat", "dao", "follow", "theo doi", "mo khoa", "unlock", "kem cheese"
+      ],
+      "factVi": "Follow kênh hoặc tặng quà để mở khoá 6 loại topping (Trân châu đen, Trân châu trắng, Trân châu hoàng kim, Thạch pudding, Thạch cà phê, Bánh flan). Vị trái cây (Dâu, Việt quất, Đào) mix kèm món sữa được miễn phí.",
+      "factEn": "Follow or send a gift to unlock all 6 toppings (Black/White/Golden Pearls, Pudding Jelly, Coffee Jelly, Flan). Fruit flavor shots (Strawberry, Blueberry, Peach) for milky drinks are free."
+    },
+    {
+      "id": "price_free",
+      "keywords": [
+        "gia", "bao nhieu", "tien", "mien phi", "free", "ship", "mua", "ban", "cost", "price"
+      ],
+      "factVi": "Quán pha chế ảo trên livestream để giao lưu giải trí, hoàn toàn miễn phí và không bán ship ngoài đời nha.",
+      "factEn": "All drinks are virtual and 100% free for live entertainment — we don't sell or deliver physical drinks."
+    },
+    {
+      "id": "vip_gift_like",
+      "keywords": [
+        "vip", "qua", "gift", "donate", "tang", "hoa hong", "tim", "like", "nhay", "dance",
+        "uu tien", "bang xep hang", "top"
+      ],
+      "factVi": "Tặng quà giúp đơn lên hàng VIP ưu tiên pha trước, mở khoá topping và kích hoạt Barista nhảy chúc mừng. Thả tim giúp tích năng lượng tăng tốc độ pha!",
+      "factEn": "Sending gifts puts your order in the VIP priority queue, unlocks toppings, and triggers a celebration dance. Tapping likes charges brew speed boosts!"
+    },
+    {
+      "id": "vibe_hours_mascot",
+      "keywords": [
+        "gio", "may gio", "mo cua", "dong cua", "nhac", "bai gi", "ech", "con ech", "mascot",
+        "thoi tiet", "cua so", "open", "hours", "music", "frog"
+      ],
+      "factVi": "Quán mở cửa mỗi khi Bắp bật livestream, bật nhạc lo-fi/cafe thư giãn. Trên quầy có bé ếch hướng dương cổ vũ, khung cửa sổ đổi bầu trời theo giờ thật.",
+      "factEn": "The bar is open whenever Bap goes live with chill cafe music, a cheering sunflower frog mascot on the counter, and a real-time sky window."
+    }
+  ]
+}

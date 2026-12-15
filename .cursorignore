@@ -42,6 +42,14 @@ __pycache__/
 venv/
 server/.tts-venv/
 server/data/tts-cache/
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+!**/.env.example
+*.local.json
+server/data/drinkbar-chatbot-config.json
 tools/tiktok-captcha-solver/debug/
 tools/tiktok-captcha-solver/config.local.json
 tools/tiktok-captcha-solver/.chrome-profile/

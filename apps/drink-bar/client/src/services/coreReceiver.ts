@@ -560,6 +560,19 @@ export class DrinkBarCoreReceiver {
           store.speakCustomText(payload.speechText, payload.showSpeechBubble ?? true);
         }
         break;
+      case 'SET_CHATBOT_CONFIG':
+        if (payload.chatbotConfig) {
+          store.setChatbotConfig(payload.chatbotConfig);
+        }
+        break;
+      case 'TEST_CHATBOT_REPLY':
+        if (payload.chatbotTestComment?.text?.trim()) {
+          store.testChatbotReply(
+            payload.chatbotTestComment.nickname || 'Khách test',
+            payload.chatbotTestComment.text
+          );
+        }
+        break;
       case 'UNLOCK_USER_TOPPINGS':
         if (typeof payload.userId === 'string' && payload.userId.trim()) {
           store.unlockUserToppings(payload.userId, payload.unlocked ?? true, {

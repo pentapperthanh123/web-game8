@@ -1,7 +1,20 @@
-import { createReadStream, existsSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  loadRawChatbotConfigFromDisk,
+  maskChatbotConfigForUi,
+  saveChatbotConfigToDisk,
+  type StoredChatbotConfig,
+} from '../../../server/src/services/drinkBarChatbotConfigStore';
+import {
+  generateChatbotReply,
+  getChatbotEnvKeyStatus,
+  testChatbotProvider,
+  type ChatbotProviderSlot,
+  type ChatbotReplyRequest,
+} from '../../../server/src/services/drinkBarChatbotLlm';
 
 interface ViteDevServerLike {
   middlewares: {
@@ -18,6 +31,35 @@ export interface DrinkBarViteTtsPlugin {
 }
 
 const SHARED_DIR = path.dirname(fileURLToPath(import.meta.url));
+const WORKSPACE_ENV_PATH = path.resolve(SHARED_DIR, '../../../.env');
+let loadedEnvMtimeMs = -1;
+
+/** Load or reload chatbot keys from root .env during Vite dev when .env changes. */
+function ensureChatbotEnvLoaded(): void {
+  if (!existsSync(WORKSPACE_ENV_PATH)) return;
+  try {
+    const mtimeMs = statSync(WORKSPACE_ENV_PATH).mtimeMs;
+    if (mtimeMs === loadedEnvMtimeMs) return;
+    loadedEnvMtimeMs = mtimeMs;
+    const content = readFileSync(WORKSPACE_ENV_PATH, 'utf8');
+    for (const rawLine of content.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (!line || line.startsWith('#')) continue;
+      const eqIdx = line.indexOf('=');
+      if (eqIdx <= 0) continue;
+      const key = line.slice(0, eqIdx).trim();
+      let val = line.slice(eqIdx + 1).trim();
+      if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+        val = val.slice(1, -1);
+      }
+      if (val) {
+        process.env[key] = val;
+      }
+    }
+  } catch {
+    // Ignore .env read errors in dev middleware
+  }
+}
 const AUDIO_SEARCH_DIRS: readonly string[] = [
   path.resolve(SHARED_DIR, '../admin/public/audio'),
   path.resolve(SHARED_DIR, '../client/public/audio'),
@@ -246,6 +288,119 @@ export function drinkBarGoogleTtsPlugin(): DrinkBarViteTtsPlugin {
           createReadStream(filePath).pipe(res);
         } catch {
           next();
+        }
+      });
+
+      server.middlewares.use('/api/drinkbar-chatbot/status', (req, res, next) => {
+        if (req.method !== 'GET') {
+          next();
+          return;
+        }
+        ensureChatbotEnvLoaded();
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'application/json');
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        res.end(JSON.stringify(getChatbotEnvKeyStatus()));
+      });
+
+      server.middlewares.use('/api/drinkbar-chatbot/config', async (req, res, next) => {
+        if (req.method === 'OPTIONS') {
+          res.statusCode = 204;
+          res.setHeader('Access-Control-Allow-Origin', '*');
+          res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+          res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+          res.end();
+          return;
+        }
+        ensureChatbotEnvLoaded();
+        if (req.method === 'GET') {
+          const stored = loadRawChatbotConfigFromDisk();
+          res.statusCode = 200;
+          res.setHeader('Content-Type', 'application/json');
+          res.setHeader('Access-Control-Allow-Origin', '*');
+          res.end(
+            JSON.stringify({
+              ok: true,
+              config: stored ? maskChatbotConfigForUi(stored) : null,
+              envStatus: getChatbotEnvKeyStatus(),
+            })
+          );
+          return;
+        }
+        if (req.method === 'POST') {
+          try {
+            const rawBody = await readRequestBody(req);
+            const payload = JSON.parse(rawBody || '{}') as StoredChatbotConfig;
+            const saved = saveChatbotConfigToDisk(payload);
+            res.statusCode = 200;
+            res.setHeader('Content-Type', 'application/json');
+            res.setHeader('Access-Control-Allow-Origin', '*');
+            res.end(JSON.stringify({ ok: true, config: saved }));
+          } catch {
+            res.statusCode = 400;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ ok: false, error: 'INVALID_CONFIG' }));
+          }
+          return;
+        }
+        next();
+      });
+
+      server.middlewares.use('/api/drinkbar-chatbot/test-provider', async (req, res, next) => {
+        if (req.method === 'OPTIONS') {
+          res.statusCode = 204;
+          res.setHeader('Access-Control-Allow-Origin', '*');
+          res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+          res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+          res.end();
+          return;
+        }
+        if (req.method !== 'POST') {
+          next();
+          return;
+        }
+        ensureChatbotEnvLoaded();
+        try {
+          const rawBody = await readRequestBody(req);
+          const slot = JSON.parse(rawBody || '{}') as ChatbotProviderSlot;
+          const result = await testChatbotProvider(slot);
+          res.statusCode = result.ok ? 200 : 400;
+          res.setHeader('Content-Type', 'application/json');
+          res.setHeader('Access-Control-Allow-Origin', '*');
+          res.end(JSON.stringify(result));
+        } catch {
+          res.statusCode = 400;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ ok: false, error: 'INVALID_REQUEST' }));
+        }
+      });
+
+      server.middlewares.use('/api/drinkbar-chatbot/reply', async (req, res, next) => {
+        if (req.method === 'OPTIONS') {
+          res.statusCode = 204;
+          res.setHeader('Access-Control-Allow-Origin', '*');
+          res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+          res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+          res.end();
+          return;
+        }
+        if (req.method !== 'POST') {
+          next();
+          return;
+        }
+        ensureChatbotEnvLoaded();
+        try {
+          const rawBody = await readRequestBody(req);
+          const payload = JSON.parse(rawBody || '{}') as ChatbotReplyRequest;
+          const result = await generateChatbotReply(payload);
+          res.statusCode = result.ok ? 200 : 400;
+          res.setHeader('Content-Type', 'application/json');
+          res.setHeader('Access-Control-Allow-Origin', '*');
+          res.end(JSON.stringify(result));
+        } catch {
+          res.statusCode = 400;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ ok: false, error: 'INVALID_REQUEST' }));
         }
       });
 
