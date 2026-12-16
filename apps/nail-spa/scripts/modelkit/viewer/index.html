@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>html,body{margin:0;background:#f3e9ef}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
+</head>
+<body>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+// Query: model, yaws (deg list), clip, t (seconds), tile (px), focusY/focusH (fraction of height), skel=1
+const q = new URLSearchParams(location.search);
+// frames=clip@t@yaw,clip@t@yaw renders one tile per frame (contact sheet).
+const frames = q.get('frames') ? q.get('frames').split(',').map((f) => f.split('@')) : null;
+const yaws = frames ? frames.map((f) => Number(f[2] ?? 20)) : (q.get('yaws') ?? '0,35,90,180').split(',').map(Number);
+const tile = Number(q.get('tile') ?? 512);
+const focusY = Number(q.get('focusY') ?? 0.5);
+const focusH = Number(q.get('focusH') ?? 1.08);
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(tile * yaws.length, tile);
+renderer.setScissorTest(true);
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#f3e9ef');
+scene.add(new THREE.HemisphereLight('#ffffff', '#b9a4ae', 1.4));
+const key = new THREE.DirectionalLight('#ffffff', 1.6);
+key.position.set(2, 4, 3);
+scene.add(key);
+const grid = new THREE.GridHelper(2, 10, '#c99', '#dcc');
+scene.add(grid);
+
+const gltf = await new GLTFLoader().loadAsync(q.get('model'));
+const root = gltf.scene;
+scene.add(root);
+// only=group keeps one top-level group (re-centred at the origin), e.g. only=facial_station
+if (q.get('only')) {
+  for (const child of [...root.children]) {
+    if (child.name === q.get('only')) child.position.set(0, 0, 0);
+    else root.remove(child);
+  }
+}
+// with=url@x@y@z@yawDeg@clip|... adds posed companion models (e.g. the customer on a bed)
+for (const spec of (q.get('with') ?? '').split('|').filter(Boolean)) {
+  const [url, x, y, z, yawDeg, clipName] = spec.split('@');
+  const extra = await new GLTFLoader().loadAsync(url);
+  extra.scene.position.set(Number(x), Number(y), Number(z));
+  extra.scene.rotation.y = THREE.MathUtils.degToRad(Number(yawDeg ?? 0));
+  const extraClip = clipName ? THREE.AnimationClip.findByName(extra.animations, clipName) : null;
+  if (extraClip) {
+    const extraMixer = new THREE.AnimationMixer(extra.scene);
+    extraMixer.clipAction(extraClip).play();
+    extraMixer.update(0);
+  }
+  extra.scene.traverse((o) => { if (o.isSkinnedMesh) o.frustumCulled = false; });
+  root.add(extra.scene);
+}
+const info = { clips: gltf.animations.map((c) => `${c.name}:${c.duration.toFixed(2)}`), tris: 0, meshes: [], bones: 0 };
+
+if (q.get('clip')) {
+  const mixer = new THREE.AnimationMixer(root);
+  const clip = THREE.AnimationClip.findByName(gltf.animations, q.get('clip'));
+  if (clip) {
+    mixer.clipAction(clip).play();
+    mixer.setTime(Number(q.get('t') ?? 0));
+  } else info.missingClip = q.get('clip');
+}
+root.updateMatrixWorld(true);
+// probe=NodeA,NodeB: world positions of named nodes for the current clip/time.
+if (q.get('probe')) {
+  info.probe = {};
+  for (const name of q.get('probe').split(',')) {
+    const node = root.getObjectByName(name);
+    info.probe[name] = node ? node.getWorldPosition(new THREE.Vector3()).toArray().map((v) => +v.toFixed(3)) : null;
+  }
+}
+root.traverse((o) => {
+  if (o.isMesh) {
+    const g = o.geometry;
+    info.tris += (g.index ? g.index.count : g.attributes.position.count) / 3;
+    info.meshes.push(o.name);
+  }
+  if (o.isBone) info.bones += 1;
+});
+if (q.get('morph')) {
+  const [mName, mWeight] = q.get('morph').split(':');
+  root.traverse((o) => {
+    if (o.morphTargetDictionary && o.morphTargetDictionary[mName] !== undefined) o.morphTargetInfluences[o.morphTargetDictionary[mName]] = Number(mWeight ?? 1);
+  });
+}
+if (q.get('skel') === '1') {
+  const helper = new THREE.SkeletonHelper(root);
+  helper.material.depthTest = false;
+  helper.material.linewidth = 2;
+  scene.add(helper);
+}
+if (q.get('hide')) {
+  const hidden = q.get('hide').split(',');
+  root.traverse((o) => { if (hidden.some((h) => o.name.startsWith(h))) o.visible = false; });
+}
+const box = new THREE.Box3().setFromObject(root, true);
+const size = box.getSize(new THREE.Vector3());
+info.bbox = { min: box.min.toArray().map((v) => +v.toFixed(3)), max: box.max.toArray().map((v) => +v.toFixed(3)) };
+const target = new THREE.Vector3((box.min.x + box.max.x) / 2, box.min.y + size.y * focusY, (box.min.z + box.max.z) / 2);
+// fit=all frames on the largest extent (flat prop layouts); default frames on height.
+const fitExtent = q.get('fit') === 'all' ? Math.max(size.x, size.y, size.z) : size.y;
+const viewH = fitExtent * focusH;
+const camera = new THREE.PerspectiveCamera(30, 1, 0.01, 100);
+const dist = viewH / 2 / Math.tan(THREE.MathUtils.degToRad(15));
+
+const ortho = q.get('ortho') === '1';
+const orthoCam = new THREE.OrthographicCamera(-viewH / 2, viewH / 2, viewH / 2, -viewH / 2, 0.01, 100);
+// Measurement grid: 0.05 lines, 0.1 darker, axes red; drawn behind the model, facing the camera.
+function makeGrid(yawRad) {
+  const pts = [];
+  const cols = [];
+  const span = 1.4;
+  const step = 0.05;
+  const colorOf = (v) => {
+    if (Math.abs(v) < 1e-6) return [0.85, 0.1, 0.1];
+    if (Math.abs(Math.round(v * 10) - v * 10) < 1e-4) return [0.45, 0.45, 0.6];
+    return [0.8, 0.77, 0.84];
+  };
+  for (let i = -28; i <= 28; i++) {
+    const v = i * step;
+    const c = colorOf(v);
+    pts.push(v, -0.1, 0, v, 1.8, 0);
+    cols.push(...c, ...c);
+  }
+  for (let i = -2; i <= 36; i++) {
+    const v = i * step;
+    const c = colorOf(v);
+    pts.push(-span, v, 0, span, v, 0);
+    cols.push(...c, ...c);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+  const lines = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ vertexColors: true, depthWrite: false }));
+  lines.rotation.y = yawRad;
+  lines.position.set(-Math.sin(yawRad) * 1.2, 0, -Math.cos(yawRad) * 1.2);
+  lines.renderOrder = -1;
+  return lines;
+}
+
+const sheetMixer = frames ? new THREE.AnimationMixer(root) : null;
+yaws.forEach((yaw, i) => {
+  const a = THREE.MathUtils.degToRad(yaw);
+  let gridLines = null;
+  if (frames) {
+    sheetMixer.stopAllAction();
+    const clip = THREE.AnimationClip.findByName(gltf.animations, frames[i][0]);
+    if (clip) {
+      sheetMixer.clipAction(clip).reset().play();
+      sheetMixer.setTime(Number(frames[i][1]));
+    }
+    root.updateMatrixWorld(true);
+  }
+  if (ortho) {
+    camera.position.set(target.x + Math.sin(a) * 5, target.y, target.z + Math.cos(a) * 5);
+    camera.lookAt(target);
+    orthoCam.position.copy(camera.position);
+    orthoCam.quaternion.copy(camera.quaternion);
+    gridLines = makeGrid(a);
+    scene.add(gridLines);
+    grid.visible = false;
+  } else {
+    const pitch = THREE.MathUtils.degToRad(Number(q.get('pitch') ?? 7));
+    camera.position.set(target.x + Math.sin(a) * dist * Math.cos(pitch), target.y + dist * Math.sin(pitch), target.z + Math.cos(a) * dist * Math.cos(pitch));
+    camera.lookAt(target);
+  }
+  renderer.setViewport(i * tile, 0, tile, tile);
+  renderer.setScissor(i * tile, 0, tile, tile);
+  renderer.render(scene, ortho ? orthoCam : camera);
+  if (gridLines) scene.remove(gridLines);
+});
+window.__info = info;
+window.__ready = true;
+</script>
+</body>
+</html>

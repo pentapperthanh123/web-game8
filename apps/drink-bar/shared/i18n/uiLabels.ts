@@ -1,7 +1,43 @@
+import type { DrinkRecipe, DrinkCategoryMeta } from '../recipes/types';
+import type { DrinkBarThemeConfig } from '../themes';
+import type { ToppingSpec } from '../toppings';
 import type { AutoBotPace, DanceStyle, Language, TikTokConnectionState } from '../types';
 import { EN_MESSAGES } from './en';
 import type { DrinkBarMessages } from './types';
 import { VI_MESSAGES } from './vi';
+
+export const SUPPORTED_LANGUAGES: readonly Language[] = ['VI', 'EN'] as const;
+
+export interface LocaleMetadata {
+  bcp47: string;
+  bcp47Lower: string;
+  ttsLang: string;
+  numberLocale: string;
+}
+
+const LOCALE_META: Record<Language, LocaleMetadata> = {
+  VI: {
+    bcp47: 'vi-VN',
+    bcp47Lower: 'vi-vn',
+    ttsLang: 'vi',
+    numberLocale: 'vi-VN',
+  },
+  EN: {
+    bcp47: 'en-US',
+    bcp47Lower: 'en-us',
+    ttsLang: 'en',
+    numberLocale: 'en-US',
+  },
+};
+
+export function getLocaleMeta(language: Language): LocaleMetadata {
+  return LOCALE_META[language] ?? LOCALE_META.VI;
+}
+
+/** Pick localized variant from a `{ VI, EN }` map without scattered `if/else` in components. */
+export function pickByLanguage<T>(language: Language, variants: Record<Language, T>): T {
+  return variants[language] ?? variants.VI;
+}
 
 const DICTIONARY: Record<Language, DrinkBarMessages> = {
   EN: EN_MESSAGES,
@@ -9,7 +45,7 @@ const DICTIONARY: Record<Language, DrinkBarMessages> = {
 };
 
 export function getMessages(language: Language): DrinkBarMessages {
-  return DICTIONARY[language];
+  return DICTIONARY[language] ?? DICTIONARY.VI;
 }
 
 export function getPaceLabel(pace: AutoBotPace, language: Language): string {
@@ -76,4 +112,32 @@ export function getDanceDisplayName(style: DanceStyle, language: Language): stri
 export function getDanceSpokenName(style: DanceStyle, language: Language): string {
   if (style === 'apt') return getMessages(language).danceNameAptSpoken;
   return getDanceDisplayName(style, language);
+}
+
+export function getCategoryTabLabel(category: DrinkCategoryMeta, language: Language): string {
+  return pickByLanguage(language, { VI: category.tabLabelVi, EN: category.tabLabelEn });
+}
+
+export function getCategorySlideTitle(category: DrinkCategoryMeta, language: Language): string {
+  return pickByLanguage(language, { VI: category.slideTitleVi, EN: category.slideTitleEn });
+}
+
+export function getThemeLabel(theme: DrinkBarThemeConfig, language: Language): string {
+  return pickByLanguage(language, { VI: theme.label, EN: theme.labelEn });
+}
+
+export function getRecipeCommandLabel(recipe: DrinkRecipe, language: Language): string {
+  return pickByLanguage(language, { VI: recipe.menuCommand, EN: recipe.shortNameEn });
+}
+
+export function getToppingDisplayName(topping: ToppingSpec, language: Language): string {
+  return pickByLanguage(language, { VI: topping.nameVi, EN: topping.nameEn });
+}
+
+export function getGenericOrderFallback(drinkLabel: string, language: Language): string {
+  return getMessages(language).genericOrderFallbackTemplate.replace('{drink}', drinkLabel);
+}
+
+export function getGenericReadyFallback(drinkLabel: string, language: Language): string {
+  return getMessages(language).genericReadyFallbackTemplate.replace('{drink}', drinkLabel);
 }

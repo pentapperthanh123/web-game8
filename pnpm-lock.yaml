@@ -24,7 +24,7 @@ importers:
         version: 19.3.1(react@19.3.1)
       socket.io-client:
         specifier: ^4.8.1
-        version: 4.8.4(bufferutil@4.2.0)(utf-8-validate@5.0.10)
+        version: 4.8.4
       tailwind-merge:
         specifier: ^3.0.2
         version: 3.7.0
@@ -79,7 +79,7 @@ importers:
         version: 19.3.1(react@19.3.1)
       socket.io-client:
         specifier: ^4.8.1
-        version: 4.8.4(bufferutil@4.2.0)(utf-8-validate@5.0.10)
+        version: 4.8.4
       tailwind-merge:
         specifier: ^3.0.2
         version: 3.7.0
@@ -112,6 +112,122 @@ importers:
         specifier: ^6.0.7
         version: 6.4.6(@types/node@22.20.5)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.15)
 
+  apps/nail-spa/admin:
+    dependencies:
+      i18next:
+        specifier: ^27.1.1
+        version: 27.1.1(typescript@5.9.3)
+      lucide-react:
+        specifier: ^1.71.0
+        version: 1.71.0(@types/react@19.3.0)(react@19.3.1)
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.3.1
+        version: 19.3.1(react@19.3.1)
+      react-i18next:
+        specifier: ^18.0.1
+        version: 18.0.1(@types/react@19.3.0)(i18next@27.1.1(typescript@5.9.3))(react@19.3.1)(typescript@5.9.3)
+      socket.io-client:
+        specifier: ^4.8.4
+        version: 4.8.4
+      zustand:
+        specifier: ^5.1.0
+        version: 5.1.0(@types/react@19.3.0)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
+    devDependencies:
+      '@tailwindcss/vite':
+        specifier: ^4.3.5
+        version: 4.3.5(vite@8.3.7(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+      '@types/node':
+        specifier: ^22.10.2
+        version: 22.20.5
+      '@types/react':
+        specifier: ^19.3.0
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: ^19.3.0
+        version: 19.3.0(@types/react@19.3.0)
+      '@vitejs/plugin-react':
+        specifier: ^6.3.0
+        version: 6.3.0(vite@8.3.7(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+      tailwindcss:
+        specifier: ^4.3.5
+        version: 4.3.5
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+      vite:
+        specifier: ^8.3.6
+        version: 8.3.7(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)
+
+  apps/nail-spa/client:
+    dependencies:
+      '@pixiv/three-vrm':
+        specifier: ^3.4.0
+        version: 3.6.1(three@0.187.0)
+      '@react-three/drei':
+        specifier: ^10.7.9
+        version: 10.7.9(@react-three/fiber@9.8.2(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0))(@types/react@19.3.0)(@types/three@0.187.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0)
+      '@react-three/fiber':
+        specifier: ^9.8.2
+        version: 9.8.2(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0)
+      clsx:
+        specifier: ^2.1.1
+        version: 2.1.1
+      i18next:
+        specifier: ^27.1.1
+        version: 27.1.1(typescript@5.9.3)
+      lucide-react:
+        specifier: ^1.71.0
+        version: 1.71.0(@types/react@19.3.0)(react@19.3.1)
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.3.1
+        version: 19.3.1(react@19.3.1)
+      react-i18next:
+        specifier: ^18.0.1
+        version: 18.0.1(@types/react@19.3.0)(i18next@27.1.1(typescript@5.9.3))(react@19.3.1)(typescript@5.9.3)
+      socket.io-client:
+        specifier: ^4.8.4
+        version: 4.8.4
+      three:
+        specifier: ^0.187.0
+        version: 0.187.0
+      zustand:
+        specifier: ^5.1.0
+        version: 5.1.0(@types/react@19.3.0)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
+    devDependencies:
+      '@tailwindcss/vite':
+        specifier: ^4.3.5
+        version: 4.3.5(vite@8.3.7(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+      '@types/node':
+        specifier: ^22.10.2
+        version: 22.20.5
+      '@types/react':
+        specifier: ^19.3.0
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: ^19.3.0
+        version: 19.3.0(@types/react@19.3.0)
+      '@types/three':
+        specifier: ^0.187.0
+        version: 0.187.0
+      '@vitejs/plugin-react':
+        specifier: ^6.3.0
+        version: 6.3.0(vite@8.3.7(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+      tailwindcss:
+        specifier: ^4.3.5
+        version: 4.3.5
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+      vite:
+        specifier: ^8.3.6
+        version: 8.3.7(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)
+
   apps/team-clash/admin:
     dependencies:
       clsx:
@@ -128,7 +244,7 @@ importers:
         version: 19.3.1(react@19.3.1)
       socket.io-client:
         specifier: ^4.8.4
-        version: 4.8.4(bufferutil@4.2.0)(utf-8-validate@5.0.10)
+        version: 4.8.4
       tailwind-merge:
         specifier: ^3.0.2
         version: 3.7.0
@@ -180,7 +296,7 @@ importers:
         version: 19.3.1(react@19.3.1)
       socket.io-client:
         specifier: ^4.8.1
-        version: 4.8.4(bufferutil@4.2.0)(utf-8-validate@5.0.10)
+        version: 4.8.4
       tailwind-merge:
         specifier: ^3.0.2
         version: 3.7.0
@@ -232,7 +348,7 @@ importers:
         version: 19.3.1(react@19.3.1)
       socket.io-client:
         specifier: ^4.8.4
-        version: 4.8.4(bufferutil@4.2.0)(utf-8-validate@5.0.10)
+        version: 4.8.4
       tailwind-merge:
         specifier: ^3.7.0
         version: 3.7.0
@@ -290,7 +406,7 @@ importers:
         version: 18.0.1(@types/react@19.3.0)(i18next@27.1.1(typescript@7.0.2))(react@19.3.1)(typescript@7.0.2)
       socket.io-client:
         specifier: ^4.8.4
-        version: 4.8.4(bufferutil@4.2.0)(utf-8-validate@5.0.10)
+        version: 4.8.4
       tailwind-merge:
         specifier: ^3.7.0
         version: 3.7.0
@@ -342,16 +458,16 @@ importers:
         version: 4.22.3
       msedge-tts:
         specifier: ^2.1.1
-        version: 2.1.1(bufferutil@4.2.0)(debug@4.4.3)(utf-8-validate@5.0.10)
+        version: 2.1.1(debug@4.4.3)
       socket.io:
         specifier: ^4.8.1
-        version: 4.8.4(bufferutil@4.2.0)(utf-8-validate@5.0.10)
+        version: 4.8.4
       socket.io-client:
         specifier: ^4.8.1
-        version: 4.8.4(bufferutil@4.2.0)(utf-8-validate@5.0.10)
+        version: 4.8.4
       tiktok-live-connector:
         specifier: 2.5.0
-        version: 2.5.0(bufferutil@4.2.0)(debug@4.4.3)(utf-8-validate@5.0.10)
+        version: 2.5.0(debug@4.4.3)
     devDependencies:
       '@types/cors':
         specifier: ^2.8.17
@@ -1001,6 +1117,65 @@ packages:
 
   '@oxc-project/types@0.156.0':
     resolution: {integrity: sha512-1Duyg48TdJNdyhEB8Xn1L36bT9Pv6GUtlKjHxOys8xkaF/rQq3XJE+bAurSK/AgIz5mGFsb77cn9Pb20+WCScw==}
+
+  '@pixiv/three-vrm-core@3.6.1':
+    resolution: {integrity: sha512-Eo+bEpXDuon9yfTzqZ3gEIidrxmBOxPksvCT8zgZBDBamziOY91h9EGD+uziRCCRyr4TMzJSwkJnQnLRRIx1HA==}
+    peerDependencies:
+      three: '>=0.137'
+
+  '@pixiv/three-vrm-materials-hdr-emissive-multiplier@3.6.1':
+    resolution: {integrity: sha512-jB07U7iQa5+DkGXEHKs/qzdUMZVjcpJrvl/EXVgbELT7s/PZk5nfFsDWg10zhfTmjjTcSiyQt2+9qPilpx1xUw==}
+    peerDependencies:
+      three: '>=0.137'
+
+  '@pixiv/three-vrm-materials-mtoon@3.6.1':
+    resolution: {integrity: sha512-I1bEPVNGyVD8Cm0ugL+TMUWkHSepxSe4+3bIMIa/voU0NPbszh1l53THt20gzjNLe390ZLk6kpYklJtBdQnBEg==}
+    peerDependencies:
+      three: '>=0.137'
+
+  '@pixiv/three-vrm-materials-v0compat@3.6.1':
+    resolution: {integrity: sha512-GMks+pQQ0QIf2oSLW+FmY6SkDGQqf13/yBtF7EwYnfuHEoJfICzu58hUuKF4TWZCwtHko9ZkQacJU4BvmxZk3w==}
+    peerDependencies:
+      three: '>=0.137'
+
+  '@pixiv/three-vrm-node-constraint@3.6.1':
+    resolution: {integrity: sha512-79+oSNjNLxAchSXFtOaG5JUbBDWFNIJjzzLQphqlOKJs2A+uFENEz/bSX5ymGgy1z81B1q7MklFSItwxlsgHSA==}
+    peerDependencies:
+      three: '>=0.137'
+
+  '@pixiv/three-vrm-springbone@3.6.1':
+    resolution: {integrity: sha512-eS4d6mX21qqwg78p50s4nuHNXo/hGBPHEipikWXXX2hreV5SexXPlkQ4RB+xplQBJF8szi5Vw8RIMeSmM72h5Q==}
+    peerDependencies:
+      three: '>=0.137'
+
+  '@pixiv/three-vrm@3.6.1':
+    resolution: {integrity: sha512-m0/KdQNOssvZG3qMdXh0j5RXKDAWrC8V5+jPcW2TtX/QlUSEPPKHtBDOHuS+CMV6UDu+lbQeEcvDvhenyLyv6g==}
+    peerDependencies:
+      three: '>=0.137'
+
+  '@pixiv/types-vrm-0.0@3.6.1':
+    resolution: {integrity: sha512-pSXTASoT0w/NIVMm3Bif6FbWzTeb+XmoWVHPQaIm2s9F1t0cd+utN3oydwom05a06/Q56/+myWmYhIbdn5Lufg==}
+
+  '@pixiv/types-vrmc-materials-hdr-emissive-multiplier-1.0@3.6.1':
+    resolution: {integrity: sha512-yYHBq9mAr9D2eJz7u1eUuK2vUf4+NM6hUDk3dPRCy7QrP6kG9altWCT2oZ6nB6PSf+nhBCgUrEGceF5tIJhSvQ==}
+
+  '@pixiv/types-vrmc-materials-mtoon-1.0@3.6.1':
+    resolution: {integrity: sha512-1PADW5KdJWWFCin9CV90UPs3fu4CqjNfsaCbVceFlCwm/0vp+1PLBkTscJb+tO8+WhLWa1AxfqKadBoiWRP5mA==}
+
+  '@pixiv/types-vrmc-node-constraint-1.0@3.6.1':
+    resolution: {integrity: sha512-P9ymV69uluF2VcncDpv737IWkiEXGMJYyWwselVdHZxYc2rHbiYgKCHNwfxJRxwuqF18sQQQdlfmIzpVVHzdQw==}
+
+  '@pixiv/types-vrmc-springbone-1.0@3.6.1':
+    resolution: {integrity: sha512-8Je7qq/uFUrymlTrKH6RGK//d0OvNBwR7mWI0YOCztzaW6CXxZ6T2BPx/K2fgbbl1PkqZ5tM7WxAod6Axm2tgA==}
+
+  '@pixiv/types-vrmc-springbone-extended-collider-1.0@3.6.1':
+    resolution: {integrity: sha512-7SKLiiDA+BkDNsoJDBh/Ay62vyuwBH1ehl00UwBsXjdCcJIIrf5gMDSW0jdPzu7hVwBNrNyFjlreDGLzrK+8XQ==}
+
+  '@pixiv/types-vrmc-springbone-limit-1.0@3.6.1':
+    resolution: {integrity: sha512-yQ2AwRLgNL/KxPsxq4noGdLDHgS8eVoyTtkgh7eC5p/Ao3YeuMG3b8I5M4RO1Bg9Ffl/LYnldsNyPxAcKoskBg==}
+
+  '@pixiv/types-vrmc-vrm-1.0@3.6.1':
+    resolution: {integrity: sha512-uV1gxRI0IzGdz0eHWjgVHFl6q+NoAHi6OU1nllaY7k7b4tbr7WQ7FVwRwFzqOfxwnJK0aC1V3NiMZ6Bd6USEQA==}
 
   '@react-three/drei@10.7.9':
     resolution: {integrity: sha512-wP4Y6o58KFi+hT1zCfjJarRtPCT6WW/lo53WMiA/aCORuUvBzW916XsCtadnIB1KB+3IQNcDU5JeVh/gYb8MYw==}
@@ -1676,10 +1851,6 @@ packages:
   buffer@6.0.3:
     resolution: {integrity: sha512-FTiCpNxtwiZZHEZbcbTIcZjERVICn9yq/pDFkTl95/AxzD1naBctN7YO68riM/gLSDY7sdrMby8hofADYuuqOA==}
 
-  bufferutil@4.2.0:
-    resolution: {integrity: sha512-gyy58jET9kst2IGyBKb96a4Y2bPGTHXGyCd0/1eqIV3hr1Sz3VxtA8n7bXh8fLIuE2K6Z0Upax5a5Msx+HU1IQ==}
-    engines: {node: '>=6.14.2'}
-
   byte-counter@0.1.0:
     resolution: {integrity: sha512-jheRLVMeUKrDBjVw2O5+k4EvR4t9wtxHL+bo/LxfkxsVeuGMy3a5SEGgXdAFA4FSzTrU8rQXQIrsZ3oBq5a0pQ==}
     engines: {node: '>=20'}
@@ -2224,10 +2395,6 @@ packages:
     resolution: {integrity: sha512-+EUsqGPLsM+j/zdChZjsnX51g4XrHFOIXwfnCVPGlQk/k5giakcKsuxCObBRu6DSm9opw/O6slWbJdghQM4bBg==}
     engines: {node: '>= 0.6'}
 
-  node-gyp-build@4.8.4:
-    resolution: {integrity: sha512-LA4ZjwlnUblHVgq0oBF3Jl/6h/Nvs5fzBLwdEF4nuxnFdsfajde4WfxtJr3CaiH+F6ewcIB/q4jQ4UzPyid+CQ==}
-    hasBin: true
-
   node-releases@2.0.65:
     resolution: {integrity: sha512-PfvofsGQ+MiOQIPkX9fU8ELUWmy5zL74CdQaph/ismKszfFkfwXaw0cGiwbwym2hT9k5+mdyl8O5WQ1MD8EHmA==}
     engines: {node: '>=18'}
@@ -2567,10 +2734,6 @@ packages:
     resolution: {integrity: sha512-6L+EeigHMQhdaIPNIFUKwfWJSwWFQ8gJbJ2DLOs5sDIegTwR9fRxvnM3uciHKjIZhFz+KAv2emhWMRvDmMcY8A==}
     peerDependencies:
       react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
-
-  utf-8-validate@5.0.10:
-    resolution: {integrity: sha512-Z6czzLq4u8fPOyx7TU6X3dvUZVvoJmxSQ+IcrlmagKhilxlhZgxPK6C5Jqbkw1IDUmFTM+cz9QDnnLTwDz/2gQ==}
-    engines: {node: '>=6.14.2'}
 
   util-deprecate@1.0.2:
     resolution: {integrity: sha512-EPD5q1uXyFxJpCrLnCc1nHnq3gOa6DZBocAIiI2TaSCA7VCJ1UJDMagCzIkXNsUYfD1daK//LTEQ8xiIbrHtcw==}
@@ -3202,6 +3365,68 @@ snapshots:
 
   '@oxc-project/types@0.156.0': {}
 
+  '@pixiv/three-vrm-core@3.6.1(three@0.187.0)':
+    dependencies:
+      '@pixiv/types-vrm-0.0': 3.6.1
+      '@pixiv/types-vrmc-vrm-1.0': 3.6.1
+      three: 0.187.0
+
+  '@pixiv/three-vrm-materials-hdr-emissive-multiplier@3.6.1(three@0.187.0)':
+    dependencies:
+      '@pixiv/types-vrmc-materials-hdr-emissive-multiplier-1.0': 3.6.1
+      three: 0.187.0
+
+  '@pixiv/three-vrm-materials-mtoon@3.6.1(three@0.187.0)':
+    dependencies:
+      '@pixiv/types-vrm-0.0': 3.6.1
+      '@pixiv/types-vrmc-materials-mtoon-1.0': 3.6.1
+      three: 0.187.0
+
+  '@pixiv/three-vrm-materials-v0compat@3.6.1(three@0.187.0)':
+    dependencies:
+      '@pixiv/types-vrm-0.0': 3.6.1
+      '@pixiv/types-vrmc-materials-mtoon-1.0': 3.6.1
+      three: 0.187.0
+
+  '@pixiv/three-vrm-node-constraint@3.6.1(three@0.187.0)':
+    dependencies:
+      '@pixiv/types-vrmc-node-constraint-1.0': 3.6.1
+      three: 0.187.0
+
+  '@pixiv/three-vrm-springbone@3.6.1(three@0.187.0)':
+    dependencies:
+      '@pixiv/types-vrm-0.0': 3.6.1
+      '@pixiv/types-vrmc-springbone-1.0': 3.6.1
+      '@pixiv/types-vrmc-springbone-extended-collider-1.0': 3.6.1
+      '@pixiv/types-vrmc-springbone-limit-1.0': 3.6.1
+      three: 0.187.0
+
+  '@pixiv/three-vrm@3.6.1(three@0.187.0)':
+    dependencies:
+      '@pixiv/three-vrm-core': 3.6.1(three@0.187.0)
+      '@pixiv/three-vrm-materials-hdr-emissive-multiplier': 3.6.1(three@0.187.0)
+      '@pixiv/three-vrm-materials-mtoon': 3.6.1(three@0.187.0)
+      '@pixiv/three-vrm-materials-v0compat': 3.6.1(three@0.187.0)
+      '@pixiv/three-vrm-node-constraint': 3.6.1(three@0.187.0)
+      '@pixiv/three-vrm-springbone': 3.6.1(three@0.187.0)
+      three: 0.187.0
+
+  '@pixiv/types-vrm-0.0@3.6.1': {}
+
+  '@pixiv/types-vrmc-materials-hdr-emissive-multiplier-1.0@3.6.1': {}
+
+  '@pixiv/types-vrmc-materials-mtoon-1.0@3.6.1': {}
+
+  '@pixiv/types-vrmc-node-constraint-1.0@3.6.1': {}
+
+  '@pixiv/types-vrmc-springbone-1.0@3.6.1': {}
+
+  '@pixiv/types-vrmc-springbone-extended-collider-1.0@3.6.1': {}
+
+  '@pixiv/types-vrmc-springbone-limit-1.0@3.6.1': {}
+
+  '@pixiv/types-vrmc-vrm-1.0@3.6.1': {}
+
   '@react-three/drei@10.7.9(@react-three/fiber@9.8.2(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0))(@types/react@19.3.0)(@types/three@0.187.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0)':
     dependencies:
       '@babel/runtime': 7.29.13
@@ -3730,11 +3955,6 @@ snapshots:
       base64-js: 1.5.1
       ieee754: 1.2.1
 
-  bufferutil@4.2.0:
-    dependencies:
-      node-gyp-build: 4.8.4
-    optional: true
-
   byte-counter@0.1.0: {}
 
   bytes@3.1.2: {}
@@ -3846,12 +4066,12 @@ snapshots:
 
   encodeurl@2.0.1: {}
 
-  engine.io-client@6.6.7(bufferutil@4.2.0)(utf-8-validate@5.0.10):
+  engine.io-client@6.6.7:
     dependencies:
       '@socket.io/component-emitter': 3.1.2
       debug: 4.4.3
       engine.io-parser: 5.2.3
-      ws: 8.21.3(bufferutil@4.2.0)(utf-8-validate@5.0.10)
+      ws: 8.21.3
       xmlhttprequest-ssl: 2.1.2
     transitivePeerDependencies:
       - bufferutil
@@ -3860,7 +4080,7 @@ snapshots:
 
   engine.io-parser@5.2.3: {}
 
-  engine.io@6.6.11(bufferutil@4.2.0)(utf-8-validate@5.0.10):
+  engine.io@6.6.11:
     dependencies:
       '@types/cors': 2.8.19
       '@types/node': 22.20.5
@@ -3870,7 +4090,7 @@ snapshots:
       cors: 2.8.6
       debug: 4.4.3
       engine.io-parser: 5.2.3
-      ws: 8.21.3(bufferutil@4.2.0)(utf-8-validate@5.0.10)
+      ws: 8.21.3
     transitivePeerDependencies:
       - bufferutil
       - supports-color
@@ -4121,6 +4341,10 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
+  i18next@27.1.1(typescript@5.9.3):
+    optionalDependencies:
+      typescript: 5.9.3
+
   i18next@27.1.1(typescript@7.0.2):
     optionalDependencies:
       typescript: 7.0.2
@@ -4143,9 +4367,9 @@ snapshots:
 
   isexe@2.0.0: {}
 
-  isomorphic-ws@5.0.0(ws@8.21.3(bufferutil@4.2.0)(utf-8-validate@5.0.10)):
+  isomorphic-ws@5.0.0(ws@8.21.3):
     dependencies:
-      ws: 8.21.3(bufferutil@4.2.0)(utf-8-validate@5.0.10)
+      ws: 8.21.3
 
   its-fine@2.1.1(@types/react@19.3.0)(react@19.3.1):
     dependencies:
@@ -4270,13 +4494,13 @@ snapshots:
 
   ms@2.1.3: {}
 
-  msedge-tts@2.1.1(bufferutil@4.2.0)(debug@4.4.3)(utf-8-validate@5.0.10):
+  msedge-tts@2.1.1(debug@4.4.3):
     dependencies:
       axios: 1.21.1(debug@4.4.3)
       buffer: 6.0.3
-      isomorphic-ws: 5.0.0(ws@8.21.3(bufferutil@4.2.0)(utf-8-validate@5.0.10))
+      isomorphic-ws: 5.0.0(ws@8.21.3)
       stream-browserify: 3.0.0
-      ws: 8.21.3(bufferutil@4.2.0)(utf-8-validate@5.0.10)
+      ws: 8.21.3
     transitivePeerDependencies:
       - bufferutil
       - debug
@@ -4286,9 +4510,6 @@ snapshots:
   nanoid@3.3.20: {}
 
   negotiator@0.6.3: {}
-
-  node-gyp-build@4.8.4:
-    optional: true
 
   node-releases@2.0.65: {}
 
@@ -4352,6 +4573,15 @@ snapshots:
     dependencies:
       react: 19.3.1
       scheduler: 0.28.0
+
+  react-i18next@18.0.1(@types/react@19.3.0)(i18next@27.1.1(typescript@5.9.3))(react@19.3.1)(typescript@5.9.3):
+    dependencies:
+      html-parse-stringify: 4.0.1
+      i18next: 27.1.1(typescript@5.9.3)
+      react: 19.3.1
+    optionalDependencies:
+      '@types/react': 19.3.0
+      typescript: 5.9.3
 
   react-i18next@18.0.1(@types/react@19.3.0)(i18next@27.1.1(typescript@7.0.2))(react@19.3.1)(typescript@7.0.2):
     dependencies:
@@ -4515,20 +4745,20 @@ snapshots:
       side-channel-map: 1.0.1
       side-channel-weakmap: 1.0.2
 
-  socket.io-adapter@2.5.8(bufferutil@4.2.0)(utf-8-validate@5.0.10):
+  socket.io-adapter@2.5.8:
     dependencies:
       debug: 4.4.3
-      ws: 8.21.3(bufferutil@4.2.0)(utf-8-validate@5.0.10)
+      ws: 8.21.3
     transitivePeerDependencies:
       - bufferutil
       - supports-color
       - utf-8-validate
 
-  socket.io-client@4.8.4(bufferutil@4.2.0)(utf-8-validate@5.0.10):
+  socket.io-client@4.8.4:
     dependencies:
       '@socket.io/component-emitter': 3.1.2
       debug: 4.4.3
-      engine.io-client: 6.6.7(bufferutil@4.2.0)(utf-8-validate@5.0.10)
+      engine.io-client: 6.6.7
       socket.io-parser: 4.2.7
     transitivePeerDependencies:
       - bufferutil
@@ -4542,13 +4772,13 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  socket.io@4.8.4(bufferutil@4.2.0)(utf-8-validate@5.0.10):
+  socket.io@4.8.4:
     dependencies:
       accepts: 1.3.8
       cors: 2.8.6
       debug: 4.4.3
-      engine.io: 6.6.11(bufferutil@4.2.0)(utf-8-validate@5.0.10)
-      socket.io-adapter: 2.5.8(bufferutil@4.2.0)(utf-8-validate@5.0.10)
+      engine.io: 6.6.11
+      socket.io-adapter: 2.5.8
       socket.io-parser: 4.2.7
     transitivePeerDependencies:
       - bufferutil
@@ -4610,14 +4840,14 @@ snapshots:
       - debug
       - supports-color
 
-  tiktok-live-connector@2.5.0(bufferutil@4.2.0)(debug@4.4.3)(utf-8-validate@5.0.10):
+  tiktok-live-connector@2.5.0(debug@4.4.3):
     dependencies:
       '@bufbuild/protobuf': 2.17.0
       got: 15.1.0
       tiktok-live-api-sdk: 0.4.0-beta1(debug@4.4.3)
       tiktok-live-proto: 0.2.4
       typed-emitter: 2.1.0
-      ws: 8.21.3(bufferutil@4.2.0)(utf-8-validate@5.0.10)
+      ws: 8.21.3
     transitivePeerDependencies:
       - bufferutil
       - debug
@@ -4720,11 +4950,6 @@ snapshots:
     dependencies:
       react: 19.3.1
 
-  utf-8-validate@5.0.10:
-    dependencies:
-      node-gyp-build: 4.8.4
-    optional: true
-
   util-deprecate@1.0.2: {}
 
   utility-types@3.11.0: {}
@@ -4770,10 +4995,7 @@ snapshots:
     dependencies:
       isexe: 2.0.0
 
-  ws@8.21.3(bufferutil@4.2.0)(utf-8-validate@5.0.10):
-    optionalDependencies:
-      bufferutil: 4.2.0
-      utf-8-validate: 5.0.10
+  ws@8.21.3: {}
 
   xmlhttprequest-ssl@2.1.2: {}
 

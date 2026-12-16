@@ -6,6 +6,7 @@ import {
   Crown,
   Eye,
   EyeOff,
+  Globe,
   Hand,
   PauseCircle,
   PlayCircle,
@@ -26,7 +27,7 @@ import {
   GIFT_OVERLAY_RULES,
   ROOM_JOIN_GREETING_RULES,
 } from '@shared/config';
-import { getMessages } from '@shared/i18n';
+import { getMessages, SUPPORTED_LANGUAGES } from '@shared/i18n';
 import { formatBrewStepBadge, getRecipeLabel } from '@shared/recipes';
 import { sharedSoundEngine } from '@shared/soundEngine';
 import {
@@ -497,17 +498,38 @@ export const App: React.FC = () => {
                 <Zap className="w-3 h-3 shrink-0" />
                 <span>
                   {tiktokStatus.status === 'CONNECTED'
-                    ? config.language === 'EN'
-                      ? 'Disconnect'
-                      : 'Ngắt LIVE'
-                    : config.language === 'EN'
-                      ? 'Connect LIVE'
-                      : 'Kết nối LIVE'}
+                    ? msg.btnDisconnectLive
+                    : msg.btnConnectLive}
                 </span>
               </button>
             </div>
 
             <div className="flex flex-wrap items-center justify-end gap-1 shrink-0">
+              <div
+                title={msg.regionLanguageTitle}
+                className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded-lg bg-[#F9EFE2] border-2 border-[#3B2820] shrink-0"
+              >
+                <Globe className="w-3 h-3 text-[#7A5F52] ml-0.5 mr-0.5 shrink-0" />
+                {SUPPORTED_LANGUAGES.map((lang) => {
+                  const isSelected = config.language === lang;
+                  return (
+                    <button
+                      key={lang}
+                      type="button"
+                      onClick={() => handleChangeLanguage(lang)}
+                      aria-pressed={isSelected}
+                      className={`px-1.5 py-0.5 rounded-md text-[10px] font-black cursor-pointer transition-colors ${
+                        isSelected
+                          ? 'bg-[#D89B63] text-[#3B2820]'
+                          : 'text-[#7A5F52] hover:text-[#3B2820]'
+                      }`}
+                    >
+                      {msg.regionOptionLabels[lang]}
+                    </button>
+                  );
+                })}
+              </div>
+
               <button
                 type="button"
                 onClick={handleToggleChatbot}

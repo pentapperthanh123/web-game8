@@ -1,7 +1,7 @@
 import React from 'react';
 import { Heart, Sparkles } from 'lucide-react';
 import { STAGE_METRICS } from '@shared/config';
-import { getMessages } from '@shared/i18n';
+import { getCategorySlideTitle, getMessages } from '@shared/i18n';
 import { normalizeUserId } from '@shared/queue';
 import {
   DRINK_CATEGORY_MAP,
@@ -116,8 +116,7 @@ export const EmptyLobbyCard: React.FC<{ language: Language; ordersPaused: boolea
 
   const suggestedIds = getSuggestedRecipeIdsForCategory(activeMenuCategory);
   const activeCategoryMeta = DRINK_CATEGORY_MAP[activeMenuCategory];
-  const categoryBadgeLabel =
-    language === 'EN' ? activeCategoryMeta.slideTitleEn : activeCategoryMeta.slideTitleVi;
+  const categoryBadgeLabel = getCategorySlideTitle(activeCategoryMeta, language);
   const featuredRecipeId = ordersPaused ? 'matcha' : suggestedIds[0];
 
   const badgeBgColor = ordersPaused ? PAUSED_LOBBY_COLORS.BADGE_BG : theme.palette.bannerAccent;

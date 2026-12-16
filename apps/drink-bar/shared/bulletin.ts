@@ -1,3 +1,4 @@
+import { pickByLanguage } from './i18n';
 import { getSuggestedRecipeIdsForCategory, RECIPE_MAP } from './recipes';
 import type { DrinkCategoryId, Language } from './types';
 
@@ -117,10 +118,10 @@ export function resolveBulletinTextLines(
   pair: BulletinPair,
   language: Language
 ): { mainText: string; subText: string } {
-  if (language === 'EN') {
-    return { mainText: pair.en, subText: pair.vi };
-  }
-  return { mainText: pair.vi, subText: pair.en };
+  return pickByLanguage(language, {
+    EN: { mainText: pair.en, subText: pair.vi },
+    VI: { mainText: pair.vi, subText: pair.en },
+  });
 }
 
 export interface BulletinQueueStepResult {

@@ -1,0 +1,331 @@
+{
+  "admin": {
+    "action": {
+      "completeNow": "Complete Now",
+      "nextCustomer": "Next Customer",
+      "resetEmpty": "Reset Trống Khách"
+    },
+    "bot": {
+      "addFour": "+4 Khách Vào Chờ",
+      "pausedHint": "Đang Nghỉ Live — đơn test sẽ bị bỏ qua",
+      "start": "Bật Bot",
+      "stop": "Tắt Bot",
+      "subtitle": "Bấm 1 chạm để đẩy đơn test ngay",
+      "title": "Auto-Bot Spa (1-Click Order)"
+    },
+    "camera": {
+      "autoDirectorFly": "Auto-Director (Tự Động Zoom/Fly)",
+      "debugHint": "Debug bật: kéo chuột trong Preview để xoay tự do, cuộn để zoom.",
+      "distance": "Khoảng cách",
+      "fov": "Góc nhìn (FOV)",
+      "height": "Độ cao",
+      "phoneOverview": "Góc Toàn Cảnh Điện Thoại",
+      "reset": "Mặc định",
+      "speed": "Tốc độ lia",
+      "subtitle": "Tự động lia mượt giữa 4 trạm khi có khách",
+      "sway": "Rung nhẹ điện ảnh",
+      "title": "Góc Quay 3D",
+      "zoom": "Thu phóng (Zoom)",
+      "zoomMedium": "Vừa 1.0x",
+      "zoomNear": "Gần 1.25x",
+      "zoomWide": "Rộng 0.8x",
+      "mirrorClean": "Mirror Live (Sạch HUD)",
+      "angles": {
+        "overview": "Toàn Cảnh Tiệm",
+        "nail": "Quầy Nail",
+        "pedicure": "Góc Pedicure",
+        "hairWash": "Gội Dưỡng Sinh",
+        "facial": "Phòng Spa",
+        "waitingLounge": "Ghế Chờ"
+      }
+    },
+    "character": {
+      "debug": "Debug 3D / Camera",
+      "model": "Mẫu nhân vật",
+      "modelStatus": "Model trạm (public/assets/models)",
+      "noUpload": "Chưa nạp file nào",
+      "outfit": "Trang phục",
+      "subtitle": "Chibi 3D mặc đồ spa kín đáo, hoặc nạp file .vrm / .glb",
+      "title": "Nhân Vật & Model 3D",
+      "upload": "Nạp thử .vrm / .glb",
+      "uploadNeedsPreview": "Bật Preview để nạp file"
+    },
+    "chatbot": {
+      "cooldown": "Giãn cách trả lời",
+      "faqAdd": "Thêm",
+      "faqHint": "Dùng {name} để chèn tên khán giả",
+      "faqKeyword": "Từ khóa (vd: mo cua)",
+      "faqRemove": "Xóa",
+      "faqReply": "Câu trả lời",
+      "faqTitle": "Câu trả lời theo từ khóa",
+      "logEmpty": "Chưa có câu trả lời nào — thử gửi \"xin chao\" hoặc \"menu\".",
+      "logTitle": "Câu trả lời gần đây",
+      "off": "Đang tắt",
+      "on": "Đang bật",
+      "persona": "Tên nhân viên",
+      "subtitle": "Chạy offline: chào hỏi, menu, câu hỏi giá — luôn nhắc dịch vụ miễn phí",
+      "title": "AI Chatbot (tự trả lời bình luận)"
+    },
+    "languageTitle": "Ngôn ngữ hiển thị & giọng chatbot",
+    "live": {
+      "connect": "Kết nối LIVE",
+      "disconnect": "Ngắt LIVE",
+      "usernamePlaceholder": "@tiktok_id"
+    },
+    "status": {
+      "happyHour": "Giờ Vàng",
+      "happyHourActive": "Giờ Vàng Đang Bật!",
+      "paused": "Quầy tạm nghỉ",
+      "queue": "Hàng chờ",
+      "ready": "Quầy sẵn sàng",
+      "served": "Đã phục vụ",
+      "serving": "Đang phục vụ"
+    },
+    "subtitle": "Gội đầu · Làm nail · Đắp mặt nạ — đặt lịch bằng bình luận miễn phí",
+    "tabs": {
+      "camera": "Góc Quay 3D",
+      "label": "Tab Bảng Điều Khiển",
+      "orders": "Đơn & Khách",
+      "audio": "Âm Thanh ASMR",
+      "system": "Hệ Thống & Lịch Sử",
+      "main": "Điều Khiển Chính",
+      "chatbot": "AI Chatbot"
+    },
+    "test": {
+      "commentPlaceholder": "Gõ bình luận: nail hong, goi dau bo ket, spa mat na…",
+      "namePlaceholder": "Tên khán giả",
+      "rename": "Đổi tên",
+      "send": "Gửi Comment",
+      "title": "Thử Cú Pháp Chat"
+    },
+    "theme": {
+      "ambiance": "Ánh sáng & hiệu ứng không gian",
+      "sfx": "SFX ASMR",
+      "sfxVolume": "Âm lượng SFX",
+      "subtitle": "Đổi tức thì, không gián đoạn đơn đang làm",
+      "title": "Concept & Bầu Không Khí"
+    },
+    "title": "Nail & Spa — Bảng Điều Khiển",
+    "toggle": {
+      "aiBot": "AI Bot",
+      "asmrSfx": "Âm thanh ASMR",
+      "autoDirector": "Auto-Director Camera",
+      "greeting": "Chào khách",
+      "hidePreview": "Ẩn Preview",
+      "pauseOrders": "Ngưng nhận đơn (Nghỉ Live)",
+      "resumeOrders": "Mở nhận đơn lại",
+      "showPreview": "Hiện Preview",
+      "stageGuide": "Bảng từ khóa",
+      "stageHud": "HUD Live",
+      "ttsVoice": "Giọng đọc TTS",
+      "virtualGuests": "Khách ảo"
+    },
+    "clipTest": {
+      "title": "Thử Hoạt Ảnh Kỹ Thuật Viên",
+      "subtitle": "Bấm 1 nút: KTV diễn thử động tác tại chỗ trong vài giây",
+      "nail": "Làm nail",
+      "wash": "Gội đầu",
+      "spa": "Spa mặt"
+    },
+    "orders": {
+      "title": "Đơn & Khách",
+      "subtitle": "{{count}} khách đang chờ",
+      "addOne": "+1 Khách",
+      "clearQueue": "Xóa hàng chờ",
+      "namePlaceholder": "Tên khách (trống = tên ngẫu nhiên)",
+      "addNamed": "Thêm khách"
+    },
+    "audio": {
+      "title": "Âm Thanh ASMR",
+      "subtitle": "Nhạc tổng hợp, không dùng file nhạc có bản quyền",
+      "master": "Bật âm thanh",
+      "lofi": "Nhạc lo-fi nền",
+      "serviceAsmr": "Hiệu ứng ASMR theo dịch vụ",
+      "volume": "Âm lượng",
+      "unlockHint": "Âm thanh phát ở cửa sổ game (Mirror Live / OBS); trình duyệt chỉ phát sau cú click đầu tiên vào cửa sổ đó."
+    },
+    "system": {
+      "title": "Hệ Thống",
+      "subtitle": "Khóa 30 FPS, khung 720x1280",
+      "fps": "FPS {{fps}}",
+      "fpsUnknown": "FPS —",
+      "graphics": {
+        "eco": "30 FPS Tiết Kiệm GPU",
+        "high": "Cao"
+      },
+      "logTitle": "Lịch sử khách đã phục vụ",
+      "logTotal": "Tổng: {{count}} khách",
+      "logEmpty": "Chưa có khách nào xong trong phiên này.",
+      "navDebug": "Hiện Khung Va Chạm (Debug)"
+    },
+    "host": {
+      "liveWindow": "Game: cửa sổ Live",
+      "preview": "Game: Preview",
+      "offline": "Game chưa chạy (cổng 8040)",
+      "title": "Cửa sổ đang chạy game (hàng chờ, LIVE, Auto-Bot)"
+    }
+  },
+  "chatbot": {
+    "greetReply": "Chào {{name}} ơi! Bình luận \"nail hong\" để làm móng nha 💅",
+    "menuReply": "Mọi dịch vụ đều miễn phí: bình luận {{keywords}} nha!",
+    "thanksReply": "Cảm ơn {{name}} nhiều nha 💖"
+  },
+  "liveStatus": {
+    "ERROR": "Lỗi kết nối",
+    "DISCONNECTED": "Chưa kết nối",
+    "CONNECTING": "Đang kết nối…",
+    "CONNECTED": "Đã kết nối",
+    "RECONNECTING": "Đang kết nối lại…"
+  },
+  "preview": {
+    "mirror": "Mirror Live",
+    "mirrorTitle": "Mở cửa sổ sạch 720x1280 để OBS / TikTok LIVE Studio bắt",
+    "pausedHint": "Cửa sổ Mirror Live vẫn chạy {{width}}x{{height}} — tiết kiệm GPU cho OBS.",
+    "pausedTitle": "Preview đang tạm ẩn",
+    "title": "Live Preview (9:16)",
+    "loading": "Đang mở Live Preview…",
+    "showHud": "Hiện thông tin",
+    "hideHud": "Ẩn thông tin",
+    "hudTitle": "Chỉ áp dụng cho khung Preview này — cửa sổ Mirror / OBS giữ nguyên"
+  },
+  "speech": {
+    "commentGreeting": "Chào {{name}} 👋",
+    "joinGreeting": "Chào {{name}} ghé tiệm nha 🌸",
+    "orderReceived": "{{name}} đặt {{service}} ✨",
+    "ordersPaused": "Tiệm đang nghỉ xíu, quay lại sau nha 🌙",
+    "serviceDone": "Xong {{service}} cho {{name}} rồi nè 💖"
+  },
+  "stage": {
+    "webglTitle": "Không hiển thị được cảnh 3D",
+    "webglHint": "Trình duyệt đang tắt WebGL.\nBật \"Sử dụng tính năng tăng tốc đồ họa khi có\" trong cài đặt trình duyệt rồi khởi động lại.",
+    "queueEmpty": "Chưa có ai — vào nhanh nè!",
+    "queueTitle": "Hàng chờ",
+    "shopName": "Tiệm Nail & Spa",
+    "openNow": "Mở cửa",
+    "closedNow": "Tạm nghỉ",
+    "guestCount": "{{count}} khách",
+    "keywordHintCollapsed": "💬 Gõ số 1–{{max}} hoặc từ khóa để đặt lịch — miễn phí",
+    "liveIdleTitle": "✨ Sẵn sàng đón khách",
+    "liveIdleHint": "Gõ \"1\" (nail hong) để lên ghế ngay!",
+    "statusEntering": "Đang vào",
+    "statusWaiting": "Đang chờ",
+    "showcaseTitle": "💅 Mẫu vừa xong"
+  },
+  "languages": {
+    "vi": "VN - Tiếng Việt",
+    "en": "Global - English"
+  },
+  "services": {
+    "nailPink": "Nail hồng phấn",
+    "nailPeach": "Nail đào pastel",
+    "nailRed": "Nail đỏ quyến rũ",
+    "nailLilac": "Nail tím lilac",
+    "nailMint": "Nail xanh bạc hà",
+    "nailNoel": "Nail Noel",
+    "nailTet": "Nail Tết",
+    "hairBasic": "Gội đầu bọt tuyết",
+    "herbalClassic": "Gội đầu dưỡng sinh",
+    "herbalBoKet": "Dưỡng sinh bồ kết",
+    "herbalSaChanh": "Dưỡng sinh sả chanh",
+    "herbalHoaHong": "Dưỡng sinh hoa hồng",
+    "facialBasic": "Spa đắp mặt nạ",
+    "facialCucumber": "Mặt nạ dưa leo",
+    "facialGold": "Mặt nạ vàng 24K",
+    "pediPink": "Nail chân hồng ngọc",
+    "pediSoak": "Ngâm chân thảo dược"
+  },
+  "steps": {
+    "nailPrep": "Đặt tay lên gối",
+    "nailFile": "Dũa từng ngón",
+    "nailPaint": "Sơn gel bóng",
+    "nailCharm": "Đính charm lấp lánh",
+    "nailCure": "Hơ đèn UV",
+    "nailShowcase": "Khoe móng xinh",
+    "hairWet": "Xả nước vòi sen",
+    "hairFoam": "Bọt tuyết & massage",
+    "hairRinse": "Xả sạch bọt",
+    "hairDry": "Sấy tóc bồng bềnh",
+    "herbalOpen": "Khai huyệt & chải tóc",
+    "herbalHalo": "Xả nước vòng vòm thảo dược",
+    "herbalAcupressure": "Xoa bọt & bấm huyệt",
+    "herbalTowel": "Đắp khăn ấm & xông hơi",
+    "herbalFinish": "Xả sạch & sấy tóc",
+    "faceSteam": "Xông hơi thảo mộc",
+    "faceMask": "Đắp mặt nạ",
+    "faceMassage": "Massage nâng cơ",
+    "faceGlow": "Da hồng hào",
+    "pediSoak": "Ngâm chân thảo dược",
+    "pediScrub": "Tẩy da chết & dũa móng",
+    "pediPaint": "Sơn gel móng chân",
+    "pediMassage": "Massage bàn chân"
+  },
+  "themes": {
+    "pastel": "Pastel Mặc Định",
+    "noel": "Noel Giáng Sinh",
+    "tet": "Tết Hoa Đào"
+  },
+  "ambiance": {
+    "auto": "Tự động (theo giờ)",
+    "day": "Ban ngày",
+    "sunset": "Hoàng hôn",
+    "night": "Đêm thư giãn",
+    "rain": "Mưa ASMR"
+  },
+  "characters": {
+    "chibiRigged": "Chibi GLB có xương (mặc định)",
+    "chibiProcedural": "Chibi 3D (code)",
+    "chibiVrm": "VRM Chibi",
+    "customUpload": "File đã nạp"
+  },
+  "outfits": {
+    "concept": "Theo Concept",
+    "spaRobe": "Áo choàng Spa",
+    "noel": "Noel",
+    "tet": "Tết"
+  },
+  "categories": {
+    "all": "Tất cả",
+    "nail": "Làm Nail",
+    "hair": "Gội đầu",
+    "herbal": "Dưỡng sinh",
+    "facial": "Spa mặt",
+    "pedicure": "Móng chân"
+  },
+  "pace": {
+    "slow": "Slow",
+    "normal": "Normal",
+    "fast": "Fast"
+  },
+  "cameraModes": {
+    "auto": "Tự động theo đơn",
+    "nail": "Khu Làm Nail",
+    "hairWash": "Khu Gội Đầu",
+    "facial": "Khu Spa Mặt",
+    "overview": "Toàn Cảnh Trong Tiệm",
+    "waitingLounge": "Khu Ghế Chờ",
+    "pedicure": "Góc Pedicure"
+  },
+  "modelSource": {
+    "glb": "GLB Blender",
+    "procedural": "Dự phòng (code)"
+  },
+  "clips": {
+    "idle_welcome": "Chào khách",
+    "nail_prep": "Đặt tay lên gối",
+    "nail_file": "Dũa móng",
+    "nail_paint": "Sơn móng",
+    "nail_detail": "Đính charm",
+    "nail_cure": "Hơ đèn UV",
+    "nail_showcase": "Khoe móng",
+    "wash_rinse": "Xả nước",
+    "wash_massage": "Xoa bọt",
+    "wash_acupressure": "Bấm huyệt",
+    "wash_halo_rinse": "Xả vòng halo",
+    "wash_warm_towel": "Đắp khăn ấm",
+    "wash_dry": "Sấy tóc",
+    "spa_steam": "Xông hơi mặt",
+    "spa_mask": "Đắp mặt nạ",
+    "spa_massage": "Massage nâng cơ",
+    "spa_finish": "Gỡ mặt nạ & glow"
+  }
+}

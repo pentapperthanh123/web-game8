@@ -1,3 +1,4 @@
+import { getMessages, pickByLanguage } from '../i18n';
 import type { ActiveDrink, BrewStageNumber, Language, RecipeId, RecipePipelineType } from '../types';
 import { RECIPE_LIST, RECIPE_MAP } from './catalog';
 
@@ -777,16 +778,17 @@ export function resolveShakerLoadBeatT(drink: ActiveDrink, beat: ShakerLoadBeat)
 
 function resolveNoIceStepShort(drink: ActiveDrink, language: Language): string {
   const recipe = RECIPE_MAP[drink.recipeId];
+  const overrides = getMessages(language).brewStepOverrides;
   if (isHotDrinkOrder(drink)) {
-    return language === 'EN' ? 'Warm Cup' : 'Ủ ấm ly';
+    return overrides.warmCup;
   }
   if (recipe?.hasTigerStripe) {
-    return language === 'EN' ? 'Sugar & Boba' : 'Đường & TC';
+    return overrides.sugarAndBoba;
   }
   if (recipe?.hasBoba) {
-    return language === 'EN' ? 'Scoop Boba' : 'Múc trân châu';
+    return overrides.scoopBoba;
   }
-  return language === 'EN' ? 'Prep Cup' : 'Chuẩn bị ly';
+  return overrides.prepCup;
 }
 
 export interface BrewBadgeDisplay {
@@ -806,17 +808,18 @@ export function formatBrewStepBadge(
 ): BrewBadgeDisplay {
   const pct = Math.max(0, Math.min(100, Math.floor(drink.progress)));
   const stepInfo = getBrewStep(pct, drink.recipeId);
-  let stepShort = language === 'EN' ? stepInfo.shortEn : stepInfo.shortVi;
+  const overrides = getMessages(language).brewStepOverrides;
+  let stepShort = pickByLanguage(language, { VI: stepInfo.shortVi, EN: stepInfo.shortEn });
   if (stepInfo.action === 'add_ice' && drink.iceLevel === 'NONE') {
     stepShort = resolveNoIceStepShort(drink, language);
   }
   if (stepInfo.action === 'tool_prep' && drinkUsesShaker(drink)) {
     if (isJuiceJuicingSubstep(drink)) {
-      stepShort = language === 'EN' ? 'Juicing' : 'Ép trái cây';
+      stepShort = overrides.juicing;
     } else if (resolveShakerLoadBeat(drink)) {
-      stepShort = language === 'EN' ? 'Fill Shaker' : 'Vào bình lắc';
+      stepShort = overrides.fillShaker;
     } else if (isJuiceShakenRecipe(drink.recipeId) || !RECIPE_MAP[drink.recipeId].usesShaker) {
-      stepShort = language === 'EN' ? 'Shaking' : 'Lắc lạnh';
+      stepShort = overrides.shaking;
     }
   }
 

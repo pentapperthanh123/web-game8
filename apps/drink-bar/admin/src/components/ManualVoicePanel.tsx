@@ -3,8 +3,6 @@ import { History, MessageSquareQuote, Send, Volume2, VolumeX } from 'lucide-reac
 import {
   DRINK_BAR_STORAGE_KEYS,
   GAMEPLAY_LIMITS,
-  MANUAL_TTS_PRESET_PHRASES_EN,
-  MANUAL_TTS_PRESET_PHRASES_VI,
 } from '@shared/config';
 import { getMessages } from '@shared/i18n';
 import type { Language } from '@shared/types';
@@ -51,8 +49,7 @@ export const ManualVoicePanel: React.FC<ManualVoicePanelProps> = ({
   const [recentPhrases, setRecentPhrases] = useState<string[]>(loadSavedHistory);
 
   const msg = getMessages(language);
-  const presets =
-    language === 'EN' ? MANUAL_TTS_PRESET_PHRASES_EN : MANUAL_TTS_PRESET_PHRASES_VI;
+  const presets = msg.manualTtsPresets;
   const trimmedInput = speechInput.trim();
 
   const speakAndRemember = (rawText: string, clearInputAfterSend: boolean) => {

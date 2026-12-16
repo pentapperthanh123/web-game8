@@ -1,5 +1,6 @@
 import { BARISTA_LIP_SYNC, BARISTA_TTS_CLIENT } from '../baristaVoice';
 import { GAMEPLAY_LIMITS } from '../config';
+import { getLocaleMeta } from '../i18n';
 import { sharedSoundEngine } from '../soundEngine';
 import type { Language } from '../types';
 import { WebSpeechProvider } from './providers/webSpeech.provider';
@@ -530,7 +531,7 @@ export class BaristaTtsPlayer {
   private async fetchGoogleDirect(text: string, language: Language, emotion: TtsEmotion): Promise<TtsClip | null> {
     const query = clampToWord(text, GAMEPLAY_LIMITS.TTS_SAFE_MAX_CHARS);
     const url =
-      `${BARISTA_TTS_CLIENT.GOOGLE_DIRECT_ROUTE}?provider=google&tl=${language === 'EN' ? 'en' : 'vi'}` +
+      `${BARISTA_TTS_CLIENT.GOOGLE_DIRECT_ROUTE}?provider=google&tl=${getLocaleMeta(language).ttsLang}` +
       `&text=${encodeURIComponent(query)}`;
     try {
       const res = await fetch(url);

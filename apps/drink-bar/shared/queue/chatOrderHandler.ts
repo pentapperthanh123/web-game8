@@ -530,10 +530,7 @@ export function applyChatToState(
         state: {
           ...nextState,
           bartenderSpeech: {
-            text:
-              nextState.config.language === 'EN'
-                ? 'Give me a sec before your next cup! 🙏'
-                : 'Đợi 1 xíu rồi gọi tiếp nha! 🙏',
+            text: getMessages(nextState.config.language).orderCooldownSpeech,
             expiresAt: now + GAMEPLAY_LIMITS.SPEECH_TTL_MS,
           },
         },
@@ -1088,15 +1085,9 @@ export function applyChatToState(
 
     let switchBubbleText = `${msg.flavorUpdatedPrefix} ${recipeName}`;
     if (currentSwitchCount >= 3) {
-      switchBubbleText =
-        nextState.config.language === 'EN'
-          ? `${user.nickname} changed again! 😂`
-          : `${user.nickname} đổi nhiều lần quá nha! 😂`;
+      switchBubbleText = msg.flavorSwitchManyTemplate.replace('{name}', user.nickname);
     } else if (currentSwitchCount === 2) {
-      switchBubbleText =
-        nextState.config.language === 'EN'
-          ? `Switched 2nd time, ${user.nickname}! 🍹`
-          : `Đổi món lần 2 nè ${user.nickname}! 🍹`;
+      switchBubbleText = msg.flavorSwitchTwiceTemplate.replace('{name}', user.nickname);
     }
     const showSwitchFollowHint = resolved.requestedLockedTopping && claimFollowHintSlot(spamRecord, now);
     if (showSwitchFollowHint) {

@@ -342,4 +342,13 @@ export function registerAdminHandlers(
   socket.on('drinkbar:state', (payload: unknown) => {
     ctx.io.emit('drinkbar:state', payload);
   });
+
+  // Nail & Spa admin -> game commands and host game -> admin state relay
+  socket.on('nailspa:command', (payload: unknown) => {
+    ctx.io.emit('nailspa:command', payload);
+  });
+
+  socket.on('nailspa:state', (payload: unknown) => {
+    ctx.io.emit('nailspa:state', payload);
+  });
 }

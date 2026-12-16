@@ -43,12 +43,6 @@ type EnvKeyStatus = Partial<Record<ChatbotProvider, boolean>>;
 
 const CONFIG_SAVE_DEBOUNCE_MS = 450;
 
-function getDefaultPersonaForLanguage(language: Language): string {
-  return language === 'EN'
-    ? CHATBOT_RULES.DEFAULT_PERSONA_EN
-    : CHATBOT_RULES.DEFAULT_PERSONA_VI;
-}
-
 function formatTime(ts: number): string {
   const date = new Date(ts);
   const hh = String(date.getHours()).padStart(2, '0');
@@ -447,7 +441,7 @@ export const ChatbotPanel: React.FC<ChatbotPanelProps> = ({
             type="button"
             onClick={() =>
               commitConfig(
-                { ...chatbotConfig, personaPrompt: getDefaultPersonaForLanguage(language) },
+                { ...chatbotConfig, personaPrompt: msg.chatbotDefaultPersona },
                 true
               )
             }

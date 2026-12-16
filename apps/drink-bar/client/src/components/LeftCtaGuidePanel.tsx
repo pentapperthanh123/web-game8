@@ -2,7 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { MessageCircle, UserPlus } from 'lucide-react';
 import { MENU_TAB_CYCLE_MS } from '@shared/config';
 import { DrinkProductThumb } from '@shared/DrinkProductThumb';
-import { getMessages } from '@shared/i18n';
+import {
+  getCategorySlideTitle,
+  getMessages,
+  getRecipeCommandLabel,
+  getToppingDisplayName,
+} from '@shared/i18n';
 import { DRINK_CATEGORIES, getRecipesByCategory } from '@shared/recipes';
 import { getDrinkBarTheme } from '@shared/themes';
 import { ToppingProductThumb } from '@shared/ToppingProductThumb';
@@ -51,7 +56,7 @@ export const LeftCtaGuidePanel: React.FC = () => {
   const slideIndex = foundIndex >= 0 ? foundIndex : 0;
   const activeCategory = DRINK_CATEGORIES[slideIndex] ?? DRINK_CATEGORIES[0];
   const categoryRecipes = getRecipesByCategory(activeCategory.id);
-  const slideTitle = language === 'EN' ? activeCategory.slideTitleEn : activeCategory.slideTitleVi;
+  const slideTitle = getCategorySlideTitle(activeCategory, language);
 
   return (
     <div aria-label="Order menu and dance guide" className="pointer-events-none">
@@ -101,8 +106,7 @@ export const LeftCtaGuidePanel: React.FC = () => {
               {/* Auto-sliding 2-column drink pills */}
               <div key={activeCategory.id} className="grid grid-cols-2 gap-[4px] animate-order-slide">
                 {categoryRecipes.map((recipe) => {
-                  const displayLabel =
-                    language === 'EN' ? recipe.shortNameEn : recipe.menuCommand;
+                  const displayLabel = getRecipeCommandLabel(recipe, language);
                   const labelSizeClass =
                     displayLabel.length > 13 ? 'text-[9.5px]' : 'text-[10.8px]';
                   return (
@@ -147,7 +151,7 @@ export const LeftCtaGuidePanel: React.FC = () => {
               {/* Thumb + name (max 2 lines) so viewers know what to type */}
               <div className="flex flex-wrap justify-center gap-x-[3px] gap-y-[3px]">
                 {TOPPING_LIST.map((topping) => {
-                  const toppingName = language === 'VI' ? topping.nameVi : topping.nameEn;
+                  const toppingName = getToppingDisplayName(topping, language);
                   return (
                     <div key={topping.id} className="w-[38px] flex flex-col items-center gap-[2px]">
                       <div className="w-[30px] h-[30px] rounded-[9px] bg-[#FFF8FA] border-[1.4px] border-[#3B2820] shadow-[0_1.5px_0_rgba(59,40,32,0.18)] flex items-center justify-center p-[2px] overflow-hidden">

@@ -383,4 +383,25 @@ export interface DrinkBarMessages {
   chatbotMentionKeywordsLabel: string;
   chatbotIgnoreEmojiLabel: string;
   chatbotSavedOnServerBadge: string;
+  regionLanguageTitle: string;
+  regionOptionLabels: Record<Language, string>;
+  btnConnectLive: string;
+  btnDisconnectLive: string;
+  chatbotDefaultPersona: string;
+  testAudioSampleText: string;
+  manualTtsPresets: readonly string[];
+  orderCooldownSpeech: string;
+  flavorSwitchTwiceTemplate: string;
+  flavorSwitchManyTemplate: string;
+  genericOrderFallbackTemplate: string;
+  genericReadyFallbackTemplate: string;
+  brewStepOverrides: {
+    warmCup: string;
+    sugarAndBoba: string;
+    scoopBoba: string;
+    prepCup: string;
+    juicing: string;
+    fillShaker: string;
+    shaking: string;
+  };
 }

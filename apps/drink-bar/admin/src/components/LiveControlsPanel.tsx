@@ -31,9 +31,9 @@ import {
   MISHAP_KINDS,
   MISHAP_RULES,
 } from '@shared/config';
-import { getMessages } from '@shared/i18n';
+import { getMessages, SUPPORTED_LANGUAGES } from '@shared/i18n';
 import { FrogMascotControls } from './FrogMascotControls';
-import { MENU_RECIPE_LIST } from '@shared/recipes';
+import { getRecipeLabel, MENU_RECIPE_LIST } from '@shared/recipes';
 import { sharedSoundEngine } from '@shared/soundEngine';
 import { sharedTtsPlayer } from '@shared/ttsPlayer';
 import type {
@@ -140,12 +140,8 @@ export const LiveControlsPanel: React.FC<LiveControlsPanelProps> = ({
   const handleTestAudio = () => {
     void sharedSoundEngine.unlock(true).then((ok) => {
       if (!ok || !config.ttsEnabled) return;
-      const sampleText =
-        config.language === 'EN'
-          ? 'Drink bar audio and voice ready!'
-          : 'Âm thanh quầy pha chế và giọng chị Google đã sẵn sàng!';
       void sharedTtsPlayer.speak({
-        text: sampleText,
+        text: getMessages(config.language).testAudioSampleText,
         language: config.language,
         volume: config.masterVolume,
         onFinish: () => {},
@@ -171,7 +167,7 @@ export const LiveControlsPanel: React.FC<LiveControlsPanelProps> = ({
 
         <div className="flex items-center gap-1 bg-[#F9EFE2] p-1 rounded-[12px] border-2 border-[#3B2820]">
           <Globe className="w-3.5 h-3.5 text-[#7A5F52] ml-1 mr-0.5" />
-          {(['EN', 'VI'] as const).map((lang) => {
+          {SUPPORTED_LANGUAGES.map((lang) => {
             const isSelected = config.language === lang;
             return (
               <button
@@ -516,7 +512,7 @@ export const LiveControlsPanel: React.FC<LiveControlsPanelProps> = ({
               ? 100
               : Math.max(0, Math.min(100, Math.round((currentMl / Math.max(1, maxMl)) * 100)));
             const isEmpty = !config.unlimitedInventory && currentMl < GAMEPLAY_LIMITS.COST_PER_DRINK_ML;
-            const name = config.language === 'EN' ? recipe.shortNameEn : recipe.nameVi;
+            const name = getRecipeLabel(recipe.id, config.language, true);
 
             let stockText = `${currentMl}ml`;
             let stockColorClass = 'text-[#5C4033]';

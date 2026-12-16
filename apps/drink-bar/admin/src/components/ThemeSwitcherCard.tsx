@@ -1,9 +1,8 @@
 import React, { useState } from 'react';
 import { Check, Palette } from 'lucide-react';
-import { getMessages } from '@shared/i18n';
+import { getMessages, getThemeLabel } from '@shared/i18n';
 import {
   DRINK_BAR_THEME_LIST,
-  type DrinkBarThemeConfig,
   type DrinkBarThemeId,
 } from '@shared/themes';
 import {
@@ -24,10 +23,6 @@ interface ThemeSwitcherCardProps {
   activeThemeId: DrinkBarThemeId;
   language: Language;
   onSelectTheme: (themeId: DrinkBarThemeId) => void;
-}
-
-function getThemeButtonLabel(theme: DrinkBarThemeConfig, language: Language): string {
-  return language === 'EN' ? theme.labelEn : theme.label;
 }
 
 export const ThemeSwitcherCard: React.FC<ThemeSwitcherCardProps> = ({
@@ -77,7 +72,7 @@ export const ThemeSwitcherCard: React.FC<ThemeSwitcherCardProps> = ({
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={msg.themeSwitcherTitle}>
           {DRINK_BAR_THEME_LIST.map((theme) => {
             const isActive = theme.id === activeThemeId;
-            const buttonLabel = getThemeButtonLabel(theme, language);
+            const buttonLabel = getThemeLabel(theme, language);
             return (
               <button
                 key={theme.id}

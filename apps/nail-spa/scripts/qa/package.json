@@ -1,0 +1,12 @@
+{
+  "name": "nail-spa-qa",
+  "private": true,
+  "type": "module",
+  "description": "Round-3 browser screenshots of the nail-spa app (not part of the pnpm workspace).",
+  "scripts": {
+    "shoot": "node shoot_web.mjs all"
+  },
+  "dependencies": {
+    "playwright-core": "^1.46.1"
+  }
+}

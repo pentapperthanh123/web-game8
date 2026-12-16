@@ -1,3 +1,4 @@
+import { getLocaleMeta } from '../../i18n';
 import type { Language } from '../../types';
 import type { ClientTtsSpeakOptions, IClientTtsProvider, TtsProviderMeta } from '../types';
 
@@ -6,7 +7,8 @@ export function selectPreferredSpeechVoice(
   language: Language
 ): SpeechSynthesisVoice | null {
   if (!voices.length) return null;
-  const targetPrefix = language === 'EN' ? 'en' : 'vi';
+  const locale = getLocaleMeta(language);
+  const targetPrefix = locale.ttsLang;
   const langMatches = voices.filter((v) => v.lang.toLowerCase().startsWith(targetPrefix));
   if (!langMatches.length) return null;
 
@@ -19,7 +21,7 @@ export function selectPreferredSpeechVoice(
   });
   if (femaleMatch) return femaleMatch;
 
-  const exactLocale = language === 'EN' ? 'en-us' : 'vi-vn';
+  const exactLocale = locale.bcp47Lower;
   const exactMatch = langMatches.find((v) => v.lang.toLowerCase().replace('_', '-') === exactLocale);
   return exactMatch ?? langMatches[0];
 }
@@ -79,7 +81,7 @@ export class WebSpeechProvider implements IClientTtsProvider {
     this.bindVoices();
     try {
       const utterance = new SpeechSynthesisUtterance(options.text);
-      utterance.lang = options.language === 'EN' ? 'en-US' : 'vi-VN';
+      utterance.lang = getLocaleMeta(options.language).bcp47;
       utterance.rate = options.rate;
       utterance.pitch = options.pitch;
       utterance.volume = Math.max(0.15, Math.min(1, options.volume));

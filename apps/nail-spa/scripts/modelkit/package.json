@@ -1,0 +1,16 @@
+{
+  "name": "nail-spa-modelkit",
+  "private": true,
+  "type": "module",
+  "description": "Offline Node pipeline that built the nail-spa GLBs (not part of the app build).",
+  "dependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
+    "esbuild": "^0.25.12",
+    "meshoptimizer": "^1.3.0",
+    "playwright-core": "1.46.1",
+    "sharp": "^0.35.6",
+    "three": "^0.187.0"
+  }
+}

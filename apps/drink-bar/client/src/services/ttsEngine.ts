@@ -34,6 +34,8 @@ import {
   formatTtsSwitchFlavorMessage,
   formatTtsTurboMessage,
   formatTtsWakeUpMessage,
+  getGenericOrderFallback,
+  getGenericReadyFallback,
   getMessages,
   getTtsDonateVariants,
   type GroupedOrderTtsEntry,
@@ -176,15 +178,11 @@ class DrinkBarTtsEngine {
   }
 
   private buildGenericOrderFallback(drinkLabel: string, language: Language): string {
-    return language === 'EN'
-      ? `Got a fresh ${drinkLabel} order right away!`
-      : `Chốt đơn một ly ${drinkLabel} liền tay nè!`;
+    return getGenericOrderFallback(drinkLabel, language);
   }
 
   private buildGenericReadyFallback(drinkLabel: string, language: Language): string {
-    return language === 'EN'
-      ? `Your fresh ${drinkLabel} is ready!`
-      : `Ly ${drinkLabel} xong rồi nè!`;
+    return getGenericReadyFallback(drinkLabel, language);
   }
 
   public triggerIdlePromptSoon(delayMs = 900): void {

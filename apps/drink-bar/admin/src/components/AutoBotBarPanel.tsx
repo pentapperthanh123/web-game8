@@ -22,10 +22,11 @@ import { DANCE_TEST_TEMPO, GAMEPLAY_LIMITS, GIFT_REWARD_LADDER } from '@shared/c
 import { GIFT_STINGER_IDS } from '@shared/giftStingers';
 import { pickVirtualGuestName } from '@shared/virtualGuests';
 import { DrinkProductThumb } from '@shared/DrinkProductThumb';
-import { getDanceDisplayName, getMessages, getPaceLabel } from '@shared/i18n';
+import { getCategoryTabLabel, getDanceDisplayName, getMessages, getPaceLabel } from '@shared/i18n';
 import { ACTIVE_DANCE_CATALOG, DANCE_CATALOG_MAP } from '@shared/danceCatalog';
 import {
   DRINK_CATEGORIES,
+  getRecipeLabel,
   getRecipesByCategory,
   MENU_RECIPE_LIST,
 } from '@shared/recipes';
@@ -274,7 +275,7 @@ export const AutoBotBarPanel: React.FC<AutoBotBarPanelProps> = ({
           </button>
           {DRINK_CATEGORIES.map((category) => {
             const isSelected = selectedCategory === category.id;
-            const tabLabel = language === 'EN' ? category.tabLabelEn : category.tabLabelVi;
+            const tabLabel = getCategoryTabLabel(category, language);
             return (
               <button
                 key={category.id}
@@ -302,7 +303,7 @@ export const AutoBotBarPanel: React.FC<AutoBotBarPanelProps> = ({
             const currentMl = slot?.currentMl ?? GAMEPLAY_LIMITS.DEFAULT_CAPACITY_ML;
             const isSoldOut = !unlimitedInventory && currentMl < GAMEPLAY_LIMITS.COST_PER_DRINK_ML;
             const isDisabled = isSoldOut || ordersPaused;
-            const label = language === 'EN' ? recipe.shortNameEn : recipe.nameVi;
+            const label = getRecipeLabel(recipe.id, language, true);
             let stockCaption = `${currentMl}ml`;
             if (unlimitedInventory) {
               stockCaption = '∞';
