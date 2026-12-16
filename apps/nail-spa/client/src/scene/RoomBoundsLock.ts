@@ -24,6 +24,19 @@ const TARGET_MIN_Y_M = 0.55;
 const TARGET_MAX_Y_M = 1.95;
 const ENTITY_WALL_MARGIN_M = 0.4;
 const RAY_EPSILON = 1e-5;
+/** Fallback height of the open-topped room shell until salon_interior.glb is measured. */
+const DEFAULT_SHELL_TOP_Y_M = 3.5;
+/** A zoomed-out orbit camera passes this far above the wall tops. */
+const OVER_WALL_CLEARANCE_M = 0.35;
+/** Beyond this orbit distance the view centre starts gliding to the middle of the room (whole-salon view)... */
+const WIDE_ORBIT_START_M = 6;
+/** ...and is fully drawn to it at this distance. */
+const WIDE_ORBIT_FULL_M = 14;
+/** Fraction of the remaining offset closed per frame at full pull: a short glide, not a jump. */
+const WIDE_ORBIT_GLIDE = 0.08;
+
+/** Top of the room shell (wall tops): the salon has no ceiling, so a free orbit camera may look in from above. */
+export const ROOM_SHELL = { topY: DEFAULT_SHELL_TOP_Y_M };
 
 /**
  * Inner room bounds derived from `salon_interior.glb` (fallback to `INTERIOR_CAMERA_BOUNDS`
@@ -53,6 +66,7 @@ export function computeRoomInnerBounds(interiorRoot: THREE.Object3D): RoomInnerB
   ROOM_INNER_BOUNDS.maxY = Math.max(CAMERA_FLOOR_Y_M + 0.5, Math.min(box.max.y - CEILING_INSET_M, CAMERA_MAX_CEILING_Y_M));
   ROOM_INNER_BOUNDS.minZ = Math.max(box.min.z + WALL_INSET_M, INTERIOR_CAMERA_BOUNDS.MIN_Z);
   ROOM_INNER_BOUNDS.maxZ = Math.min(box.max.z - WALL_INSET_M, INTERIOR_CAMERA_BOUNDS.MAX_Z);
+  ROOM_SHELL.topY = box.max.y;
   return ROOM_INNER_BOUNDS;
 }
 
@@ -104,6 +118,50 @@ export function clampCameraInsideRoom(cameraPos: THREE.Vector3, target: THREE.Ve
   cameraPos.x = THREE.MathUtils.clamp(cameraPos.x, ROOM_INNER_BOUNDS.minX, ROOM_INNER_BOUNDS.maxX);
   cameraPos.y = THREE.MathUtils.clamp(cameraPos.y, ROOM_INNER_BOUNDS.minY, ROOM_INNER_BOUNDS.maxY);
   cameraPos.z = THREE.MathUtils.clamp(cameraPos.z, ROOM_INNER_BOUNDS.minZ, ROOM_INNER_BOUNDS.maxZ);
+}
+
+/** Fraction of the target-to-camera ray at which it leaves the inner room box (1 = stays inside). */
+function wallExitFraction(cameraPos: THREE.Vector3, target: THREE.Vector3): number {
+  const dx = cameraPos.x - target.x;
+  const dz = cameraPos.z - target.z;
+  let t = 1;
+  if (dx > RAY_EPSILON && cameraPos.x > ROOM_INNER_BOUNDS.maxX) t = Math.min(t, (ROOM_INNER_BOUNDS.maxX - target.x) / dx);
+  else if (dx < -RAY_EPSILON && cameraPos.x < ROOM_INNER_BOUNDS.minX) t = Math.min(t, (ROOM_INNER_BOUNDS.minX - target.x) / dx);
+  if (dz > RAY_EPSILON && cameraPos.z > ROOM_INNER_BOUNDS.maxZ) t = Math.min(t, (ROOM_INNER_BOUNDS.maxZ - target.z) / dz);
+  else if (dz < -RAY_EPSILON && cameraPos.z < ROOM_INNER_BOUNDS.minZ) t = Math.min(t, (ROOM_INNER_BOUNDS.minZ - target.z) / dz);
+  return Math.max(t, RAY_EPSILON);
+}
+
+/**
+ * Free (mouse-wheel / drag) orbit camera: it may zoom out past the walls to see the whole salon, but never
+ * through them. When the view ray would leave the room below the wall tops, the camera is raised just enough
+ * for the ray to pass over them, so zooming out swoops up into a dollhouse view of the open-topped room.
+ */
+export function clampOrbitCamera(cameraPos: THREE.Vector3, target: THREE.Vector3): void {
+  target.x = THREE.MathUtils.clamp(target.x, ROOM_INNER_BOUNDS.minX, ROOM_INNER_BOUNDS.maxX);
+  target.y = THREE.MathUtils.clamp(target.y, TARGET_MIN_Y_M, TARGET_MAX_Y_M);
+  target.z = THREE.MathUtils.clamp(target.z, ROOM_INNER_BOUNDS.minZ, ROOM_INNER_BOUNDS.maxZ);
+  cameraPos.y = Math.max(cameraPos.y, ROOM_INNER_BOUNDS.minY);
+  const exit = wallExitFraction(cameraPos, target);
+  if (exit >= 1) return;
+  const minRise = (ROOM_SHELL.topY + OVER_WALL_CLEARANCE_M - target.y) / exit;
+  cameraPos.y = Math.max(cameraPos.y, target.y + minRise);
+}
+
+/**
+ * Zoomed far out, the orbit centre glides (camera and target together, so the view angle is kept) to the
+ * middle of the room, so the whole salon fits the 9:16 frame instead of staying centred on one station.
+ */
+export function recenterWideOrbit(cameraPos: THREE.Vector3, target: THREE.Vector3): void {
+  const distance = cameraPos.distanceTo(target);
+  const pull = THREE.MathUtils.clamp((distance - WIDE_ORBIT_START_M) / (WIDE_ORBIT_FULL_M - WIDE_ORBIT_START_M), 0, 1);
+  if (pull <= 0) return;
+  const shiftX = ((ROOM_INNER_BOUNDS.minX + ROOM_INNER_BOUNDS.maxX) / 2 - target.x) * pull * WIDE_ORBIT_GLIDE;
+  const shiftZ = ((ROOM_INNER_BOUNDS.minZ + ROOM_INNER_BOUNDS.maxZ) / 2 - target.z) * pull * WIDE_ORBIT_GLIDE;
+  target.x += shiftX;
+  target.z += shiftZ;
+  cameraPos.x += shiftX;
+  cameraPos.z += shiftZ;
 }
 
 export interface RoomCameraPreset {

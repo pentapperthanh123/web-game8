@@ -14,7 +14,7 @@ import { getService, getSessionProgress, resolveStep } from '@shared/core/servic
 import type { CameraSettings, ServiceStepId, StationId } from '@shared/core/types';
 import { useSpaStore } from '../store/spaStore';
 import { dispatchClientCommand } from '../core/spaRuntime';
-import { clampCameraInsideRoom, getRoomCameraPreset } from './RoomBoundsLock';
+import { clampCameraInsideRoom, clampOrbitCamera, getRoomCameraPreset, recenterWideOrbit } from './RoomBoundsLock';
 
 const FOV_EPSILON = 0.05;
 /** Wide vertical FOV for the whole-room view (see OVERVIEW_FRAMING for the matching pitch). */
@@ -26,6 +26,11 @@ const FOV_BLEND_SPEED_CLIMAX = 4.2;
 const OVERVIEW_FOCUS = 'overview';
 const WAITING_LOUNGE_FOCUS = 'waitingLounge';
 const OVERVIEW_HOP_SPLIT = 0.42;
+/** Mouse-wheel orbit range: far enough to frame the whole 8 m x 10 m salon from above the open walls. */
+const ORBIT_MIN_DISTANCE_M = 0.6;
+const ORBIT_MAX_DISTANCE_M = 16;
+/** Wheel zoom per notch (OrbitControls default 1): reaches the whole-salon view in a few notches. */
+const ORBIT_ZOOM_SPEED = 2;
 
 const SAFE_TARGET_MIN_Y = 0.90;
 const SAFE_TARGET_MAX_Y = 1.05;
@@ -172,7 +177,7 @@ export const CameraRig: React.FC = () => {
   const handleOrbitEnd = () => {
     const controls = controlsRef.current;
     if (!controls) return;
-    clampCameraInsideRoom(camera.position, controls.target);
+    clampOrbitCamera(camera.position, controls.target);
     updateCamera({
       isManualOrbit: true,
       manualPosition: [camera.position.x, camera.position.y, camera.position.z],
@@ -191,12 +196,13 @@ export const CameraRig: React.FC = () => {
     if (cameraSettings.isManualOrbit) {
       if (currentRole === 'host' && controls) {
         controls.update();
-        clampCameraInsideRoom(camera.position, controls.target);
+        recenterWideOrbit(camera.position, controls.target);
+        clampOrbitCamera(camera.position, controls.target);
         currentTarget.copy(controls.target);
       } else if (cameraSettings.manualPosition && cameraSettings.manualTarget) {
         desiredPosition.set(...cameraSettings.manualPosition);
         desiredTarget.set(...cameraSettings.manualTarget);
-        clampCameraInsideRoom(desiredPosition, desiredTarget);
+        clampOrbitCamera(desiredPosition, desiredTarget);
         camera.position.copy(desiredPosition);
         currentTarget.copy(desiredTarget);
         controls?.target.copy(currentTarget);
@@ -328,8 +334,9 @@ export const CameraRig: React.FC = () => {
       dampingFactor={0.08}
       enablePan
       enableZoom
-      minDistance={0.6}
-      maxDistance={3.6}
+      zoomSpeed={ORBIT_ZOOM_SPEED}
+      minDistance={ORBIT_MIN_DISTANCE_M}
+      maxDistance={ORBIT_MAX_DISTANCE_M}
       maxPolarAngle={Math.PI / 2 - 0.05}
       onStart={handleOrbitStart}
       onEnd={handleOrbitEnd}
