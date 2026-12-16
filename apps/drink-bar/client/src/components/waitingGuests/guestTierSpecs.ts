@@ -2,6 +2,7 @@ import { STAGE_METRICS } from '@shared/config';
 import { MENU_RECIPE_LIST } from '@shared/recipes';
 import type { FinishedDrink, RecipeId } from '@shared/types';
 import type { GuestLaneIndex } from '../../store/drinkBarStore';
+import { EXTENDED_LOBBY_LAYOUT, LOBBY_SLOTS_PER_ROW } from '../../core/stageViewport';
 
 export interface DisplayGuestSlot {
   id: string;
@@ -225,17 +226,109 @@ export const GUEST_BOTTOM_COLORS: readonly string[] = [
   '#5D7679',
 ];
 
-export function computeLaneFloorCoord(lane: GuestLaneIndex, row: number): FloorSlotCoord {
-  const slots = lane === 0 ? LEFT_LANE_SLOTS : RIGHT_LANE_SLOTS;
-  const clampedRow = Math.max(0, Math.min(slots.length - 1, row));
-  const slot = slots[clampedRow];
+const FIRST_4_SPREAD_OFFSETS: readonly number[] = [0, 4, 8, EXTENDED_LOBBY_LAYOUT.ROW3_MAX_SPREAD_PX];
+const FIRST_4_SCALE_BOOSTS: readonly number[] = [0, 0.01, 0.01, 0.01];
+const EXTRA_ROW_SCALE = 0.48;
+const CENTER_LANE_INDEX: GuestLaneIndex = 2;
+const CENTER_FIRST_ROW_INDEX = 2;
+const CENTER_FIRST_ROW_MIN_TOP_Y = 868;
+const CENTER_FIRST_ROW_SCALE = 0.52;
+const CENTER_MIN_VERTICAL_GAP_PX = 70;
+const GUEST_Z_INDEX_BASE = 15;
+const OVERFLOW_BELOW_LAST_ROW_PX = 58;
+const OVERFLOW_ABOVE_SYNTAX_BAR_GAP_PX = 32;
+const EXTENDED_SYNTAX_BAR_BOTTOM_OFFSET = 38;
+const DEFAULT_EMPTY_LOBBY_HEIGHT = STAGE_METRICS.LOBBY_MAT_BOTTOM_Y - STAGE_METRICS.LOBBY_MAT_TOP_Y;
+const EXTENDED_EMPTY_LOBBY_FILL_RATIO = 0.72;
+
+function resolveRowTopAndScale(
+  rowIndex: number,
+  stageLogicalHeight: number
+): { top: number; scale: number } {
+  const extra = Math.max(0, stageLogicalHeight - STAGE_METRICS.HEIGHT);
+  const ramp = Math.min(1, extra / EXTENDED_LOBBY_LAYOUT.SPREAD_RAMP_EXTRA_PX);
+
+  if (rowIndex < LANE_ROWS.length) {
+    const baseRow = LANE_ROWS[rowIndex];
+    const spreadOffset = (FIRST_4_SPREAD_OFFSETS[rowIndex] ?? 0) * ramp;
+    const scaleBoost = (FIRST_4_SCALE_BOOSTS[rowIndex] ?? 0) * ramp;
+    return {
+      top: Math.round(baseRow.top + spreadOffset),
+      scale: baseRow.scale + scaleBoost,
+    };
+  }
+
+  const row3Top = EXTENDED_LOBBY_LAYOUT.ROW3_BASE_TOP_Y + EXTENDED_LOBBY_LAYOUT.ROW3_MAX_SPREAD_PX * ramp;
+  const extraRowOffset = rowIndex - (LANE_ROWS.length - 1);
+  return {
+    top: Math.round(row3Top + extraRowOffset * EXTENDED_LOBBY_LAYOUT.EXTRA_ROW_STEP_Y),
+    scale: EXTRA_ROW_SCALE,
+  };
+}
+
+export function computeLaneFloorCoord(
+  lane: GuestLaneIndex,
+  row: number,
+  stageLogicalHeight: number = STAGE_METRICS.HEIGHT
+): FloorSlotCoord {
+  if (lane === CENTER_LANE_INDEX) {
+    const centerIndex = Math.max(0, row);
+    const evenRowIndex = CENTER_FIRST_ROW_INDEX + centerIndex * 2;
+    const { top: alignedRowTop } = resolveRowTopAndScale(evenRowIndex, stageLogicalHeight);
+    const minNonOverlappingTop = CENTER_FIRST_ROW_MIN_TOP_Y + centerIndex * CENTER_MIN_VERTICAL_GAP_PX;
+    return {
+      left: STAGE_METRICS.WIDTH * 0.5,
+      top: Math.max(minNonOverlappingTop, alignedRowTop),
+      scale: centerIndex === 0 ? CENTER_FIRST_ROW_SCALE : EXTRA_ROW_SCALE,
+      zIndex: GUEST_Z_INDEX_BASE + evenRowIndex,
+    };
+  }
+
+  const safeSlot = Math.max(0, row);
+  const rowIndex = Math.floor(safeSlot / LOBBY_SLOTS_PER_ROW);
+  const colIndex = safeSlot % LOBBY_SLOTS_PER_ROW;
+  const patternXs = LANE_ROWS[rowIndex % 2].xs;
+  const rawX = patternXs[colIndex];
+  const left = lane === 0 ? rawX : STAGE_METRICS.WIDTH - rawX;
+  const { top, scale } = resolveRowTopAndScale(rowIndex, stageLogicalHeight);
 
   return {
-    left: slot.left,
-    top: slot.top,
-    scale: slot.scale,
-    zIndex: 20 + Math.floor(clampedRow / LANE_ROWS[0].xs.length) * 2,
+    left,
+    top,
+    scale,
+    zIndex: GUEST_Z_INDEX_BASE + rowIndex,
   };
+}
+
+export function resolveExtendedOverflowTopY(
+  stageLogicalHeight: number,
+  maxVisibleRowIndex: number = LANE_ROWS.length - 1
+): number {
+  const safeHeight = Math.max(STAGE_METRICS.HEIGHT, stageLogicalHeight);
+  const backRowIndex = Math.max(LANE_ROWS.length - 1, maxVisibleRowIndex);
+  const { top: lastRowTop } = resolveRowTopAndScale(backRowIndex, safeHeight);
+  const hasCenterInBackRow = backRowIndex >= CENTER_FIRST_ROW_INDEX && backRowIndex % 2 === 0;
+  const centerTop = hasCenterInBackRow
+    ? CENTER_FIRST_ROW_MIN_TOP_Y +
+      ((backRowIndex - CENTER_FIRST_ROW_INDEX) / 2) * CENTER_MIN_VERTICAL_GAP_PX
+    : 0;
+  const effectiveRowTop = Math.max(lastRowTop, centerTop);
+  const syntaxBarTop = resolveExtendedSyntaxBarTopY(safeHeight);
+  const maxAllowedTop = syntaxBarTop - OVERFLOW_ABOVE_SYNTAX_BAR_GAP_PX;
+  return Math.min(maxAllowedTop, Math.max(OVERFLOW_CHIP_TOP_Y, effectiveRowTop + OVERFLOW_BELOW_LAST_ROW_PX));
+}
+
+export function resolveExtendedSyntaxBarTopY(stageLogicalHeight: number): number {
+  const safeHeight = Math.max(STAGE_METRICS.HEIGHT, stageLogicalHeight);
+  return safeHeight - EXTENDED_SYNTAX_BAR_BOTTOM_OFFSET;
+}
+
+export function resolveEmptyLobbyBoxHeight(stageLogicalHeight: number): number {
+  if (stageLogicalHeight <= STAGE_METRICS.HEIGHT) return DEFAULT_EMPTY_LOBBY_HEIGHT;
+  return Math.max(
+    DEFAULT_EMPTY_LOBBY_HEIGHT,
+    Math.round((stageLogicalHeight - 12 - STAGE_METRICS.LOBBY_MAT_TOP_Y) * EXTENDED_EMPTY_LOBBY_FILL_RATIO)
+  );
 }
 
 export const CENTER_PICKUP_COORD: FloorSlotCoord = {

@@ -1,9 +1,10 @@
 import React, { useEffect, useLayoutEffect, useMemo, useReducer, useState, useSyncExternalStore } from 'react';
-import { GAMEPLAY_LIMITS, GIFT_SHOW_EFFECT_RULES } from '@shared/config';
+import { GIFT_SHOW_EFFECT_RULES } from '@shared/config';
 import { getMessages } from '@shared/i18n';
 import { normalizeUserId } from '@shared/queue';
 import type { GuestLaneIndex } from '../store/drinkBarStore';
 import { useDrinkBarStore } from '../store/drinkBarStore';
+import { pickBalancedGuestLane } from '../store/guestLanes';
 import {
   CUPID_TARGET_RULES,
   getGuestCupidHit,
@@ -12,12 +13,18 @@ import {
 } from '../engine/cupidTargets';
 import { GuestCharacterView } from './waitingGuests/GuestCharacterView';
 import {
+  LOBBY_SLOTS_PER_ROW,
+  resolveVisibleLobbyCapacity,
+  useStageLogicalHeight,
+} from '../core/stageViewport';
+import {
   CENTER_PICKUP_COORD,
   computeLaneFloorCoord,
   GUEST_BOTTOM_COLORS,
   GUEST_SHIRT_COLORS,
   hashOrderStyle,
-  MAX_PER_LANE,
+  resolveExtendedOverflowTopY,
+  resolveExtendedSyntaxBarTopY,
   type DisplayGuestSlot,
 } from './waitingGuests/guestTierSpecs';
 import {
@@ -30,6 +37,7 @@ import {
 
 import { OVERFLOW_CHIP_AVATARS, resolveBubblePositionClass, type VipRank } from './waitingGuests/guestTierSpecs';
 export const WaitingGuestsStrip: React.FC = () => {
+  const stageLogicalHeight = useStageLogicalHeight();
   const language = useDrinkBarStore((s) => s.config.language);
   const ordersPaused = useDrinkBarStore((s) => Boolean(s.config.ordersPaused));
   const lastGiftCheerId = useDrinkBarStore((s) => s.lastGiftEvent?.id ?? '');
@@ -78,7 +86,9 @@ export const WaitingGuestsStrip: React.FC = () => {
     return rankMap;
   }, [vipLeaderboard]);
 
-  const { guests, overflowChipGroups, overflowTotalCount, cupCountByUser } = useMemo(() => {
+  const { maxPerLane, centerSlots, totalSlots } = resolveVisibleLobbyCapacity(stageLogicalHeight);
+
+  const { guests, overflowChipGroups, overflowTotalCount, cupCountByUser, maxVisibleRowIndex } = useMemo(() => {
     const counterUserKeys = new Set<string>();
     if (activeCounterUserKey) {
       counterUserKeys.add(activeCounterUserKey);
@@ -92,23 +102,24 @@ export const WaitingGuestsStrip: React.FC = () => {
       counterUserKeys,
       celebratingByOrderId
     );
-    const visibleWaiting = groupedWaiting.slice(0, GAMEPLAY_LIMITS.MAX_GUEST_SLOTS);
+    const visibleWaiting = groupedWaiting.slice(0, totalSlots);
     const overflowTotal = Math.max(0, groupedWaiting.length - visibleWaiting.length);
     const overflowChip = groupedWaiting.slice(
-      GAMEPLAY_LIMITS.MAX_GUEST_SLOTS,
-      GAMEPLAY_LIMITS.MAX_GUEST_SLOTS + OVERFLOW_CHIP_AVATARS
+      totalSlots,
+      totalSlots + OVERFLOW_CHIP_AVATARS
     );
 
-    const laneRowCounts: [number, number] = [0, 0];
+    const laneCaps: readonly [number, number, number] = [maxPerLane, maxPerLane, centerSlots];
+    const laneRowCounts: [number, number, number] = [0, 0, 0];
     const mappedGuests: (DisplayGuestSlot & { isHappy: boolean; holdingCupColor?: string })[] =
       visibleWaiting.map((group, idx) => {
         const order = group.representativeOrder;
-        const fallbackLane: GuestLaneIndex = laneRowCounts[0] <= laneRowCounts[1] ? 0 : 1;
         const assigned = guestLaneByUserKey[group.userKey] ?? guestLaneByOrderId[order.orderId];
         const lane: GuestLaneIndex =
-          assigned !== undefined && laneRowCounts[assigned] < MAX_PER_LANE
+          assigned !== undefined && laneRowCounts[assigned] < laneCaps[assigned]
             ? assigned
-            : fallbackLane;
+            : pickBalancedGuestLane(laneRowCounts, laneCaps);
+
         const baseRow = laneRowCounts[lane];
         laneRowCounts[lane] += 1;
 
@@ -140,11 +151,17 @@ export const WaitingGuestsStrip: React.FC = () => {
         };
       });
 
+    const maxSideSlot = Math.max(laneRowCounts[0], laneRowCounts[1]) - 1;
+    const maxSideRow = maxSideSlot >= 0 ? Math.floor(maxSideSlot / LOBBY_SLOTS_PER_ROW) : 0;
+    const maxCenterRow = laneRowCounts[2] > 0 ? 2 + (laneRowCounts[2] - 1) * 2 : 0;
+    const computedMaxRow = Math.max(maxSideRow, maxCenterRow);
+
     return {
       guests: mappedGuests,
       overflowChipGroups: overflowChip,
       overflowTotalCount: overflowTotal,
       cupCountByUser: nextCupCountByUser,
+      maxVisibleRowIndex: computedMaxRow,
     };
   }, [
     vipQueue,
@@ -155,6 +172,9 @@ export const WaitingGuestsStrip: React.FC = () => {
     guestLaneByUserKey,
     guestLaneByOrderId,
     vipRankByUserKey,
+    maxPerLane,
+    centerSlots,
+    totalSlots,
   ]);
 
   const { vipGuestBadge } = getMessages(language);
@@ -200,7 +220,7 @@ export const WaitingGuestsStrip: React.FC = () => {
   useLayoutEffect(() => {
     const headOffset = CUPID_TARGET_RULES.GUEST_HEAD_OFFSET_Y;
     const anchors = guests.map((guest) => {
-      const coord = computeLaneFloorCoord(guest.lane, guest.row);
+      const coord = computeLaneFloorCoord(guest.lane, guest.row, stageLogicalHeight);
       return { userKey: guest.userKey, x: coord.left, y: coord.top + headOffset * coord.scale };
     });
     if (activeBrewingGuest) {
@@ -211,7 +231,7 @@ export const WaitingGuestsStrip: React.FC = () => {
       });
     }
     setGuestStageAnchors(anchors);
-  }, [guests, activeBrewingGuest]);
+  }, [guests, activeBrewingGuest, stageLogicalHeight]);
   useEffect(() => () => setGuestStageAnchors([]), []);
 
   // Swoon of the guest the arrow just hit; re-render once it ends to drop the animation
@@ -250,7 +270,13 @@ export const WaitingGuestsStrip: React.FC = () => {
 
   // After every hook: React needs the same hook order on each render
   if (!hasActiveCounterCustomer && guests.length === 0 && departingGuests.length === 0) {
-    return <EmptyLobbyCard language={language} ordersPaused={ordersPaused} />;
+    return (
+      <EmptyLobbyCard
+        language={language}
+        ordersPaused={ordersPaused}
+        stageLogicalHeight={stageLogicalHeight}
+      />
+    );
   }
 
   return (
@@ -306,7 +332,7 @@ export const WaitingGuestsStrip: React.FC = () => {
 
       {/* Active queued customers: step orderly forward along their assigned lane without crossing Left <-> Right */}
       {guests.map((guest, idx) => {
-        const coord = computeLaneFloorCoord(guest.lane, guest.row);
+        const coord = computeLaneFloorCoord(guest.lane, guest.row, stageLogicalHeight);
         const isDonorCheer = guest.userKey === donorCheerUserKey;
         const bobClass = resolveGuestBobClass(isDonorCheer, isPartyCrowdCheering, guest.isHeadOfQueue || guest.isHappy);
 
@@ -362,7 +388,7 @@ export const WaitingGuestsStrip: React.FC = () => {
       {departingGuests.map((dep) => {
         const coord = dep.isCenterPickup
           ? CENTER_PICKUP_COORD
-          : computeLaneFloorCoord(dep.lane, dep.row);
+          : computeLaneFloorCoord(dep.lane, dep.row, stageLogicalHeight);
         const depUserKey = normalizeUserId(dep.order.user);
         const styleIdx = hashOrderStyle(depUserKey);
         const depQueuedRemaining = dep.isCenterPickup
@@ -419,11 +445,20 @@ export const WaitingGuestsStrip: React.FC = () => {
 
       {/* Viewers beyond the standing slots: compact chip between the lanes (above the chat zone) */}
       {overflowTotalCount > 0 && (
-        <OverflowGuestsChip shownGroups={overflowChipGroups} totalCount={overflowTotalCount} />
+        <OverflowGuestsChip
+          shownGroups={overflowChipGroups}
+          totalCount={overflowTotalCount}
+          topY={resolveExtendedOverflowTopY(stageLogicalHeight, maxVisibleRowIndex)}
+        />
       )}
 
       {/* Compact 1-line order syntax reminder at the bottom edge of the waiting lobby */}
-      {!ordersPaused && <CompactQueuedSyntaxReminder language={language} />}
+      {!ordersPaused && (
+        <CompactQueuedSyntaxReminder
+          language={language}
+          topY={resolveExtendedSyntaxBarTopY(stageLogicalHeight)}
+        />
+      )}
     </section>
   );
 };

@@ -1,0 +1,10 @@
+{
+  "name": "Drink Bar LIVE",
+  "short_name": "Drink Bar",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "portrait",
+  "background_color": "#FFF5F7",
+  "theme_color": "#FFF5F7"
+}
+

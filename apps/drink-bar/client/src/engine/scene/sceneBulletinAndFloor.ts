@@ -12,6 +12,7 @@ import { DRINK_CATEGORIES } from '@shared/recipes';
 import { DEFAULT_DRINK_BAR_THEME_ID, getDrinkBarTheme, type DrinkBarThemeConfig } from '@shared/themes';
 import type { DrinkCategoryId, Language } from '@shared/types';
 import { clamp01 } from '../brewEffects';
+import { getStageLogicalHeight } from '../../core/stageViewport';
 import {
   COUNTER_END_Y,
   COUNTER_GUIDE_RAIL_OFFSET_Y,
@@ -716,28 +717,49 @@ function tracePawPrint(ctx: CanvasRenderingContext2D, cx: number, cy: number, si
   }
 }
 
+function traceTopRoundedOpenBottomPath(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  bottomY: number,
+  radius: number
+): void {
+  const r = Math.max(0, Math.min(radius, w * 0.5, bottomY - y));
+  ctx.beginPath();
+  ctx.moveTo(x, bottomY);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, bottomY);
+}
+
 /**
  * Full-height pastel picnic-gingham lobby mat with lace trim, white stitching and tiny hearts / sparkles.
- * Extends down to the bottom edge of the stage while EmptyLobbyCard stays above the TikTok chat zone.
+ * Extends seamlessly below y = 1080 on tall mobile viewports via ScaledStage.
  */
 export function drawCustomerFloorMat(
   ctx: CanvasRenderingContext2D,
   hasQueuedGuests = true,
   theme: DrinkBarThemeConfig = getDrinkBarTheme(DEFAULT_DRINK_BAR_THEME_ID)
 ): void {
+  const isExtendedLobby = getStageLogicalHeight() > HEIGHT;
   if (
     sceneCacheRuntime.floorMatThemeId !== theme.id ||
-    sceneCacheRuntime.floorMatHasGuests !== hasQueuedGuests
+    sceneCacheRuntime.floorMatHasGuests !== hasQueuedGuests ||
+    sceneCacheRuntime.floorMatExtended !== isExtendedLobby
   ) {
     sceneCacheRuntime.floorMatCanvas = null;
     sceneCacheRuntime.floorMatThemeId = theme.id;
     sceneCacheRuntime.floorMatHasGuests = hasQueuedGuests;
+    sceneCacheRuntime.floorMatExtended = isExtendedLobby;
   }
   if (!sceneCacheRuntime.floorMatCanvas) {
     const off = createOffscreenLayer();
     const offCtx = off?.getContext('2d');
     if (off && offCtx) {
-      renderCustomerFloorMat(offCtx, hasQueuedGuests, theme);
+      renderCustomerFloorMat(offCtx, hasQueuedGuests, theme, isExtendedLobby);
       sceneCacheRuntime.floorMatCanvas = off;
     }
   }
@@ -745,13 +767,14 @@ export function drawCustomerFloorMat(
     ctx.drawImage(sceneCacheRuntime.floorMatCanvas, 0, 0);
     return;
   }
-  renderCustomerFloorMat(ctx, hasQueuedGuests, theme);
+  renderCustomerFloorMat(ctx, hasQueuedGuests, theme, isExtendedLobby);
 }
 
 function renderCustomerFloorMat(
   ctx: CanvasRenderingContext2D,
   hasQueuedGuests: boolean,
-  theme: DrinkBarThemeConfig
+  theme: DrinkBarThemeConfig,
+  isExtendedLobby: boolean
 ): void {
   const { palette } = theme;
   ctx.save();
@@ -766,24 +789,39 @@ function renderCustomerFloorMat(
   const matX = LOBBY_MAT_X;
   const matY = LOBBY_MAT_TOP_Y;
   const matW = LOBBY_MAT_W;
-  const matH = LOBBY_MAT_H;
+  const matH = isExtendedLobby ? HEIGHT - matY : LOBBY_MAT_H;
+  const matBottomY = matY + matH;
+
+  const traceMatShape = (): void => {
+    if (isExtendedLobby) {
+      traceTopRoundedOpenBottomPath(ctx, matX, matY, matW, matBottomY, LOBBY_MAT_RADIUS);
+      ctx.closePath();
+      return;
+    }
+    roundedRectPath(ctx, matX, matY, matW, matH, LOBBY_MAT_RADIUS);
+  };
 
   // Ground drop shadow
-  roundedRectPath(ctx, matX + 2, matY + 4, matW, matH, LOBBY_MAT_RADIUS);
+  if (isExtendedLobby) {
+    traceTopRoundedOpenBottomPath(ctx, matX + 2, matY + 4, matW, matBottomY, LOBBY_MAT_RADIUS);
+    ctx.closePath();
+  } else {
+    roundedRectPath(ctx, matX + 2, matY + 4, matW, matH, LOBBY_MAT_RADIUS);
+  }
   ctx.fillStyle = 'rgba(181, 115, 120, 0.16)';
   ctx.fill();
 
   // Warm rug base (pastel rose default / warm snow cream Noel)
-  const matGrad = ctx.createLinearGradient(0, matY, 0, matY + matH);
+  const matGrad = ctx.createLinearGradient(0, matY, 0, matY + LOBBY_MAT_H);
   matGrad.addColorStop(0, palette.matTop);
   matGrad.addColorStop(1, palette.matBottom);
-  roundedRectPath(ctx, matX, matY, matW, matH, LOBBY_MAT_RADIUS);
+  traceMatShape();
   ctx.fillStyle = matGrad;
   ctx.fill();
 
   // Woven gingham / Christmas tartan stripes (separate vertical & horizontal stripe tints)
   ctx.save();
-  roundedRectPath(ctx, matX, matY, matW, matH, LOBBY_MAT_RADIUS);
+  traceMatShape();
   ctx.clip();
   ctx.fillStyle = palette.matStripeV;
   for (let x = matX + 6; x < matX + matW; x += LOBBY_GINGHAM_STEP * 2) {
@@ -795,8 +833,12 @@ function renderCustomerFloorMat(
   }
   ctx.restore();
 
-  // Rim
-  roundedRectPath(ctx, matX, matY, matW, matH, LOBBY_MAT_RADIUS);
+  // Rim (leave bottom edge open when extending below y = 1080)
+  if (isExtendedLobby) {
+    traceTopRoundedOpenBottomPath(ctx, matX, matY, matW, matBottomY, LOBBY_MAT_RADIUS);
+  } else {
+    roundedRectPath(ctx, matX, matY, matW, matH, LOBBY_MAT_RADIUS);
+  }
   ctx.lineWidth = 2.4;
   ctx.strokeStyle = palette.matRim;
   ctx.stroke();
@@ -820,21 +862,27 @@ function renderCustomerFloorMat(
   ctx.save();
   ctx.setLineDash([7, 5]);
   ctx.lineCap = 'round';
-  roundedRectPath(ctx, matX + 9, matY + 13, matW - 18, matH - 21, LOBBY_MAT_RADIUS - 9);
+  if (isExtendedLobby) {
+    traceTopRoundedOpenBottomPath(ctx, matX + 9, matY + 13, matW - 18, matBottomY, LOBBY_MAT_RADIUS - 9);
+  } else {
+    roundedRectPath(ctx, matX + 9, matY + 13, matW - 18, matH - 21, LOBBY_MAT_RADIUS - 9);
+  }
   ctx.lineWidth = 1.8;
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
   ctx.stroke();
   ctx.restore();
 
-  // Corner charms: themed hearts bottom, butter-yellow sparkles top
+  // Corner charms: butter-yellow sparkles top, and bottom hearts (when not extended into DOM layer)
   ctx.lineWidth = 1.4;
   ctx.strokeStyle = DRINK_BAR_PALETTE.OUTLINE;
-  ctx.beginPath();
-  traceHeart(ctx, matX + 26, matY + matH - 20, 11);
-  traceHeart(ctx, matX + matW - 26, matY + matH - 20, 11);
-  ctx.fillStyle = palette.matCharmBottom;
-  ctx.fill();
-  ctx.stroke();
+  if (!isExtendedLobby) {
+    ctx.beginPath();
+    traceHeart(ctx, matX + 26, matY + matH - 20, 11);
+    traceHeart(ctx, matX + matW - 26, matY + matH - 20, 11);
+    ctx.fillStyle = palette.matCharmBottom;
+    ctx.fill();
+    ctx.stroke();
+  }
   ctx.beginPath();
   traceSparkle(ctx, matX + 30, matY + 26, 6.5);
   traceSparkle(ctx, matX + matW - 30, matY + 26, 6.5);
@@ -848,7 +896,7 @@ function renderCustomerFloorMat(
     for (const laneX of CUSTOMER_LANE_CENTERS) {
       for (let i = 0; i < PAW_TRAIL_STEPS; i += 1) {
         const side = i % 2 === 0 ? -1 : 1;
-        tracePawPrint(ctx, laneX + side * 10, matY + matH - 28 - i * PAW_TRAIL_STEP_Y, 6.5);
+        tracePawPrint(ctx, laneX + side * 10, matY + LOBBY_MAT_H - 28 - i * PAW_TRAIL_STEP_Y, 6.5);
       }
     }
     ctx.fillStyle = palette.matPawTint;

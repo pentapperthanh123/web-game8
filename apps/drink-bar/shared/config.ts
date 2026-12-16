@@ -49,7 +49,7 @@ export const DRINK_BAR_STORAGE_KEYS = {
   CHATBOT_CONFIG: 'drink_bar_chatbot_config_v1',
 } as const;
 
-export const DEFAULT_TIKTOK_USERNAME = 'bap.daily.lifestyle99' as const;
+export const DEFAULT_TIKTOK_USERNAME = 'bap.media.lifestyle' as const;
 export const TIKTOK_ROOM_ID_REGEX = /^\d{15,22}$/;
 export const DEFAULT_TIKTOK_ROOM_ID = '7713147571686476565' as const;
 export const SHOP_PLAQUE_TITLE = '♡ BẮP DAILY ♡' as const;

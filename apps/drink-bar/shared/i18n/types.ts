@@ -261,6 +261,7 @@ export interface DrinkBarMessages {
   masterVolumeLabel: string;
   btnTestAudio: string;
   btnEnableAudioStage: string;
+  btnStageFullscreen: string;
   /** Gift alert card: "<name> đã tặng <gift>". */
   giftAlertSentLabel: string;
   giftAlertFallbackGiftName: string;

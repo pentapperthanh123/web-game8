@@ -343,6 +343,7 @@ export const sceneCacheRuntime = {
   floorMatCanvas: null as HTMLCanvasElement | null,
   floorMatThemeId: null as DrinkBarThemeId | null,
   floorMatHasGuests: null as boolean | null,
+  floorMatExtended: null as boolean | null,
 };
 
 export function createOffscreenLayer(): HTMLCanvasElement | null {

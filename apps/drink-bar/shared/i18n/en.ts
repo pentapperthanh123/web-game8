@@ -289,6 +289,7 @@ export const EN_MESSAGES: DrinkBarMessages = {
   masterVolumeLabel: 'Master Volume',
   btnTestAudio: 'Test Audio',
   btnEnableAudioStage: 'Click to Enable Sound',
+  btnStageFullscreen: 'Fullscreen',
   giftAlertSentLabel: 'sent',
   giftAlertFallbackGiftName: 'a gift',
   giftAlertComboLabel: 'COMBO',

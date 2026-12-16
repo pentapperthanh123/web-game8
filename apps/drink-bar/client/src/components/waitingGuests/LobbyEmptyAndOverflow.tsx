@@ -16,6 +16,7 @@ import { AvatarPortraitImg } from './GuestCharacterView';
 import {
   LOBBY_SAMPLE_DRINKS,
   OVERFLOW_CHIP_TOP_Y,
+  resolveEmptyLobbyBoxHeight,
 } from './guestTierSpecs';
 
 import { GUEST_SHIRT_COLORS, OUTLINE_COLOR, hashOrderStyle } from './guestTierSpecs';
@@ -105,9 +106,14 @@ const PAUSED_LOBBY_COLORS = {
 const QUEUED_SYNTAX_BAR_TOP_Y = STAGE_METRICS.LOBBY_MAT_BOTTOM_Y - 12;
 
 /** Cozy chibi café signboard CTA shown on the lobby mat while nobody is queuing. */
-export const EmptyLobbyCard: React.FC<{ language: Language; ordersPaused: boolean }> = ({
+export const EmptyLobbyCard: React.FC<{
+  language: Language;
+  ordersPaused: boolean;
+  stageLogicalHeight?: number;
+}> = ({
   language,
   ordersPaused,
+  stageLogicalHeight = STAGE_METRICS.HEIGHT,
 }) => {
   const themeId = useDrinkBarStore(selectActiveThemeId);
   const activeMenuCategory = useDrinkBarStore((s) => s.activeMenuCategory);
@@ -140,7 +146,7 @@ export const EmptyLobbyCard: React.FC<{ language: Language; ordersPaused: boolea
         top: STAGE_METRICS.LOBBY_MAT_TOP_Y,
         left: 0,
         width: STAGE_METRICS.WIDTH,
-        height: STAGE_METRICS.LOBBY_MAT_BOTTOM_Y - STAGE_METRICS.LOBBY_MAT_TOP_Y,
+        height: resolveEmptyLobbyBoxHeight(stageLogicalHeight),
       }}
       aria-label="Empty lobby order guide"
     >
@@ -298,7 +304,10 @@ export const EmptyLobbyCard: React.FC<{ language: Language; ordersPaused: boolea
 };
 
 /** Compact 1-line order syntax reminder docked cleanly at the bottom edge when customers are queuing. */
-export const CompactQueuedSyntaxReminder: React.FC<{ language: Language }> = React.memo(({ language }) => {
+export const CompactQueuedSyntaxReminder: React.FC<{
+  language: Language;
+  topY?: number;
+}> = React.memo(({ language, topY = QUEUED_SYNTAX_BAR_TOP_Y }) => {
   const themeId = useDrinkBarStore(selectActiveThemeId);
   const theme = getDrinkBarTheme(themeId);
   const msg = getMessages(language);
@@ -306,7 +315,7 @@ export const CompactQueuedSyntaxReminder: React.FC<{ language: Language }> = Rea
   return (
     <div
       className="absolute left-1/2 -translate-x-1/2 z-30 pointer-events-none"
-      style={{ top: QUEUED_SYNTAX_BAR_TOP_Y }}
+      style={{ top: topY }}
       aria-label="Order syntax quick reminder"
     >
       <div
@@ -327,11 +336,12 @@ export const CompactQueuedSyntaxReminder: React.FC<{ language: Language }> = Rea
 export const OverflowGuestsChip: React.FC<{
   shownGroups: readonly GroupedWaitingOrder[];
   totalCount: number;
-}> = React.memo(({ shownGroups, totalCount }) => {
+  topY?: number;
+}> = React.memo(({ shownGroups, totalCount, topY = OVERFLOW_CHIP_TOP_Y }) => {
   return (
     <div
       className="absolute z-30 -translate-x-1/2 flex items-center rounded-full border-[2px] border-[#3B2820] bg-[#FFFDF9] pl-1 pr-2 py-[2px] shadow-[0_2px_0_#3B2820]"
-      style={{ left: STAGE_METRICS.WIDTH * 0.5, top: OVERFLOW_CHIP_TOP_Y }}
+      style={{ left: STAGE_METRICS.WIDTH * 0.5, top: topY }}
       aria-label="Remaining queued customers"
     >
       {shownGroups.map((group, i) => {

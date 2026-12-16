@@ -6,6 +6,7 @@ import { LeftCtaGuidePanel } from './components/LeftCtaGuidePanel';
 import { LeftGiftAndQueuePanel } from './components/LeftGiftAndQueuePanel';
 import { SafeZoneGuide } from './components/SafeZoneGuide';
 import { ScaledStage } from './components/ScaledStage';
+import { StageFullscreenToggle } from './components/StageFullscreenToggle';
 import { GiftOverlayLayer } from './components/GiftOverlayLayer';
 import { GiftSpectacleBanner } from './components/GiftSpectacleBanner';
 import { TopHeaderAndShelf } from './components/TopHeaderAndShelf';
@@ -149,12 +150,12 @@ const DrinkBarStage: React.FC = () => {
       {/* Layer 0 (z-0): 720x1080 Café Wall, Window, Shelves & Pendant Lamps */}
       <canvas
         ref={backdropCanvasRef}
-        className="absolute inset-0 w-full h-full block z-0 pointer-events-none"
+        className="absolute top-0 left-0 w-[720px] h-[1080px] block z-0 pointer-events-none"
       />
       {/* Layer 2 (z-20): Barista, Counter, Cups & Particles (in front of z-10 wall boards) */}
       <canvas
         ref={canvasRef}
-        className="absolute inset-0 w-full h-full block z-20 pointer-events-none"
+        className="absolute top-0 left-0 w-[720px] h-[1080px] block z-20 pointer-events-none"
       />
 
       {/* Zone 1 (y: 0 -> 120): Edge-to-edge 2-Tier Header & Centered Slim Menu Ribbon */}
@@ -184,6 +185,7 @@ const DrinkBarStage: React.FC = () => {
           🔇 {msg.btnEnableAudioStage}
         </button>
       )}
+      <StageFullscreenToggle isMirrorPreview={isMirrorPreview} label={msg.btnStageFullscreen} />
     </ScaledStage>
   );
 };

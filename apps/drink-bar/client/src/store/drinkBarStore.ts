@@ -74,6 +74,7 @@ import type {
   ViewerProfile,
 } from '@shared/types';
 import { drinkParticles } from '../engine/particlePool';
+import { getStageLogicalHeight, resolveVisibleLobbyCapacity } from '../core/stageViewport';
 import { drinkBarAudio } from '../services/audioManager';
 import { drinkBarTts } from '../services/ttsEngine';
 import { requestChatbotReply, resolveChatbotConfig } from '../services/commentChatbot';
@@ -421,14 +422,9 @@ export const useDrinkBarStore = create<DrinkBarStore>((set, get) => {
       nextState.activeDrink ? normalizeUserId(nextState.activeDrink.user) : null
     );
 
-    const prevVisible = [...prevStore.vipQueue, ...prevStore.normalQueue].slice(
-      0,
-      GAMEPLAY_LIMITS.MAX_GUEST_SLOTS
-    );
-    const nextVisible = [...nextState.vipQueue, ...nextState.normalQueue].slice(
-      0,
-      GAMEPLAY_LIMITS.MAX_GUEST_SLOTS
-    );
+    const maxVisibleSlots = resolveVisibleLobbyCapacity(getStageLogicalHeight()).totalSlots;
+    const prevVisible = [...prevStore.vipQueue, ...prevStore.normalQueue].slice(0, maxVisibleSlots);
+    const nextVisible = [...nextState.vipQueue, ...nextState.normalQueue].slice(0, maxVisibleSlots);
     const nextVisibleIds = new Set(nextVisible.map((o) => o.orderId));
 
     // 1. Reconcile in-queue celebration states for just-completed drinks matching queued customers

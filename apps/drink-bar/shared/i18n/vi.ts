@@ -289,6 +289,7 @@ export const VI_MESSAGES: DrinkBarMessages = {
   masterVolumeLabel: 'Âm lượng tổng',
   btnTestAudio: 'Thử âm thanh',
   btnEnableAudioStage: 'Chạm để bật âm thanh',
+  btnStageFullscreen: 'Toàn màn hình',
   giftAlertSentLabel: 'đã tặng',
   giftAlertFallbackGiftName: 'quà',
   giftAlertComboLabel: 'COMBO',

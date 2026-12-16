@@ -1,8 +1,15 @@
-import { GAMEPLAY_LIMITS } from '@shared/config';
 import { normalizeUserId } from '@shared/queue';
 import type { DrinkOrder, Language } from '@shared/types';
+import {
+  getStageLogicalHeight,
+  LOBBY_SLOTS_PER_ROW,
+  resolveVisibleLobbyCapacity,
+} from '../core/stageViewport';
 
-export type GuestLaneIndex = 0 | 1;
+const FRONT_SIDE_SLOTS_BEFORE_CENTER = LOBBY_SLOTS_PER_ROW * 2;
+const SIDE_BAND_SIZE = LOBBY_SLOTS_PER_ROW * 2;
+
+export type GuestLaneIndex = 0 | 1 | 2;
 
 export interface CelebratingGuestState {
   expiresAt: number;
@@ -26,7 +33,6 @@ export interface DepartingGuest {
   recipeColor: string;
 }
 
-const MAX_GUESTS_PER_LANE = 12;
 export const GUEST_HANDOFF_MS = 680;
 export const GUEST_CELEBRATE_MS = 520;
 export const GUEST_EXIT_MS = 600;
@@ -40,6 +46,37 @@ interface QueuedUserEntry {
   userKey: string;
   isVip: boolean;
   orderIds: string[];
+}
+
+/**
+ * Chooses the next lane for a newly entering normal guest:
+ * fills front counter rows (0..1) on left/right first, then fills the center aisle proportionally.
+ */
+export function pickBalancedGuestLane(
+  counts: readonly [number, number, number],
+  laneCaps: readonly [number, number, number]
+): GuestLaneIndex {
+  const canUseLeft = counts[0] < laneCaps[0];
+  const canUseRight = counts[1] < laneCaps[1];
+  const minSide = Math.min(counts[0], counts[1]);
+
+  if (minSide < FRONT_SIDE_SLOTS_BEFORE_CENTER && (canUseLeft || canUseRight)) {
+    if (!canUseLeft) return 1;
+    if (!canUseRight) return 0;
+    return counts[0] <= counts[1] ? 0 : 1;
+  }
+
+  const centerBandTarget = Math.floor((minSide - FRONT_SIDE_SLOTS_BEFORE_CENTER) / SIDE_BAND_SIZE);
+  if (counts[2] < laneCaps[2] && (counts[2] <= centerBandTarget || (!canUseLeft && !canUseRight))) {
+    return 2;
+  }
+
+  if (canUseLeft && canUseRight) {
+    return counts[0] <= counts[1] ? 0 : 1;
+  }
+  if (canUseLeft) return 0;
+  if (canUseRight) return 1;
+  return counts[2] < laneCaps[2] ? 2 : 0;
 }
 
 export function reconcileGuestLanes(
@@ -70,20 +107,22 @@ export function reconcileGuestLanes(
     });
   }
 
-  const visibleUsers = Array.from(byUser.values()).slice(0, GAMEPLAY_LIMITS.MAX_GUEST_SLOTS);
+  const { maxPerLane, centerSlots, totalSlots } = resolveVisibleLobbyCapacity(getStageLogicalHeight());
+  const laneCaps: readonly [number, number, number] = [maxPerLane, maxPerLane, centerSlots];
+  const visibleUsers = Array.from(byUser.values()).slice(0, totalSlots);
   const vipUsers = visibleUsers.filter((u) => u.isVip);
   const normalUsers = visibleUsers.filter((u) => !u.isVip);
 
   const userLanes: Record<string, GuestLaneIndex> = {};
   const vipCounts: [number, number] = [0, 0];
-  const totalCounts: [number, number] = [0, 0];
+  const totalCounts: [number, number, number] = [0, 0, 0];
 
-  // Place VIPs first: keep existing lane unless it breaks VIP balance between left/right front rows
+  // Place VIPs first: keep existing side lane unless it breaks VIP balance between left/right front rows
   for (const user of vipUsers) {
     const prev = prevUserLanes[user.userKey];
     if (prev !== 0 && prev !== 1) continue;
-    const other: GuestLaneIndex = prev === 0 ? 1 : 0;
-    if (totalCounts[prev] < MAX_GUESTS_PER_LANE && vipCounts[prev] <= vipCounts[other]) {
+    const other: 0 | 1 = prev === 0 ? 1 : 0;
+    if (totalCounts[prev] < laneCaps[prev] && vipCounts[prev] <= vipCounts[other]) {
       userLanes[user.userKey] = prev;
       vipCounts[prev] += 1;
       totalCounts[prev] += 1;
@@ -91,24 +130,34 @@ export function reconcileGuestLanes(
   }
   for (const user of vipUsers) {
     if (userLanes[user.userKey] !== undefined) continue;
-    const lane: GuestLaneIndex =
-      vipCounts[0] <= vipCounts[1] && totalCounts[0] < MAX_GUESTS_PER_LANE ? 0 : 1;
+    let lane: GuestLaneIndex;
+    if (vipCounts[0] <= vipCounts[1] && totalCounts[0] < laneCaps[0]) {
+      lane = 0;
+    } else if (totalCounts[1] < laneCaps[1]) {
+      lane = 1;
+    } else if (totalCounts[0] < laneCaps[0]) {
+      lane = 0;
+    } else {
+      lane = 2;
+    }
     userLanes[user.userKey] = lane;
-    vipCounts[lane] += 1;
+    if (lane === 0 || lane === 1) {
+      vipCounts[lane] += 1;
+    }
     totalCounts[lane] += 1;
   }
 
-  // Strictly preserve each normal viewer's lane so nobody ever jumps Left <-> Right
+  // Strictly preserve each normal viewer's assigned lane (0=Left, 1=Right, 2=Center) so nobody jumps lanes
   for (const user of normalUsers) {
     const prev = prevUserLanes[user.userKey];
-    if ((prev === 0 || prev === 1) && totalCounts[prev] < MAX_GUESTS_PER_LANE) {
+    if ((prev === 0 || prev === 1 || prev === 2) && totalCounts[prev] < laneCaps[prev]) {
       userLanes[user.userKey] = prev;
       totalCounts[prev] += 1;
     }
   }
   for (const user of normalUsers) {
     if (userLanes[user.userKey] !== undefined) continue;
-    const lane: GuestLaneIndex = totalCounts[0] <= totalCounts[1] ? 0 : 1;
+    const lane = pickBalancedGuestLane(totalCounts, laneCaps);
     userLanes[user.userKey] = lane;
     totalCounts[lane] += 1;
   }
